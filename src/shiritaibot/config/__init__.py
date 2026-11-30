@@ -117,6 +117,7 @@ class ModelConfig(Instance):
     provider: str
     model: str
     max_output: int = Field(default=4096, ge=64, le=128000)
+    reasoning_effort: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
     max_context: int = Field(default=0, ge=0, le=10000000)
     modalities: list[Literal["text", "image", "audio", "video"]] = Field(
         default_factory=lambda: ["text"], min_length=1

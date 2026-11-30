@@ -25,6 +25,7 @@ def test_cli_export_and_desktop_import(tmp_path, monkeypatch):
         id = "chat"
         provider = "local"
         model = "example"
+        reasoning_effort = " low "
         extra_body = '{"nullable": null}'
         """,
         encoding="utf-8",
@@ -58,6 +59,7 @@ def test_cli_export_and_desktop_import(tmp_path, monkeypatch):
         target_ref = after["providers"][0]["api_key"]
         assert target_ref.startswith("secret:") and target_ref != source_ref
         assert after["models"][0]["extra_body"] == {"nullable": None}
+        assert after["models"][0]["reasoning_effort"] == "low"
         assert "test-api-key" not in (desktop_home / "config.toml").read_text(encoding="utf-8")
         assert client.post("/api/config/import", content=content, headers=revision).status_code == 412
         response = client.get("/api/config/export")

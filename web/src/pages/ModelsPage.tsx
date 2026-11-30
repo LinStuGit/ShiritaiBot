@@ -280,6 +280,7 @@ export function ModelsPage({
       model: row?.id || "",
       enabled: true,
       max_output: Math.min(128000, Math.max(64, row?.max_output || 4096)),
+      reasoning_effort: "",
       max_context: 0,
       modalities: ["text"],
       extra_body: {},
@@ -887,6 +888,11 @@ export function ModelsPage({
                         )
                           .filter(
                             (spec) =>
+                              category !== "decision" ||
+                              spec.key !== "reasoning_effort",
+                          )
+                          .filter(
+                            (spec) =>
                               !subscription ||
                               ![
                                 "currency",
@@ -913,7 +919,7 @@ export function ModelsPage({
                                     ? {
                                         ...spec,
                                         placeholder:
-                                          '{"reasoning":{"effort":"medium"}}',
+                                          '{"reasoning":{"summary":"auto"}}',
                                         help: i18n.t(
                                           "models:subscriptionExtra.help",
                                         ),

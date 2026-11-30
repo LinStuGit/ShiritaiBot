@@ -57,6 +57,7 @@ export interface ModelConfig extends Instance {
   provider: string;
   model: string;
   max_output: number;
+  reasoning_effort: string;
   max_context: number;
   modalities: ("text" | "image" | "audio" | "video")[];
   // API accepts an object or JSON editor text and returns a normalized object.

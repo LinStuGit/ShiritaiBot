@@ -52,6 +52,34 @@ def merge_body(base: dict, extra: dict) -> dict:
     return result
 
 
+def model_request_parameters(provider, model) -> dict:
+    effort = model.reasoning_effort
+    if not effort:
+        return model.extra_body
+
+    protocol = provider.protocol
+    if protocol == "chat_completions":
+        host = httpx.URL(provider.base_url).host
+        if host == "openrouter.ai" or host.endswith(".openrouter.ai"):
+            parameters = {"reasoning": {"effort": effort}}
+        else:
+            parameters = {"reasoning_effort": effort}
+    elif protocol in {"responses", PROTOCOL}:
+        parameters = {"reasoning": {"effort": effort}}
+    elif protocol == "anthropic":
+        parameters = {"output_config": {"effort": effort}}
+    elif protocol == "gemini":
+        parameters = {"generationConfig": {"thinkingConfig": {"thinkingLevel": effort}}}
+    else:
+        return model.extra_body
+
+    extra = merge_body(model.extra_body, parameters)
+    if protocol == "gemini":
+        # Gemini rejects requests that supply both a thinking level and a token budget.
+        extra["generationConfig"]["thinkingConfig"].pop("thinkingBudget", None)
+    return extra
+
+
 # Providers bill an image by its pixels, not its base64 length; this is a typical cost.
 IMAGE_TOKENS = 1600
 
@@ -715,7 +743,7 @@ class ProviderManager:
             path, body = request_payload(
                 protocol, model.model, system, sent, tools, model.max_output, opaque_key=opaque_key
             )
-            body = merge_body(body, model.extra_body)
+            body = merge_body(body, model_request_parameters(provider, model))
             if tool_free:
                 for field in (
                     "tools",

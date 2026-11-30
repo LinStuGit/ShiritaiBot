@@ -154,6 +154,13 @@ export const MODEL_FIELDS: FieldSpec[] = [
     help: "fields:model.enabled.help",
   },
   {
+    key: "reasoning_effort",
+    label: "fields:model.reasoning_effort.label",
+    kind: "text",
+    placeholder: "low",
+    help: "fields:model.reasoning_effort.help",
+  },
+  {
     key: "max_context",
     label: "fields:model.max_context.label",
     kind: "number",

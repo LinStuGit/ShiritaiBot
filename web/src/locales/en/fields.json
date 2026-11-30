@@ -55,6 +55,10 @@
     "model": {
       "label": "Provider's model name"
     },
+    "reasoning_effort": {
+      "label": "Reasoning effort",
+      "help": "Enter a level your model supports, such as low. Leave blank to use your custom request parameters or the provider default."
+    },
     "max_output": {
       "label": "Max output tokens",
       "help": "The most tokens one reply can generate. Chat models commonly use 4096–8192. Too large can cut off long replies; too small can't finish them. Start with 4096."
