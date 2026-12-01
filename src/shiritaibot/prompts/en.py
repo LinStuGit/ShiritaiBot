@@ -87,6 +87,9 @@ SUBAGENT_TRUNCATED = (
     "\n\n[Output truncated] The subprocess output exceeded {limit} bytes;"
     " the rest was dropped, so the result above may be incomplete."
 )
+SUBAGENT_STDERR_TAIL = (
+    "\n\n[CLI process failed; stderr tail]\n{stderr}"
+)
 
 # subagent/native.py
 SUBAGENT_SYSTEM = (
