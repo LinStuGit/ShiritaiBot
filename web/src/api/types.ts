@@ -126,7 +126,6 @@ export interface SubagentConfig extends Instance {
   native_manual_approval: boolean;
   instructions: string;
   command: string[];
-  timeout: number;
   model: string;
   proxy: string;
   antigravity_mode: "" | "accept-edits" | "auto" | "plan";

@@ -368,6 +368,7 @@ async def register_builtin(app) -> None:
             schema({"instance": TEXT, "prompt": TEXT}, ["instance", "prompt"]),
             subagent_start,
             risk="dangerous",
+            timeout=None,
         ),
         Tool(
             "subagent_spawn",
@@ -394,6 +395,7 @@ async def register_builtin(app) -> None:
             ),
             subagent_spawn,
             risk="normal",
+            timeout=None,
             available=lambda _ctx: app.config.value.policy.dynamic_subagent,
         ),
         Tool(
@@ -402,6 +404,7 @@ async def register_builtin(app) -> None:
             schema({"id": TEXT, "message": TEXT}, ["id", "message"]),
             subagent_send,
             risk="dangerous",
+            timeout=None,
         ),
         Tool(
             "subagent_list",

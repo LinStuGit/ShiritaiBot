@@ -63,7 +63,7 @@ def segments(value) -> list[dict]:
     return result
 
 
-def describe(parts: list[dict], images: dict[int, str] | None = None) -> str:
+def describe(parts: list[dict], references: dict[int, str] | None = None) -> str:
     """Readable plain text for group context, keeping placeholders for non-text segments."""
     labels = {"image": t("markers.image"), "face": t("markers.face"), "record": t("markers.voice"), "video": t("markers.video")}
     out = []
@@ -76,13 +76,81 @@ def describe(parts: list[dict], images: dict[int, str] | None = None) -> str:
             out.append(f"@{data.get('name') or data.get('qq', '')} ")
         elif kind == "file":
             out.append(t("markers.file", name=data.get("name", "")))
+        elif references and index in references:
+            out.append(references[index])
         elif kind == "forward":
             out.append(t("markers.forward", id=data.get("id", "")))
-        elif images and index in images:
-            out.append(images[index])
         elif kind in labels:
             out.append(labels[kind])
     return clip_image_text("".join(out).strip(), 2000)
+
+
+async def expand_forwards(bot: OneBot, parts: list[dict]) -> dict[int, str]:
+    """Resolve inline and referenced forwards, sharing a lookup budget per incoming event."""
+    fetched: dict[str, list] = {}
+    nodes_left = 100
+    deadline = asyncio.get_running_loop().time() + 10
+
+    async def render(data: dict, path: tuple[str, ...]) -> str:
+        nonlocal nodes_left
+        key = str(data.get("id") or "")
+        label = t("markers.qqForward", id=key)
+        if len(path) >= 5 or (key and key in path) or nodes_left <= 0:
+            return label + " …"
+        nodes = data.get("content")
+        if not isinstance(nodes, list) or not nodes:
+            if not key:
+                return label
+            if key not in fetched:
+                if len(fetched) >= 12 or asyncio.get_running_loop().time() >= deadline:
+                    return label + " …"
+                try:
+                    async with asyncio.timeout_at(deadline):
+                        response = await bot.call("get_forward_msg", {"id": key, "message_id": key})
+                    nodes = (
+                        response.get("messages", response.get("message"))
+                        if isinstance(response, dict) else response
+                    )
+                except (PublicError, OSError, WebSocketException):
+                    nodes = []
+                fetched[key] = nodes if isinstance(nodes, list) else []
+            nodes = fetched[key]
+        lines = [label]
+        for node in nodes:
+            if nodes_left <= 0:
+                lines.append("…")
+                break
+            nodes_left -= 1
+            if not isinstance(node, dict):
+                continue
+            if node.get("type") == "node":
+                node = node.get("data")
+                if not isinstance(node, dict):
+                    continue
+            content = node.get("message", node.get("content"))
+            if not isinstance(content, (list, str)):
+                continue
+            children = [
+                part for part in segments(content)
+                if isinstance(part, dict) and isinstance(part.get("data"), dict)
+            ]
+            nested = {
+                i: "\n" + await render(part["data"], (*path, key))
+                for i, part in enumerate(children) if part.get("type") == "forward"
+            }
+            sender = node.get("sender")
+            sender = sender if isinstance(sender, dict) else node
+            name = (sender.get("card") or sender.get("nickname") or sender.get("name")
+                    or sender.get("user_id") or sender.get("uin") or "?")
+            body = describe(children, nested)
+            lines.append(f"  {name}: " + body.replace("\n", "\n  "))
+        return clip_image_text("\n".join(lines), 12000)
+
+    return {
+        i: await render(part["data"], ())
+        for i, part in enumerate(parts) if part.get("type") == "forward"
+        and isinstance(part.get("data"), dict)
+    }
 
 
 def forward_node(message: list[dict], user_id: str, nickname: str) -> dict:
@@ -571,17 +639,18 @@ class AdapterHub:
         )
         if group and self.memes is not None:
             self.memes.hooker.observe(session, parts)
-        images: dict[int, str] = {}
+        references: dict[int, str] = {}
 
         async def image_reference(index: int, data: dict) -> str:
-            if index not in images:
+            if index not in references:
                 if not qq_download_url(str(data.get("url") or "")):
                     return t("markers.imageNoUrl")
                 ref = await file_ref(self.store, cfg.id, target if group else "", data, session)
-                images[index] = t("markers.imageRef", ref=ref)
-            return images[index]
+                references[index] = t("markers.imageRef", ref=ref)
+            return references[index]
 
         if group and settings.group_context.enabled:
+            references.update(await expand_forwards(bot, parts))
             for index, part in enumerate(parts):
                 if part.get("type") == "image":
                     await image_reference(index, part.get("data", {}))
@@ -590,7 +659,7 @@ class AdapterHub:
                 message_id,
                 user,
                 str(sender.get("card") or sender.get("nickname") or user),
-                describe(parts, images),
+                describe(parts, references),
                 mentioned or keyword,
                 memory_profile=settings.session_memory(session),
             )
@@ -641,9 +710,9 @@ class AdapterHub:
             if self.hooks is not None and await self.hooks.dispatch(message(False)):
                 return
             if flow and arrival is not None:
-                flow.message(session, arrival, user, speaker, describe(parts, images))
+                flow.message(session, arrival, user, speaker, describe(parts, references))
             else:
-                await self.maybe_interject(bot, session, user, speaker, describe(parts, images))
+                await self.maybe_interject(bot, session, user, speaker, describe(parts, references))
             return
         # Keep the original text for the model, but allow "小知，/stop" and approval replies.
         rest = settings.strip_wake_prefix(text)
@@ -688,6 +757,8 @@ class AdapterHub:
                 return
         if self.hooks is not None and await self.hooks.dispatch(message(True)):
             return
+        if not (group and settings.group_context.enabled):
+            references.update(await expand_forwards(bot, parts))
         for index, part in enumerate(parts):
             data = part.get("data", {})
             if part.get("type") == "file":
@@ -701,8 +772,8 @@ class AdapterHub:
                     text += "\n" + t("markers.videoRef", ref=ref, name=data.get("file") or t("markers.videoName"))
                 else:
                     text += "\n" + t("markers.videoNoUrl")
-            elif part.get("type") == "forward" and data.get("id"):
-                text += "\n" + t("markers.qqForward", id=data["id"])
+            elif part.get("type") == "forward" and index in references:
+                text += "\n" + references[index]
             elif part.get("type") == "reply" and data.get("id"):
                 text = t("markers.quote", id=data["id"]) + text
         text = text.strip()

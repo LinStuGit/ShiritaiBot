@@ -143,7 +143,7 @@ class Tool:
     risk: str
     # Chat sessions only offer basic conversation tools; extensions stay Agent-only.
     chat: bool = False
-    timeout: float = 60
+    timeout: float | None = 60
     plugin: str = "builtin"
     # Runtime availability (for example a disabled feature); None means always.
     available: Callable[[Context], bool] | None = None

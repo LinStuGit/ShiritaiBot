@@ -8,7 +8,6 @@
     "source": "子代理",
     "cancelled": "{id} 已取消",
     "started": "{id} 开始运行",
-    "timeout": "{id} 运行超时",
     "queuedDynamic": "已排队动态子代理 {label}：{brief}",
     "failed": "{id} 运行失败（{name}）",
     "queued": "已排队 {instance}（{kind}）：{brief}",
@@ -32,7 +31,6 @@
     "status": "Antigravity CLI 状态为 {status}。"
   },
   "exitCode": "（退出码 {exit_code}）",
-  "timeout": "运行超过 {timeout} 秒，已终止",
   "availableModels": "；可用模型：{models}",
   "modelInvalid": "模型 {model} 不存在、未启用或不是文本生成模型{hint}",
   "noResume": "该子代理任务没有可续接的原生会话（generic 类型或启动即失败）",

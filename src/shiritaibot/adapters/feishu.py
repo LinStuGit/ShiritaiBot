@@ -98,11 +98,11 @@ class Feishu:
         if (
             message.app_id != self.config.app_id
             or message.sender_type != "user"
-            or message.message_type != "text"
+            or message.message_type not in {"text", "merge_forward"}
             or not re.fullmatch(r"ou_[A-Za-z0-9]+", message.sender_id)
             or message.sender_id == self.self_id
             or not message.message_id
-            or not message.text.strip()
+            or (message.message_type == "text" and not message.text.strip())
         ):
             return
         if message.chat_type == "p2p":
@@ -186,13 +186,21 @@ class Feishu:
             return
         if self.active_context is not None and not self.active_context(ctx):
             return
+        forward = ""
+        if message.message_type == "merge_forward":
+            if not group and self.settings.value.private_require_keyword:
+                return
+            forward = (
+                await self.transport.read_forward(message.message_id)
+                if self.transport else t("markers.forward", id=message.message_id)
+            )
         if group and cfg.feishu_group_context:
             await self.store.record_group(
                 session,
                 event_id,
                 message.sender_id,
                 "",
-                text,
+                forward or text,
                 bool(prefix or mentioned_command),
                 memory_profile=ctx.memory_profile,
             )
@@ -247,7 +255,7 @@ class Feishu:
             return
         if self.hooks is not None and await self.hooks.dispatch(event):
             return
-        await self.runtime.submit(ctx, text)
+        await self.runtime.submit(ctx, forward or text)
 
     def can_deliver(self, kind: str, target: str) -> bool:
         binding, _, recipient = target.partition("/")

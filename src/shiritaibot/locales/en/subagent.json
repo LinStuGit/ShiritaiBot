@@ -8,7 +8,6 @@
     "source": "Subagents",
     "cancelled": "{id} cancelled",
     "started": "{id} started",
-    "timeout": "{id} timed out",
     "queuedDynamic": "Queued dynamic subagent {label}: {brief}",
     "failed": "{id} failed ({name})",
     "queued": "Queued {instance} ({kind}): {brief}",
@@ -32,7 +31,6 @@
     "status": "Antigravity CLI status: {status}."
   },
   "exitCode": " (exit code {exit_code})",
-  "timeout": "Ran longer than {timeout} seconds; stopped",
   "availableModels": "; available models: {models}",
   "modelInvalid": "Model {model} doesn't exist, isn't enabled, or isn't a text model{hint}",
   "noResume": "This subagent task has no native session to continue (generic type, or it failed at start)",

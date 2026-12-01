@@ -85,7 +85,7 @@ async def run_process(
     command: list[str],
     cwd: Path,
     stdin: str = "",
-    timeout: float = 60,  # noqa: ASYNC109 -- owns process cleanup on timeout
+    timeout: float | None = 60,  # noqa: ASYNC109 -- owns process cleanup on timeout
     env: dict[str, str] | None = None,
     limit: int = 64000,
     on_line: Callable[[bytes], None] | None = None,

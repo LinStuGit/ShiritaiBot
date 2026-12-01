@@ -273,7 +273,6 @@ class SubagentConfig(Instance):
             else ["agy" if data.get("kind") == "antigravity" else "codex"]
         )
     )
-    timeout: int = Field(default=900, ge=5, le=7200)
     model: str = ""
     proxy: str = ""
     antigravity_mode: Literal["", "accept-edits", "auto", "plan"] = ""
@@ -305,7 +304,9 @@ class SubagentConfig(Instance):
 
     @model_validator(mode="before")
     @classmethod
-    def legacy_permission(cls, data):
+    def legacy_fields(cls, data):
+        if isinstance(data, dict) and "timeout" in data:
+            data = {key: value for key, value in data.items() if key != "timeout"}
         # Old files used permission = read_only | edit; edit maps onto the new defaults.
         if isinstance(data, dict) and "permission" in data:
             data = dict(data)

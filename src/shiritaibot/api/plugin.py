@@ -61,7 +61,7 @@ class Context(PluginContext):
                 tool.schema,
                 tool.handler,
                 risk=tool.risk,
-                timeout=int(tool.timeout),
+                timeout=int(tool.timeout) if tool.timeout is not None else None,
                 chat=tool.chat,
                 interactive=tool.interactive,
             )

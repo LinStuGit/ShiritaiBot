@@ -424,7 +424,6 @@ class SubagentManager:
             tools=tuple(tools) if isinstance(tools, list) else None,
             skills=tuple(skills) if isinstance(skills, list) else None,
             read_only=bool(raw.get("read_only", False)),
-            timeout=self.config.value.policy.max_turn_seconds,
         )
 
     @staticmethod
@@ -591,10 +590,9 @@ class SubagentManager:
                 if config.kind == "shiritaibot":
                     if self.native is None:
                         raise PublicError("subagent.runnerMissing")
-                    async with asyncio.timeout(config.timeout):
-                        summary = await self.native.run(
-                            key, ctx, config, workspace, prompt, self.notes() + prompt_text("SUBAGENT_UNATTENDED", marker=NEEDS_INPUT)
-                        )
+                    summary = await self.native.run(
+                        key, ctx, config, workspace, prompt, self.notes() + prompt_text("SUBAGENT_UNATTENDED", marker=NEEDS_INPUT)
+                    )
                     question = question_in(summary)
                     row.update(
                         status="needs_input" if question else "completed", result=clip(summary)
@@ -608,13 +606,6 @@ class SubagentManager:
             row["status"] = "cancelled"
             log.log(Text("subagent.log.cancelled", id=config.id), key[:8])
             raise
-        except TimeoutError:
-            row.update(
-                status="failed",
-                error="TimeoutError",
-                result=t("subagent.timeout", timeout=config.timeout),
-            )
-            log.warning(Text("subagent.log.timeout", id=config.id), key[:8])
         except Exception as exc:
             row.update(status="failed", error=type(exc).__name__)
             if isinstance(exc, PublicError):
@@ -676,7 +667,7 @@ class SubagentManager:
             command_for(config, workspace, resume),
             workspace,
             stdin,
-            config.timeout,
+            timeout=None,
             env=self.child_env(config),
             limit=limit,
             on_line=parser.feed if config.kind in STREAMED else None,

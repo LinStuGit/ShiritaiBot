@@ -229,9 +229,6 @@
       "label": "Start command",
       "help": "The executable on the first line (such as codex, claude, dsh, or agy), then one argument per line."
     },
-    "timeout": {
-      "label": "Timeout (seconds)"
-    },
     "proxy": {
       "label": "Network proxy",
       "help": "Applies to this instance only. Leave empty to inherit the environment. HTTP, HTTPS, or SOCKS5; which protocols work depends on the CLI."

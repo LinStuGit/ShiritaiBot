@@ -26,7 +26,6 @@ class DynamicSubagentSpec:
     tools: tuple[str, ...] | None = None
     skills: tuple[str, ...] | None = None
     read_only: bool = False
-    timeout: int = 1200
     kind: str = "shiritaibot"
 
 
@@ -92,7 +91,7 @@ class NativeRunner:
         cfg = self.config.value.model_copy(deep=True)
         if instance.model:
             cfg.routes["agent"] = [instance.model]
-        execution = TurnExecution(cfg, self.llm, ctx.session, seconds=instance.timeout)
+        execution = TurnExecution(cfg, self.llm, ctx.session, time_limited=False)
         allowed_tools, allowed_skills, require_manual_approval = self._resolve_permissions(
             ctx, instance
         )

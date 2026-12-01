@@ -28,6 +28,8 @@ from lark_channel import (
     SecurityConfig,
     TransportConfig,
 )
+from lark_channel.channel.normalize.flatten import flatten
+from lark_channel.channel.normalize.merge_forward import MergeForwardExpander
 from lark_channel.ws import client as sdk_ws
 
 from shiritaibot.core.logs import get_logger
@@ -310,6 +312,16 @@ class FeishuTransport:
             await _close_sdk_loop(ws_loop)
             if ws_loop.is_closed():
                 sdk_ws.loop = previous_ws_loop
+
+    async def read_forward(self, message_id: str) -> str:
+        label = t("markers.forward", id=message_id)
+        if not self._channel:
+            return label
+        content = await MergeForwardExpander(self._channel.fetch_message).expand(message_id)
+        if not content.items:
+            return label
+        text, _ = flatten(content)
+        return f"{label}\n{text[:12000]}" + ("…" if len(text) > 12000 else "")
 
     async def send_text(
         self, text: str, *, chat_id: str = "", open_id: str = "", request_id: str = ""

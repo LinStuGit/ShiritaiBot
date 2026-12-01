@@ -2,6 +2,8 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import pytest
+
 from shiritaibot.agent import AgentRuntime, repair_history
 from shiritaibot.agent.context import ContextManager
 from shiritaibot.agent.execution import TurnExecution, TurnState
@@ -9,6 +11,7 @@ from shiritaibot.auth import Permissions
 from shiritaibot.config import Settings
 from shiritaibot.core import Context, EventBus, Reply, Tool
 from shiritaibot.store import Store
+from shiritaibot.subagent.native import DynamicSubagentSpec, NativeRunner
 from shiritaibot.tools import ToolRegistry
 
 
@@ -124,6 +127,31 @@ def test_repeat_guard_resets_when_tool_result_changes():
         assert '"warning"' in execution.observe_result(function, original)
         assert execution.observe_result(function, '{"result":"changed"}') == '{"result":"changed"}'
         assert execution.repeat_count == 1
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("dynamic", [True, False])
+def test_subagent_has_no_turn_deadline_even_with_legacy_timeout(tmp_path, dynamic):
+    async def run():
+        cfg = Settings.model_validate({
+            "policy": {"max_turn_seconds": 10},
+            "subagents": [{"id": "worker", "kind": "shiritaibot", "timeout": 900}],
+        })
+        assert "timeout" not in cfg.subagents[0].model_dump()
+        spec = DynamicSubagentSpec("dynamic:worker") if dynamic else cfg.subagents[0]
+        store = SimpleNamespace(get=AsyncMock(return_value=None), put=AsyncMock())
+        runner = NativeRunner(SimpleNamespace(value=cfg), store, None,
+                              SimpleNamespace(tools={}, specs=lambda ctx: []), None)
+
+        async def steps(ctx, workspace, system, history, start, execution, checkpoint):
+            assert execution.soft_deadline is None and execution.deadline is None
+            assert execution.max_steps == cfg.policy.max_steps
+            return "done"
+
+        runner.run_steps = steps
+        assert await runner.run("run", Context("web:owner", "owner"), spec, tmp_path, "go", "") == "done"
+        assert TurnExecution(cfg, None, "web:owner").deadline is not None
 
     asyncio.run(run())
 

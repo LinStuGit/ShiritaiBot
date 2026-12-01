@@ -64,7 +64,7 @@ class PluginContext:
         parameters: dict,
         handler: Callable[[Context, dict], Awaitable[Any]],
         risk: str,
-        timeout: int = 60,
+        timeout: int | None = 60,
         chat: bool = False,
         interactive: bool = False,
     ) -> None:

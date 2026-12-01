@@ -436,13 +436,6 @@ const SUBAGENT_COMMON_FIELDS: FieldSpec[] = [
     help: "fields:subagentCommon.command.help",
   },
   {
-    key: "timeout",
-    label: "fields:subagentCommon.timeout.label",
-    kind: "number",
-    min: 5,
-    max: 7200,
-  },
-  {
     key: "proxy",
     label: "fields:subagentCommon.proxy.label",
     kind: "text",
@@ -1416,7 +1409,6 @@ export function createSubagent(rows: SubagentConfig[]): SubagentConfig {
     native_tools: [],
     native_skills: [],
     native_manual_approval: false,
-    timeout: 900,
     model: "",
     proxy: "",
     antigravity_mode: "",

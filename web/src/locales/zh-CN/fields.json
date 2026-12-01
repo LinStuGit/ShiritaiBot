@@ -229,9 +229,6 @@
       "label": "启动命令",
       "help": "首行填写可执行程序（如 codex、claude、dsh 或 agy），其余启动参数每行一个。"
     },
-    "timeout": {
-      "label": "超时（秒）"
-    },
     "proxy": {
       "label": "网络代理",
       "help": "仅作用于此实例。留空继承运行环境。可填 HTTP、HTTPS 或 SOCKS5 地址，实际支持的协议取决于 CLI。"

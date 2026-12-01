@@ -29,14 +29,16 @@ class TurnLimit(Exception):
 
 
 class TurnExecution:
-    def __init__(self, cfg, llm, session, *, seconds=None, steps=None, exhausted=None):
+    def __init__(self, cfg, llm, session, *, seconds=None, steps=None, exhausted=None, time_limited=True):
         self.cfg, self.llm, self.session = cfg, llm, session
         self.state = TurnState.PREPARING
         self.steps = 0
         self.max_steps = min(cfg.policy.max_steps, steps) if steps is not None else cfg.policy.max_steps
-        seconds = min(cfg.policy.max_turn_seconds, seconds) if seconds is not None else cfg.policy.max_turn_seconds
-        self.deadline = asyncio.get_running_loop().time() + seconds
-        self.soft_deadline = self.deadline - min(60, seconds / 5)
+        self.deadline = self.soft_deadline = None
+        if time_limited:
+            seconds = min(cfg.policy.max_turn_seconds, seconds) if seconds is not None else cfg.policy.max_turn_seconds
+            self.deadline = asyncio.get_running_loop().time() + seconds
+            self.soft_deadline = self.deadline - min(60, seconds / 5)
         self.exhausted = exhausted
         self.compactions = 0
         self.summary = ""
@@ -47,7 +49,7 @@ class TurnExecution:
     def check(self):
         if self.exhausted and self.exhausted():
             raise TurnLimit("goal")
-        if asyncio.get_running_loop().time() >= self.soft_deadline:
+        if self.soft_deadline is not None and asyncio.get_running_loop().time() >= self.soft_deadline:
             raise TurnLimit("time")
 
     async def work(self, action, *args, **kwargs):

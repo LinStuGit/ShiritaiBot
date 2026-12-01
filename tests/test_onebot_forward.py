@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from shiritaibot.adapters.onebot11 import AdapterHub
+from shiritaibot.adapters.onebot11 import AdapterHub, expand_forwards
 from shiritaibot.config import Settings
 
 
@@ -73,5 +73,53 @@ def test_forward_setting_respects_switch_threshold_and_channel():
         await hub.enqueue("web:owner", "长消息啊")
         assert store.put.await_args.args[0] == "reply"
         assert "forward" not in store.put.await_args.args[2]
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("kind", ["private", "group"])
+def test_received_forward_expands_without_dispatching_quoted_commands(kind):
+    async def run():
+        cfg = Settings.model_validate({
+            "adapters": [{"id": "qq", "owner_id": "42", "groups": ["123"]}],
+            "group_context": {"enabled": True, "interject_mode": "off"},
+        })
+        store = SimpleNamespace(record_group=AsyncMock(), execute=AsyncMock(return_value=1))
+        hub = AdapterHub(SimpleNamespace(value=cfg), None, store)
+        hub.runtime = SimpleNamespace(submit=AsyncMock())
+        hub.permissions = SimpleNamespace(menu=SimpleNamespace(reply=AsyncMock(return_value=False)))
+        bot = SimpleNamespace(config=cfg.adapters[0], self_id="999", log=Mock(), call=AsyncMock())
+        bot.call.side_effect = [
+            {"message": [{"type": "node", "data": {
+                "name": "Alice", "content": "first[CQ:forward,id=B]",
+            }}]},
+            {"messages": [{"sender": {"nickname": "Bob"}, "message": "/stop[CQ:at,qq=999]"}]},
+        ]
+        await hub._receive(bot, {
+            "post_type": "message", "message_type": kind, "user_id": 42, "group_id": 123,
+            "message_id": 1, "message": "[CQ:forward,id=A]",
+        })
+        assert bot.call.await_count == 2
+        if kind == "group":
+            text, wake = store.record_group.await_args.args[-2:]
+            assert not wake
+            hub.runtime.submit.assert_not_awaited()
+        else:
+            _, text = hub.runtime.submit.await_args.args
+        assert text.index("Alice") < text.index("first") < text.index("Bob") < text.index("/stop")
+
+    asyncio.run(run())
+
+
+def test_forward_cycle_and_missing_record_preserve_inline_siblings():
+    async def run():
+        bot = SimpleNamespace(call=AsyncMock(side_effect=TimeoutError))
+        parts = [{"type": "forward", "data": {"id": "root", "content": [
+            {"content": "[CQ:forward,id=root][CQ:forward,id=missing][CQ:forward,id=missing]"},
+            {"content": "still here"},
+        ]}}]
+        expanded = (await expand_forwards(bot, parts))[0]
+        assert "root" in expanded and "missing" in expanded and "still here" in expanded
+        bot.call.assert_awaited_once_with("get_forward_msg", {"id": "missing", "message_id": "missing"})
 
     asyncio.run(run())
