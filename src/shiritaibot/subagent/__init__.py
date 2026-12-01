@@ -382,7 +382,8 @@ class SubagentManager:
     def instance(self, name: str):
         config = next((x for x in self.config.value.subagents if x.id == name and x.enabled), None)
         if not config:
-            raise PublicError("subagent.missing")
+            available = ", ".join(item.id for item in self.config.value.subagents if item.enabled)
+            raise PublicError("subagent.missing", id=name, available=available or Text("subagent.none"))
         return config.model_copy(deep=True)
 
     def launch(self, row, ctx: Context, config, workspace: Path, prompt: str, resume=None):
