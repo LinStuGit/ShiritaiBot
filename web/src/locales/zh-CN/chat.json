@@ -86,6 +86,8 @@
     "validUntil": "{time} 前有效"
   },
   "timeline": {
+    "code": "代码",
+    "copyCode": "复制代码",
     "elapsed": "用时 {time}",
     "sendFailed": "发送失败",
     "failed": "本轮失败"

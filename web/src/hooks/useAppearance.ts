@@ -49,12 +49,16 @@ export function useAppearance(
     const root = document.documentElement;
     const system = matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
+      // Settle theme colors in the same paint, including controls mid-hover.
+      root.dataset.themeChanging = "";
       root.dataset.workspaceTheme =
         prefs.theme === "system"
           ? system.matches
             ? "dark"
             : "light"
           : prefs.theme;
+      void root.offsetWidth;
+      delete root.dataset.themeChanging;
     };
     apply();
     system.addEventListener("change", apply);

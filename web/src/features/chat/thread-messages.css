@@ -1,0 +1,240 @@
+.thread-timeline {
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.thread-timeline:empty {
+  display: none;
+}
+.thread-message {
+  min-width: 0;
+}
+.thread-message[data-author="user"] {
+  justify-self: end;
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--panel-strong);
+}
+.thread-message > small {
+  display: block;
+  margin-block: 4px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.thread-message img {
+  max-width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+}
+.thread-prose {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.thread-prose :is(p, ul, ol, blockquote, table) {
+  margin-block: 8px;
+}
+.thread-prose :is(ul, ol) {
+  padding-inline-start: 24px;
+}
+.thread-prose h1 {
+  font-size: 1.3em;
+}
+.thread-prose h2 {
+  font-size: 1.18em;
+}
+.thread-prose h3 {
+  font-size: 1.06em;
+}
+.thread-prose > :first-child {
+  margin-top: 0;
+}
+.thread-prose > :last-child {
+  margin-bottom: 0;
+}
+.thread-prose :not(pre) > code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--panel-strong);
+}
+.thread-prose :is(td, th) {
+  border-bottom: 1px solid var(--border);
+  padding: 4px 8px;
+  text-align: start;
+}
+.thread-tool {
+  min-width: 0;
+}
+.thread-tool-toggle {
+  width: 100%;
+  min-width: 0;
+  text-align: start;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding-block: 0;
+}
+.thread-tool-toggle,
+.thread-review > details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.thread-review summary::-webkit-details-marker {
+  display: none;
+}
+.thread-tool-toggle:hover,
+.thread-tool-toggle[aria-expanded="true"] {
+  background: var(--panel-strong);
+}
+.thread-tool-toggle > :is(svg, small),
+.thread-review > details > summary > svg {
+  flex: none;
+}
+.thread-tool-toggle > :is(code, strong),
+.thread-review > details > summary > :is(code, strong) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-tool-toggle > strong,
+.thread-review > details > summary > strong {
+  flex: 0 0 auto;
+  max-width: 45%;
+  color: var(--text);
+}
+.thread-tool-toggle > code,
+.thread-review > details > summary > code {
+  flex: 1;
+}
+.thread-tool-toggle > [data-status="failed"] {
+  color: var(--danger);
+}
+.thread-tool-toggle > [data-status="done"] {
+  color: var(--success);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .thread-tool [data-status="running"] {
+    animation: thread-loader 1s linear infinite;
+  }
+  @keyframes thread-loader {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+.thread-tool-body {
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+}
+.thread-code {
+  margin-block: 4px;
+  min-width: 0;
+  border-radius: 8px;
+  background: var(--panel-strong);
+}
+.thread-code-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding-inline: 12px 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+.thread-code-head strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.thread-code-head button {
+  margin-inline-start: auto;
+  flex: none;
+}
+.thread-code pre,
+.thread-tool-body > pre,
+.thread-review pre {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--panel-strong);
+  color: var(--text);
+  white-space: pre;
+  overflow: auto;
+  border: 0;
+  border-radius: 8px;
+  font-size: 12px;
+  max-height: 360px;
+}
+.thread-code > small {
+  display: block;
+  padding: 4px 12px;
+  color: var(--muted);
+}
+.thread-tool small,
+.thread-diff {
+  font-variant-numeric: tabular-nums;
+}
+.thread-code .thread-diff {
+  padding: 8px 0;
+}
+.thread-diff-hunk,
+.thread-diff-line {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  gap: 8px;
+  padding-inline: 8px;
+}
+.thread-diff-hunk {
+  color: var(--muted);
+}
+.thread-diff-line i {
+  font-style: normal;
+  color: var(--muted);
+  width: 4ch;
+  flex: none;
+  text-align: end;
+  user-select: none;
+}
+.thread-diff-line[data-change="+"] {
+  background: color-mix(in srgb, var(--success) 15%, transparent);
+}
+.thread-diff-line[data-change="-"] {
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+}
+.thread-review {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 12px;
+  padding: 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warning-solid) 8%, var(--panel));
+}
+.thread-review > details {
+  min-width: 0;
+  flex: 1 1 160px;
+}
+.thread-review > details[open] {
+  flex-basis: 100%;
+}
+.thread-review-actions {
+  display: flex;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.thread-review-actions button {
+  min-height: 28px;
+  padding: 4px 8px;
+}

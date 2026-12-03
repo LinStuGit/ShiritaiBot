@@ -1,17 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  ArrowLeft,
-  ChevronDown,
-  ChevronRight,
-  Pin,
-  Plus,
-  Search,
-} from "lucide-react";
+import { ArrowLeft, ChevronRight, Pin, Plus, Search } from "lucide-react";
 import type { SessionGroupKey } from "../lib/sessions";
 import type { useThreadDirectory } from "../features/chat/threadDirectory";
 import { ChatSessionActions } from "../components/ChatSessionActions";
 import { BrandWordmark } from "../components/BrandWordmark";
+import { Collapse } from "../ui/Collapse";
 import { IconButton } from "../ui/workspace";
 import {
   features,
@@ -108,8 +102,7 @@ export function WorkspaceSidebar({
       {!route.settings && (
         <nav className="studio-threads" aria-label={t("sidebar.list")}>
           {directory.groups.map((group) => {
-            const folded = closed.has(group.key),
-              Arrow = folded ? ChevronRight : ChevronDown;
+            const folded = closed.has(group.key);
             return (
               <section key={group.key}>
                 <button
@@ -124,12 +117,12 @@ export function WorkspaceSidebar({
                     })
                   }
                 >
-                  <Arrow size={14} />
+                  <ChevronRight className="work-chevron" size={14} />
                   {group.label}
                   <small>{group.items.length}</small>
                 </button>
-                {!folded &&
-                  group.items.map((item) => (
+                <Collapse open={!folded}>
+                  {group.items.map((item) => (
                     <div
                       className="studio-thread"
                       key={item.id}
@@ -163,6 +156,7 @@ export function WorkspaceSidebar({
                       )}
                     </div>
                   ))}
+                </Collapse>
               </section>
             );
           })}

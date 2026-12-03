@@ -5,11 +5,12 @@ import type { ApprovalRecord, HistoryMessage } from "../../api/types";
 import type { PageProps } from "../../pages/common";
 import { LoadingBar } from "../../components/LoadingBar";
 import { BrandWordmark } from "../../components/BrandWordmark";
-import { AgentTimeline } from "../../components/AgentTimeline";
+import { MessageTimeline } from "./MessageTimeline";
 import { Composer } from "./Composer";
-import { ApprovalCard } from "../../components/ApprovalCard";
+import { ApprovalBanner } from "./ApprovalBanner";
 import { useChatOutbox } from "../../hooks/useChatOutbox";
 import { ThreadPlan } from "./ThreadPlan";
+import { AnimatedItems } from "../../ui/AnimatedItems";
 
 export function ThreadView({
   client,
@@ -119,17 +120,25 @@ export function ThreadView({
                 {setup}
               </div>
             )}
-          <AgentTimeline client={client} history={messages} />
-          {approvals.map((row) => (
-            <ApprovalCard
-              key={row.id}
-              approval={row}
-              busy={reviewing}
-              onResolve={(allow) => void resolve(row.id, allow)}
-            />
-          ))}
+          <MessageTimeline client={client} history={messages} />
+          <AnimatedItems items={approvals}>
+            {(row, leaving, ref) => (
+              <ApprovalBanner
+                rootRef={ref}
+                leaving={leaving}
+                approval={row}
+                busy={reviewing}
+                onResolve={(allow) => void resolve(row.id, allow)}
+              />
+            )}
+          </AnimatedItems>
           <ThreadPlan client={client} session={session} />
-          {waiting && <LoadingBar compact label={t("workspace.waiting")} />}
+          {waiting && (
+            <span role="status" className="thread-waiting">
+              <i aria-hidden="true" />
+              <span className="sr-only">{t("workspace.waiting")}</span>
+            </span>
+          )}
         </div>
       </div>
       {session.startsWith("web:") ? (

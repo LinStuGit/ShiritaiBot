@@ -18,15 +18,31 @@ function rank(text: string, term: string) {
   }
   return 2;
 }
+type CommandsProps = { commands: Command[]; go: (path: string) => void };
+
 export function CommandPalette({
-  commands,
-  go,
-  onClose,
-}: {
-  commands: Command[];
-  go: (path: string) => void;
-  onClose: () => void;
+  open,
+  onOpenChange,
+  ...props
+}: CommandsProps & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="work-overlay" />
+        <Dialog.Content
+          className="work-dialog studio-palette"
+          aria-describedby={undefined}
+        >
+          <CommandSearch {...props} />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+function CommandSearch({ commands, go }: CommandsProps) {
   const { t } = useTranslation("shell");
   const [query, setQuery] = useState(""),
     [active, setActive] = useState(0);
@@ -46,72 +62,59 @@ export function CommandPalette({
     list.current?.children[index]?.scrollIntoView({ block: "nearest" });
   }, [index, query]);
   return (
-    <Dialog.Root
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <Dialog.Portal>
-        <Dialog.Overlay className="work-overlay" />
-        <Dialog.Content
-          className="work-dialog studio-palette"
-          aria-describedby={undefined}
-        >
-          <Dialog.Title className="sr-only">{t("workspace.find")}</Dialog.Title>
-          <input
-            type="search"
-            role="combobox"
-            aria-expanded
-            aria-controls="studio-commands"
-            aria-autocomplete="list"
-            aria-activedescendant={
-              index < 0 ? undefined : "studio-command-" + index
-            }
-            aria-label={t("workspace.find")}
-            placeholder={t("workspace.find")}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActive(0);
-            }}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || !matches.length) return;
-              if (e.key === "Enter") {
-                e.preventDefault();
-                go(matches[index].command.path);
-              }
-              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                e.preventDefault();
-                setActive(
-                  (index + (e.key === "ArrowUp" ? -1 : 1) + matches.length) %
-                    matches.length,
-                );
-              }
-            }}
-          />
-          <div
-            role="listbox"
-            id="studio-commands"
-            ref={list}
-            aria-label={t("workspace.find")}
+    <>
+      <Dialog.Title className="sr-only">{t("workspace.find")}</Dialog.Title>
+      <input
+        type="search"
+        role="combobox"
+        aria-expanded
+        aria-controls="studio-commands"
+        aria-autocomplete="list"
+        aria-activedescendant={
+          index < 0 ? undefined : "studio-command-" + index
+        }
+        aria-label={t("workspace.find")}
+        placeholder={t("workspace.find")}
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setActive(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || !matches.length) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            go(matches[index].command.path);
+          }
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setActive(
+              (index + (e.key === "ArrowUp" ? -1 : 1) + matches.length) %
+                matches.length,
+            );
+          }
+        }}
+      />
+      <div
+        role="listbox"
+        id="studio-commands"
+        ref={list}
+        aria-label={t("workspace.find")}
+      >
+        {matches.map(({ command }, i) => (
+          <button
+            type="button"
+            key={command.path}
+            id={"studio-command-" + i}
+            role="option"
+            aria-selected={index === i}
+            onClick={() => go(command.path)}
           >
-            {matches.map(({ command }, i) => (
-              <button
-                type="button"
-                key={command.path}
-                id={"studio-command-" + i}
-                role="option"
-                aria-selected={index === i}
-                onClick={() => go(command.path)}
-              >
-                {command.label}
-              </button>
-            ))}
-          </div>
-          {!matches.length && <p>{t("workspace.noResults")}</p>}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+            {command.label}
+          </button>
+        ))}
+      </div>
+      {!matches.length && <p>{t("workspace.noResults")}</p>}
+    </>
   );
 }

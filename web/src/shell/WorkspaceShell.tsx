@@ -347,13 +347,12 @@ export function WorkspaceShell() {
       <>
         <ModernWorkspace
           saveBar={
-            draft.dirty && (
-              <ModernSaveBar
-                busy={saving}
-                onDiscard={draft.discard}
-                onSave={() => void save()}
-              />
-            )
+            <ModernSaveBar
+              visible={draft.dirty}
+              busy={saving}
+              onDiscard={draft.discard}
+              onSave={() => void save()}
+            />
           }
           chat={chat}
           route={route}

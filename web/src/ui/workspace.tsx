@@ -42,7 +42,9 @@ export function IconButton({
 export function WorkspaceUI({ children }: { children: ReactNode }) {
   return (
     <ModernWorkspace.Provider value>
-      <Tooltip.Provider delayDuration={350}>{children}</Tooltip.Provider>
+      <Tooltip.Provider delayDuration={350} skipDelayDuration={250}>
+        {children}
+      </Tooltip.Provider>
     </ModernWorkspace.Provider>
   );
 }

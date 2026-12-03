@@ -1254,6 +1254,7 @@ class AgentRuntime:
                     report = None
                     for call in reply.calls:
                         function = call["function"]
+                        called = time.monotonic()
                         if proactive and function["name"] == REPORT_TOOL:
                             report, output = _report(function["arguments"])
                             if report is None:
@@ -1266,7 +1267,6 @@ class AgentRuntime:
                             log.log(
                                 Text("agent.log.toolCall", name=function['name'], value=brief(shown, 120) or t("agent.log.noArgs"))
                             )
-                            called = time.monotonic()
                             if hooks is not None and hooks.has("tool_call"):
                                 await hooks.call(
                                     "tool_call", info, function["name"], _arguments(shown)
@@ -1280,6 +1280,7 @@ class AgentRuntime:
                                     function["arguments"],
                                 )
                             except InteractionRequired as interaction:
+                                elapsed = time.monotonic() - called
                                 if proactive and self.wait_for_interaction is not None:
                                     await self.wait_for_interaction(
                                         ctx.session, interaction, requested_at
@@ -1289,6 +1290,7 @@ class AgentRuntime:
                                     {
                                         "role": "tool",
                                         "tool_call_id": call["id"],
+                                        "_tool_elapsed_ms": round(elapsed * 1000),
                                         "content": canonical({"waiting": interaction.reason}),
                                     }
                                 )
@@ -1319,6 +1321,7 @@ class AgentRuntime:
                             "role": "tool",
                             "tool_call_id": call["id"],
                             "_tool_name": function["name"],
+                            "_tool_elapsed_ms": round((time.monotonic() - called) * 1000),
                             "content": execution.observe_result(function, output),
                         }
                         await append(result)

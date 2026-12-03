@@ -320,28 +320,6 @@
   align-items: center;
   gap: 8px;
 }
-.thread-messages .message {
-  margin-block: 0 20px;
-  max-width: 100%;
-  background: transparent;
-  box-shadow: none;
-  border: 0;
-}
-.thread-messages .message.user {
-  width: fit-content;
-  max-width: 85%;
-  margin-inline-start: auto;
-  background: var(--panel-strong);
-  border-radius: 12px;
-  padding: 8px 12px;
-}
-.studio-main .composer-bar {
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.studio-main .composer-actions {
-  margin-left: auto;
-}
 .thread-readonly {
   color: var(--muted);
   text-align: center;

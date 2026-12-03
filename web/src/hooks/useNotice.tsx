@@ -9,6 +9,7 @@ import {
 import type { ReactNode } from "react";
 import { Toast } from "../components/Toast";
 import type { NoticeTone } from "../components/Toast";
+import { AnimatedItems } from "../ui/AnimatedItems";
 
 export interface Notice {
   id: number;
@@ -52,14 +53,17 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
   return (
     <NoticeContext.Provider value={{ succeed, fail, warn, dismiss }}>
       {children}
-      {notice && (
-        <Toast
-          key={notice.id}
-          message={notice.text}
-          tone={notice.tone}
-          onDismiss={dismiss}
-        />
-      )}
+      <AnimatedItems items={notice ? [notice] : []}>
+        {(item, leaving, ref) => (
+          <Toast
+            rootRef={ref}
+            leaving={leaving}
+            message={item.text}
+            tone={item.tone}
+            onDismiss={dismiss}
+          />
+        )}
+      </AnimatedItems>
     </NoticeContext.Provider>
   );
 }

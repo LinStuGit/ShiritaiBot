@@ -86,6 +86,8 @@
     "validUntil": "valid until {time}"
   },
   "timeline": {
+    "code": "Code",
+    "copyCode": "Copy code",
     "elapsed": "Took {time}",
     "sendFailed": "Couldn't send",
     "failed": "This turn failed"

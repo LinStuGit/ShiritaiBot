@@ -215,8 +215,10 @@ def test_desktop_streams_markdown_and_publishes_tool_history(tmp_path, monkeypat
 
             client.portal.call(resume_tool.set)
             assert wait_for("chat_history")["session"] == "web:owner"
-            assert history()[-1]["role"] == "tool"
-            assert history()[-1]["content"] == '{"ok":true}'
+            result = history()[-1]
+            assert result["role"] == "tool"
+            assert result["content"] == '{"ok":true}'
+            assert result["_tool_elapsed_ms"] >= 0
 
             client.portal.call(resume_final.set)
             assert wait_for("web_task_finished")["status"] == "completed"

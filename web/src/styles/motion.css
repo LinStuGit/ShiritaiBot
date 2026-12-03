@@ -1,0 +1,260 @@
+.work-collapse {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.work-collapse[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.work-collapse > div {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+[aria-expanded="true"] > .work-chevron {
+  transform: rotate(90deg);
+}
+.thread-waiting {
+  display: inline-flex;
+  padding: 8px 4px;
+}
+.thread-waiting i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-workspace-theme]
+    :is(button, [role="menuitem"], [role="menuitemradio"], .studio-thread) {
+    transition:
+      background-color var(--motion-instant) var(--ease-out),
+      color var(--motion-instant) var(--ease-out),
+      border-color var(--motion-instant) var(--ease-out);
+  }
+  [data-workspace-theme] :is(button.primary, .thread-send) {
+    transition-property: background-color, color, border-color, scale;
+  }
+  [data-workspace-theme]
+    :is(button.primary, .thread-send):active:not(:disabled) {
+    scale: 0.97;
+  }
+  [data-workspace-theme] :is(.work-switch, .work-switch span) {
+    transition:
+      transform var(--motion-fast) var(--ease-spring-soft),
+      background-color var(--motion-fast) var(--ease-spring-soft);
+  }
+  [data-workspace-theme] :is(.work-segmented button, .studio-tabs button) {
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out);
+  }
+  .work-chevron {
+    transition: transform var(--motion-fast) var(--ease-out);
+  }
+  .work-collapse {
+    transition:
+      grid-template-rows var(--motion-base) var(--ease-out),
+      opacity var(--motion-base) var(--ease-out);
+  }
+  .thread-waiting i {
+    animation: work-pulse 1.4s ease-in-out infinite;
+  }
+  @media (min-width: 860px) {
+    .studio {
+      transition: grid-template-columns var(--motion-layout) var(--ease-out);
+    }
+    .studio-docked {
+      overflow: hidden;
+    }
+    .studio-docked :is(.studio-brand, .studio-new, .studio-pages) {
+      white-space: nowrap;
+    }
+    .studio-docked
+      :is(
+        .studio-threads,
+        .brand-name,
+        .studio-status small,
+        .studio-new span,
+        .studio-pages span,
+        .studio-brand button span,
+        .studio-brand img
+      ) {
+      transition:
+        opacity 100ms var(--ease-out),
+        display 100ms allow-discrete;
+    }
+    .studio[data-rail="true"]
+      .studio-docked
+      :is(
+        .studio-threads,
+        .brand-name,
+        .studio-status small,
+        .studio-new span,
+        .studio-pages span,
+        .studio-brand button span,
+        .studio-brand img
+      ) {
+      opacity: 0;
+    }
+  }
+  [data-side="top"] {
+    --float-y: 4px;
+  }
+  [data-side="bottom"] {
+    --float-y: -4px;
+  }
+  [data-side="left"] {
+    --float-x: 4px;
+  }
+  [data-side="right"] {
+    --float-x: -4px;
+  }
+  [data-workspace-theme]
+    :is(.work-tooltip, .thread-menu, .work-help)[data-side] {
+    transform-origin: var(--radix-popper-transform-origin);
+    animation: work-pop-in var(--motion-fast) var(--ease-out) both;
+  }
+  [data-workspace-theme]
+    :is(
+      .work-tooltip,
+      .thread-menu,
+      .work-help
+    )[data-side][data-state="closed"] {
+    animation: work-pop-out var(--motion-instant) var(--ease-in) both;
+  }
+  [data-workspace-theme] .work-overlay {
+    animation: work-fade-in 150ms var(--ease-out) both;
+  }
+  [data-workspace-theme] .work-overlay[data-state="closed"] {
+    animation: work-fade-out 110ms var(--ease-in) both;
+  }
+  [data-workspace-theme] .work-dialog {
+    --float-y: 6px;
+    animation: work-pop-in var(--motion-base) var(--ease-out) both;
+  }
+  [data-workspace-theme] .work-dialog[data-state="closed"] {
+    animation: work-pop-out 110ms var(--ease-in) both;
+  }
+  .studio-drawer {
+    animation: work-drawer-in var(--motion-layout) var(--ease-spring-soft) both;
+  }
+  .studio-drawer[data-state="closed"] {
+    animation: work-drawer-out var(--motion-layout) var(--ease-spring-soft) both;
+  }
+  [data-workspace-theme] .studio-drawer-overlay {
+    animation-duration: var(--motion-base);
+  }
+  [data-workspace-theme]
+    :is(.studio-save, .thread-review, .toast)[data-motion-state="open"] {
+    animation: work-float-in var(--motion-base) var(--ease-spring-soft) both;
+  }
+  [data-workspace-theme]
+    :is(.studio-save, .thread-review, .toast)[data-motion-state="closed"] {
+    animation: work-float-out 110ms var(--ease-in) both;
+  }
+  @keyframes work-pop-in {
+    from {
+      translate: var(--float-x, 0) var(--float-y, 0);
+      scale: 0.97;
+      opacity: 0;
+    }
+    to {
+      translate: 0 0;
+      scale: 1;
+      opacity: 1;
+    }
+  }
+  @keyframes work-pop-out {
+    from {
+      translate: 0 0;
+      scale: 1;
+      opacity: 1;
+    }
+    to {
+      translate: var(--float-x, 0) var(--float-y, 0);
+      scale: 0.97;
+      opacity: 0;
+    }
+  }
+  @keyframes work-drawer-in {
+    from {
+      translate: -100% 0;
+    }
+    to {
+      translate: 0 0;
+    }
+  }
+  @keyframes work-drawer-out {
+    from {
+      translate: 0 0;
+    }
+    to {
+      translate: -100% 0;
+    }
+  }
+  @keyframes work-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes work-fade-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes work-float-in {
+    from {
+      translate: 0 8px;
+      opacity: 0;
+    }
+    to {
+      translate: 0 0;
+      opacity: 1;
+    }
+  }
+  @keyframes work-float-out {
+    from {
+      translate: 0 0;
+      opacity: 1;
+    }
+    to {
+      translate: 0 6px;
+      opacity: 0;
+    }
+  }
+  @keyframes work-pulse {
+    50% {
+      opacity: 0.35;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-workspace-theme] *,
+  [data-workspace-theme] *::before,
+  [data-workspace-theme] *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+  }
+  [data-workspace-theme] .toast {
+    animation: none;
+  }
+}
+[data-theme-changing],
+[data-theme-changing] *,
+[data-theme-changing] *::before,
+[data-theme-changing] *::after {
+  transition: none !important;
+}

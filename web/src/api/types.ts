@@ -806,6 +806,7 @@ export interface ToolCall {
 }
 
 export interface HistoryMessage {
+  _tool_elapsed_ms?: number;
   _help_image?: string;
   _file_diffs?: FileDiff[];
   _shell_output?: {

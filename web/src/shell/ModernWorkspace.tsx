@@ -54,13 +54,7 @@ export function ModernWorkspace({
   ...system
 }: Props) {
   const { t } = useTranslation(["shell", "chat", "common"]);
-  const {
-    session,
-    client,
-    act,
-    onSelectSession,
-    draftSessions,
-  } = chat;
+  const { session, client, act, onSelectSession, draftSessions } = chat;
   const directory = useThreadDirectory(client, draftSessions, session);
   const threads = directory.chats.data;
   const [rail, setRail] = useState(false),
@@ -86,13 +80,7 @@ export function ModernWorkspace({
     const fallback = threads.find((row) => row.pinned) ?? threads[0];
     const next = fallback?.id ?? "web:owner";
     if (session !== next) onSelectSession(next);
-  }, [
-    route.path,
-    threads,
-    session,
-    draftSessions,
-    onSelectSession,
-  ]);
+  }, [route.path, threads, session, draftSessions, onSelectSession]);
   const go = (path: string) => {
     setPalette(false);
     setDrawer(false);
@@ -262,41 +250,38 @@ export function ModernWorkspace({
           )}
           {saveBar}
         </main>
-        {drawer && (
-          <Dialog.Root open onOpenChange={setDrawer}>
-            <Dialog.Portal>
-              <Dialog.Overlay className="work-overlay" />
-              <Dialog.Content
-                className="studio-drawer"
-                aria-describedby={undefined}
-                onCloseAutoFocus={(e) => {
-                  e.preventDefault();
-                  menu.current?.focus();
-                }}
-              >
-                <Dialog.Title className="sr-only">
-                  {t("chat:workspace.sessions")}
-                </Dialog.Title>
-                <Dialog.Close asChild>
-                  <button
-                    className="studio-drawer-close work-icon"
-                    aria-label={t("common:close")}
-                  >
-                    <X size={16} />
-                  </button>
-                </Dialog.Close>
-                {sidebar}
-              </Dialog.Content>
-            </Dialog.Portal>
-          </Dialog.Root>
-        )}
-        {palette && (
-          <CommandPalette
-            commands={commands}
-            go={go}
-            onClose={() => setPalette(false)}
-          />
-        )}
+        <Dialog.Root open={drawer} onOpenChange={setDrawer}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="work-overlay studio-drawer-overlay" />
+            <Dialog.Content
+              className="studio-drawer"
+              aria-describedby={undefined}
+              onCloseAutoFocus={(e) => {
+                e.preventDefault();
+                menu.current?.focus();
+              }}
+            >
+              <Dialog.Title className="sr-only">
+                {t("chat:workspace.sessions")}
+              </Dialog.Title>
+              <Dialog.Close asChild>
+                <button
+                  className="studio-drawer-close work-icon"
+                  aria-label={t("common:close")}
+                >
+                  <X size={16} />
+                </button>
+              </Dialog.Close>
+              {sidebar}
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+        <CommandPalette
+          open={palette}
+          commands={commands}
+          go={go}
+          onOpenChange={setPalette}
+        />
       </div>
     </WorkspaceUI>
   );
