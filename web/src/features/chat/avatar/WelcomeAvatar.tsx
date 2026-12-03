@@ -1,20 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import sheet from "./avatar.png";
-import atlas from "./avatar.json";
 
 const idleDelay = 30_000;
-const { appear, idle, ...otherClips } = atlas.animations;
-const gestures = [idle, ...Object.values(otherClips)];
-type Clip = typeof appear;
-
-function framePosition(clip: Clip, frame: number) {
-  return `translate(${(-100 * frame) / atlas.columns}%, ${(-100 * clip.row) / atlas.rows}%)`;
-}
 
 export function WelcomeAvatar() {
   const { t } = useTranslation("chat");
-  const sprite = useRef<HTMLImageElement>(null);
+  const sprite = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
@@ -22,37 +13,25 @@ export function WelcomeAvatar() {
     const trigger = button.current!;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     let entrancePending = true;
-    let previous: Clip | undefined;
-    let playback: Animation | undefined;
+    let previous: string | undefined;
+    const gestures = getComputedStyle(image)
+      .getPropertyValue("--avatar-gestures")
+      .trim()
+      .split(/\s+/);
+    const sheet = new Image();
+    sheet.src = "/avatar/avatar.png";
     let timer: number | undefined;
 
     function scheduleIdle() {
       window.clearTimeout(timer);
-      if (!playback && !document.hidden && !motion.matches) {
+      if (!image.dataset.clip && !document.hidden && !motion.matches) {
         timer = window.setTimeout(playGesture, idleDelay);
       }
     }
 
-    function play(clip: Clip) {
-      playback?.cancel();
+    function play(clip: string) {
       window.clearTimeout(timer);
-      const duration = clip.durations.reduce((sum, ms) => sum + ms, 0);
-      let elapsed = 0;
-      const frames = clip.durations.map((ms, index) => {
-        const offset = elapsed / duration;
-        elapsed += ms;
-        return {
-          transform: framePosition(clip, index),
-          offset,
-          easing: "steps(1, end)",
-        };
-      });
-      frames.push({ ...frames[frames.length - 1], offset: 1 });
-      playback = image.animate(frames, duration);
-      playback.onfinish = () => {
-        playback = undefined;
-        scheduleIdle();
-      };
+      image.dataset.clip = clip;
     }
 
     function playGesture() {
@@ -62,17 +41,16 @@ export function WelcomeAvatar() {
     }
 
     function sync() {
-      playback?.cancel();
-      playback = undefined;
+      delete image.dataset.clip;
       if (
-        image.complete &&
-        image.naturalWidth &&
+        sheet.complete &&
+        sheet.naturalWidth &&
         !document.hidden &&
         entrancePending
       ) {
         entrancePending = false;
         if (!motion.matches) {
-          play(appear);
+          play("appear");
           return;
         }
       }
@@ -93,12 +71,20 @@ export function WelcomeAvatar() {
     trigger.addEventListener("click", playGesture, options);
     document.addEventListener("visibilitychange", sync, options);
     motion.addEventListener("change", sync, options);
-    if (!image.complete) image.addEventListener("load", sync, options);
+    image.addEventListener(
+      "animationend",
+      () => {
+        delete image.dataset.clip;
+        scheduleIdle();
+      },
+      options,
+    );
+    if (!sheet.complete) sheet.addEventListener("load", sync, options);
     sync();
     return () => {
       listeners.abort();
       window.clearTimeout(timer);
-      playback?.cancel();
+      delete image.dataset.clip;
     };
   }, []);
 
@@ -109,16 +95,7 @@ export function WelcomeAvatar() {
       className="welcome-avatar"
       aria-label={t("workspace.playAvatar")}
     >
-      <img
-        ref={sprite}
-        src={sheet}
-        alt=""
-        draggable={false}
-        style={{
-          width: atlas.columns * 100 + "%",
-          transform: framePosition(idle, 0),
-        }}
-      />
+      <span ref={sprite} className="pixel-avatar" aria-hidden="true" />
     </button>
   );
 }

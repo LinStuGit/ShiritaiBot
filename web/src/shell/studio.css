@@ -323,12 +323,9 @@
   box-shadow: none;
   filter: none;
 }
-.welcome-avatar img {
+.welcome-avatar .pixel-avatar {
   position: absolute;
-  inset: 0 auto auto 0;
-  max-width: none;
-  height: auto;
-  image-rendering: pixelated;
+  inset: 0;
   pointer-events: none;
 }
 .thread-empty > p {
