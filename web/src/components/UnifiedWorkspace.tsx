@@ -1,4 +1,5 @@
 import { tx } from "../i18n";
+import { WorkspaceUI, IconButton } from "../ui/workspace";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -30,6 +31,7 @@ interface Props {
   route: ReturnType<typeof workspaceRoute>;
   children: ReactNode;
   theme: Theme;
+  dirtyGroups: ReadonlySet<string>;
   onTheme: (theme: Theme) => void;
   online: boolean;
   version: string;
@@ -46,6 +48,7 @@ export function UnifiedWorkspace({
   children,
   theme,
   onTheme,
+  dirtyGroups,
   online,
   version,
   pending,
@@ -75,7 +78,12 @@ export function UnifiedWorkspace({
   }
   useEffect(() => {
     function keys(e: KeyboardEvent) {
-      if ((!e.ctrlKey && !e.metaKey) || document.querySelector("dialog[open]"))
+      if (
+        (!e.ctrlKey && !e.metaKey) ||
+        document.querySelector(
+          'dialog[open], [role="dialog"][data-state="open"]',
+        )
+      )
         return;
       if (e.key === "k") {
         e.preventDefault();
@@ -124,7 +132,7 @@ export function UnifiedWorkspace({
     })),
   ].filter((row) => row.name.toLocaleLowerCase().includes(term));
   return (
-    <>
+    <WorkspaceUI>
       <ChatWorkspace
         {...chat}
         workspace={{
@@ -166,6 +174,13 @@ export function UnifiedWorkspace({
                 >
                   <Icon size={17} />
                   <span>{tx("shell:workspace." + id)}</span>
+                  {dirtyGroups.has(id) && (
+                    <i
+                      className="dirty-marker"
+                      role="img"
+                      aria-label={t("config.unsaved")}
+                    />
+                  )}
                   {id === "monitor" && pending > 0 && <small>{pending}</small>}
                 </button>
               ))}
@@ -219,6 +234,21 @@ export function UnifiedWorkspace({
               </div>
             </div>
           ),
+          actions:
+            route.group?.id === "library" ? (
+              <IconButton
+                label={t("workspace.storage")}
+                onClick={() =>
+                  go(
+                    route.page === "memory"
+                      ? "settings/storage"
+                      : "settings/" + route.page,
+                  )
+                }
+              >
+                <Settings size={16} />
+              </IconButton>
+            ) : null,
           content: (
             <>
               {entries.length > 1 && (
@@ -259,6 +289,6 @@ export function UnifiedWorkspace({
         ))}
         {!matches.length && <p>{t("workspace.noResults")}</p>}
       </dialog>
-    </>
+    </WorkspaceUI>
   );
 }

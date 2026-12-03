@@ -5,6 +5,7 @@
   "loadFailed": "Couldn't load the schedule: {error}",
   "create": "Create",
   "courseHint": "Classes are for reference only: no reminders, and they don't trigger the Proactive Loop.",
+  "list": "Task list",
   "new": {
     "timeLabel": "Time",
     "time": "Time (browser's local time zone)",

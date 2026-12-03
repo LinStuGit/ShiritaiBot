@@ -1,4 +1,5 @@
-import { tx } from "./i18n";
+import { AppearanceSettings } from "./features/settings/AppearanceSettings";
+import { dirtySettings } from "./providers/dirtySettings";
 import { LoadingBar } from "./components/LoadingBar";
 import {
   useCallback,
@@ -425,7 +426,13 @@ function ConsoleApp() {
       ) : undefined,
   };
   if (!modern && mode === "chat") return <ChatWorkspace {...chat} />;
-  const appearance = (
+  const appearance = modern ? (
+    <AppearanceSettings
+      theme={prefs.theme}
+      onTheme={(v) => void change("theme", v)}
+      onEdition={(v) => void chooseEdition(v)}
+    />
+  ) : (
     <section className="panel ws-appearance">
       <label>
         {t("workspace.edition")}
@@ -438,23 +445,6 @@ function ConsoleApp() {
         </select>
       </label>
       <p className="muted">{t("workspace.retirement")}</p>
-      {modern && (
-        <label>
-          {t("workspace.theme")}
-          <select
-            value={prefs.theme}
-            onChange={(e) =>
-              void change("theme", e.target.value as typeof prefs.theme)
-            }
-          >
-            {(["system", "light", "dark"] as const).map((v) => (
-              <option key={v} value={v}>
-                {tx("shell:workspace." + v)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
     </section>
   );
   function content(api: ApiClient) {
@@ -592,6 +582,7 @@ function ConsoleApp() {
         <UnifiedWorkspace
           chat={chat}
           route={route}
+          dirtyGroups={dirtySettings(draft.config, savedSettings)}
           theme={prefs.theme}
           onTheme={(v) => void change("theme", v)}
           online={health.isSuccess && !restarting}

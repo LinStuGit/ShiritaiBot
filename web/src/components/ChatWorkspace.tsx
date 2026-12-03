@@ -17,6 +17,7 @@ import { ApprovalCard } from "./ApprovalCard";
 import { BrandWordmark } from "./BrandWordmark";
 import { ChatComposer } from "./ChatComposer";
 import { ChatSidebar } from "./ChatSidebar";
+import { WorkspaceActionsHost } from "../ui/workspace";
 import type { ComponentProps } from "react";
 import { useChatOutbox } from "../hooks/useChatOutbox";
 import { QueryErrorNotice } from "./QueryErrorNotice";
@@ -51,6 +52,7 @@ export interface ChatWorkspaceProps {
   workspace?: NonNullable<ComponentProps<typeof ChatSidebar>["workspace"]> & {
     title?: string;
     content?: ReactNode;
+    actions?: ReactNode;
     path: string;
     onChat: (id: string) => void;
     collapsed: boolean;
@@ -72,6 +74,7 @@ export function ChatWorkspace({
   workspace,
 }: ChatWorkspaceProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [actionsHost, setActionsHost] = useState<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
@@ -283,6 +286,14 @@ export function ChatWorkspace({
                 ? i18n.t("chat:workspace.newChat")
                 : sessionTitle(session))}
           </h1>
+          {workspace?.actions}
+          {workspace && (
+            <div
+              ref={setActionsHost}
+              id="workspace-page-actions"
+              className="flex items-center gap-1"
+            />
+          )}
         </header>
         {workspace?.title ? (
           <div className="workspace-scroll" key={workspace.path}>
@@ -292,7 +303,9 @@ export function ChatWorkspace({
                 (workspace.settings ? " workspace-config" : "")
               }
             >
-              {workspace.content}
+              <WorkspaceActionsHost.Provider value={actionsHost}>
+                {workspace.content}
+              </WorkspaceActionsHost.Provider>
             </div>
           </div>
         ) : (

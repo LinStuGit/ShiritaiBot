@@ -1,3 +1,4 @@
+import { useModernWorkspace } from "../ui/workspace";
 import { LoadingBar } from "../components/LoadingBar";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -158,6 +159,10 @@ export function ModelsPage({
   act,
   initialSession = "web:owner",
 }: ConfigPageProps & { initialSession?: string }) {
+  const modern = useModernWorkspace();
+  const [view, setView] = useState<"providers" | "catalog" | "matrix" | "auth">(
+    "providers",
+  );
   const [category, setCategory] = useState<Category>("text");
   const [selected, setSelected] = useState(0);
   const [tab, setTab] = useState<"provider" | "routes">("provider");
@@ -354,635 +359,754 @@ export function ModelsPage({
 
   return (
     <>
-      <div
-        className="range-tabs model-tabs"
-        role="group"
-        aria-label={i18n.t("models:categoryGroup")}
-      >
-        {CATEGORIES.map(({ key, label }) => (
-          <button
-            type="button"
-            key={key}
-            className={category === key ? "selected" : ""}
-            aria-pressed={category === key}
-            onClick={() => {
-              setCategory(key);
-              setRemote(null);
-              setQuery("");
-            }}
-          >
-            {tx(label)}
-          </button>
-        ))}
-      </div>
-      <p className="muted model-intro">{tx(INTRO[category])}</p>
-      <div className="config-workspace">
-        <section
-          className="config-sidebar"
-          aria-label={i18n.t("models:providerList")}
-        >
-          <div className="panel-head">
-            <h2>{i18n.t("models:providers")}</h2>
-            <ProviderPresetMenu
-              onSelect={(preset) => {
-                const created = createProvider(config.providers, preset);
-                setConfig({
-                  ...config,
-                  providers: [...config.providers, created],
-                });
-                if (!current.protocols.includes(preset.protocol))
-                  setCategory(
-                    preset.protocol === "systemone" ? "decision" : "text",
-                  );
-                setSelected(config.providers.length);
-                setTab("provider");
-                setRemote(null);
-                setQuery("");
-              }}
-            />
-          </div>
-          {visible.map(({ item, position }) => (
+      {modern && (
+        <nav className="ws-tabs" aria-label={i18n.t("shell:workspace.models")}>
+          {(["providers", "catalog", "matrix", "auth"] as const).map((key) => (
             <button
-              type="button"
-              key={position}
-              className={
-                "config-item" +
-                (index === position && tab === "provider" ? " selected" : "")
-              }
+              key={key}
+              aria-current={view === key ? "page" : undefined}
               onClick={() => {
-                setSelected(position);
-                setTab("provider");
-                setQuery("");
+                setView(key);
+                setTab(key === "matrix" ? "routes" : "provider");
               }}
             >
-              <span className={"dot " + (item.enabled ? "on" : "")} />
-              <span>
-                <strong>{item.id || i18n.t("models:unnamed")}</strong>
-                <small>{item.base_url}</small>
-              </span>
+              {i18n.t(`models:views.${key}`)}
             </button>
           ))}
-          {visible.length === 0 && (
-            <p className="muted sidebar-hint">
-              {category === "decision"
-                ? i18n.t("models:emptyDecision")
-                : i18n.t("models:emptyText")}
-            </p>
-          )}
-          <button
-            type="button"
-            className={
-              "config-item route-item" + (tab === "routes" ? " selected" : "")
-            }
-            onClick={() => setTab("routes")}
-          >
-            <span>
-              <strong>{i18n.t("models:routeList.title")}</strong>
-              <small>{i18n.t("models:routeList.subtitle")}</small>
-            </span>
-          </button>
-        </section>
-        <section className="config-editor">
-          {tab === "routes" ? (
-            <>
-              <h2>{i18n.t("models:routeList.title")}</h2>
-              <p className="muted">
-                {i18n.t("models:routeList.intro")}
-                {category === "text" &&
-                  !perSession &&
-                  i18n.t("models:routeList.firstModel")}
-              </p>
-              {category !== "embedding" && (
-                <div className="field-grid">
-                  <label className="field">
-                    <span className="field-name">{i18n.t("models:scope")}</span>
-                    <select
-                      value={scope}
-                      onChange={(event) => setScope(event.target.value)}
-                    >
-                      <option value="global">
-                        {i18n.t("models:scopeGlobal")}
-                      </option>
-                      <option value="session">
-                        {i18n.t("models:scopeSession")}
-                      </option>
-                    </select>
-                  </label>
-                  {perSession && (
-                    <SessionPicker
-                      client={client}
-                      adapters={config.adapters}
-                      suggestions={[
-                        ...Object.keys(config.policy.sessions),
-                        ...Object.keys(sessionRoutes),
-                      ]}
-                      session={session}
-                      onChange={setSession}
-                      onReset={
-                        Object.keys(overrides).length
-                          ? () => updateSessionRoutes({})
-                          : undefined
-                      }
-                      titles={
-                        new Map(
-                          chats.data?.map((chat) => [chat.id, chat.title]),
-                        )
-                      }
-                    />
-                  )}
-                </div>
-              )}
-              {perSession && (
-                <p className="muted">{i18n.t("models:sessionHint")}</p>
-              )}
-              {perSession && chats.error && (
-                <QueryErrorNotice
-                  message={i18n.t("models:chatsFailed", {
-                    error: chats.error.message,
-                  })}
-                />
-              )}
-              {category === "embedding" && (
-                <p className="muted" aria-label={i18n.t("models:vectorStatus")}>
-                  {status.data ? (
-                    status.data.model ? (
-                      i18n.t("models:vectors.indexed", {
-                        model: status.data.model.replace(":", "/"),
-                        indexed: status.data.indexed,
-                        pending: status.data.pending,
-                      })
-                    ) : (
-                      i18n.t("models:vectors.none", {
-                        count: status.data.pending,
-                      })
-                    )
-                  ) : (
-                    <LoadingBar
-                      compact
-                      label={i18n.t("models:vectorsLoading")}
-                    />
-                  )}
-                </p>
-              )}
-              {category === "text" && !perSession && (
-                <div className="field field-toggle route-split">
-                  <div>
-                    <span className="field-name">
-                      {i18n.t("models:split.label")}
-                    </span>
-                    <small className="field-help">
-                      {i18n.t("models:split.help")}
-                    </small>
-                  </div>
-                  <input
-                    aria-label={i18n.t("models:split.label")}
-                    type="checkbox"
-                    checked={Boolean(config.agent_split)}
-                    onChange={(event) =>
-                      setConfig({
-                        ...config,
-                        agent_split: event.target.checked,
-                      })
-                    }
-                  />
-                </div>
-              )}
-              {category === "text" && !perSession && (
-                <div className="field field-toggle route-split">
-                  <div>
-                    <span className="field-name">
-                      {i18n.t("models:handoff.label")}
-                    </span>
-                    <small className="field-help">
-                      {i18n.t("models:handoff.help")}
-                    </small>
-                  </div>
-                  <input
-                    aria-label={i18n.t("models:handoff.label")}
-                    type="checkbox"
-                    disabled={!config.agent_split}
-                    checked={Boolean(config.agent_chat_handoff)}
-                    onChange={(event) =>
-                      setConfig({
-                        ...config,
-                        agent_chat_handoff: event.target.checked,
-                      })
-                    }
-                  />
-                </div>
-              )}
-              {ROUTES.filter(({ key }) => visibleRoutes.includes(key)).map(
-                ({ key, label, help }) => {
-                  const globalRoute = config.routes[key] ?? [];
-                  const route = perSession
-                    ? (overrides[key] ?? [])
-                    : globalRoute;
-                  const usesLight =
-                    !globalRoute.length &&
-                    (key === "memory" || key === "approval");
-                  const inherited = usesLight
-                    ? (overrides.light ?? config.routes.light ?? [])
-                    : globalRoute;
-                  const inactive =
-                    !config.agent_split &&
-                    (key === "agent_chat" || key === "router");
-                  return (
-                    <div
-                      className={"route-block" + (inactive ? " inactive" : "")}
-                      key={key}
-                    >
-                      <h3>{tx(label)}</h3>
-                      {help && <p className="muted route-help">{tx(help)}</p>}
-                      {perSession && !route.length && (
-                        <p className="muted route-help">
-                          {usesLight
-                            ? i18n.t("models:inherit.light")
-                            : i18n.t("models:inherit.global")}{" "}
-                          ·{" "}
-                          {inherited
-                            .map((id) => modelNameById(config.models, id))
-                            .join(" → ") || i18n.t("models:notConfigured")}
-                        </p>
-                      )}
-                      {route.map((id, position) => (
-                        <div className="inline" key={id + position}>
-                          <span>
-                            {position + 1}. {modelNameById(config.models, id)}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label={i18n.t("models:moveUpLabel", {
-                              model: modelNameById(config.models, id),
-                            })}
-                            disabled={position === 0}
-                            onClick={() => {
-                              const next = [...route];
-                              [next[position - 1], next[position]] = [
-                                next[position],
-                                next[position - 1],
-                              ];
-                              updateRoute(key, next);
-                            }}
-                          >
-                            {i18n.t("models:moveUp")}
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={i18n.t("models:removeFromRoute", {
-                              model: modelNameById(config.models, id),
-                            })}
-                            onClick={() =>
-                              updateRoute(
-                                key,
-                                route.filter((_, item) => item !== position),
-                              )
-                            }
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      ))}
-                      <select
-                        aria-label={i18n.t("models:addToRoute", { route: key })}
-                        value=""
-                        onChange={(event) => {
-                          if (!event.target.value) return;
-                          updateRoute(key, [...route, event.target.value]);
-                        }}
-                      >
-                        <option value="">
-                          +{" "}
-                          {perSession && !route.length
-                            ? i18n.t("models:addSessionModel")
-                            : i18n.t("models:addModel")}
-                        </option>
-                        <ModelOptions
-                          models={config.models.filter(
-                            (model) =>
-                              !route.includes(model.id) &&
-                              routeAccepts(key, model),
-                          )}
-                        />
-                      </select>
-                      {key === "vision" && !perSession && (
-                        <FieldForm
-                          value={config.vision}
-                          fields={VISION_FIELDS}
-                          onChange={(vision) =>
-                            setConfig({ ...config, vision })
-                          }
-                        />
-                      )}
-                    </div>
-                  );
-                },
-              )}
-            </>
-          ) : provider ? (
-            <>
-              <div className="panel-head">
-                <div>
-                  <h2>{provider.id || i18n.t("models:unnamedProvider")}</h2>
-                  <p className="muted">
-                    {subscription ? "OpenAI Subscription" : provider.protocol}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="danger"
-                  aria-label={i18n.t("models:removeProvider")}
-                  onClick={() => {
-                    const ids = config.models
-                      .filter((model) => model.provider === provider.id)
-                      .map((model) => model.id);
-                    setConfig({
-                      ...config,
-                      providers: config.providers.filter(
-                        (_, position) => position !== index,
-                      ),
-                      models: config.models.filter(
-                        (model) => !ids.includes(model.id),
-                      ),
-                      ...mapRouteModels((refs) =>
-                        refs.filter((id) => !ids.includes(id)),
-                      ),
-                    });
-                  }}
-                >
-                  <Trash2 size={16} />
-                  {i18n.t("models:remove")}
-                </button>
-              </div>
-              {subscription && (
+        </nav>
+      )}
+      {modern && view === "auth" ? (
+        <div className="subscription-accounts">
+          {config.providers
+            .filter((item) => item.protocol === "openai_subscription")
+            .map((item) => (
+              <section key={item.id}>
+                <h2>{item.id}</h2>
                 <SubscriptionPanel
-                  key={provider.id}
-                  id={provider.id}
+                  id={item.id}
                   client={client}
                   act={act}
                   onConnectionChange={() => setRemote(null)}
                 />
-              )}
-              <div className="field-grid">
-                {PROVIDER_FIELDS.filter(
-                  (spec) =>
-                    !subscription ||
-                    !["id", "protocol", "base_url", "api_key"].includes(
-                      spec.key,
-                    ),
-                )
-                  .map((spec) =>
-                    spec.key === "protocol"
-                      ? {
-                          ...spec,
-                          options: current.protocols.filter(
-                            (protocol) => protocol !== "openai_subscription",
-                          ),
-                        }
-                      : spec,
-                  )
-                  .map((spec) => (
-                    <Field
-                      key={spec.key}
-                      spec={spec}
-                      value={provider[spec.key as keyof ProviderConfig]}
-                      onChange={(next) =>
-                        updateProvider({
-                          [spec.key]: next,
-                        } as Partial<ProviderConfig>)
-                      }
-                    />
-                  ))}
-              </div>
-              <section className="model-section">
+              </section>
+            ))}
+          {!config.providers.some(
+            (item) => item.protocol === "openai_subscription",
+          ) && (
+            <div className="work-toolbar">
+              <span>{i18n.t("models:noSubscription")}</span>
+              <ProviderPresetMenu
+                onSelect={(preset) => {
+                  const item = createProvider(config.providers, preset);
+                  setConfig({
+                    ...config,
+                    providers: [...config.providers, item],
+                  });
+                  setSelected(config.providers.length);
+                  setCategory(
+                    item.protocol === "systemone" ? "decision" : "text",
+                  );
+                  if (item.protocol !== "openai_subscription")
+                    setView("providers");
+                }}
+              />
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          <div
+            className="range-tabs model-tabs"
+            role="group"
+            aria-label={i18n.t("models:categoryGroup")}
+          >
+            {CATEGORIES.map(({ key, label }) => (
+              <button
+                type="button"
+                key={key}
+                className={category === key ? "selected" : ""}
+                aria-pressed={category === key}
+                onClick={() => {
+                  setCategory(key);
+                  setRemote(null);
+                  setQuery("");
+                }}
+              >
+                {tx(label)}
+              </button>
+            ))}
+          </div>
+          {!modern && (
+            <p className="muted model-intro">{tx(INTRO[category])}</p>
+          )}
+          <div
+            className={
+              modern && view === "matrix" ? "model-matrix" : "config-workspace"
+            }
+          >
+            {(!modern || view !== "matrix") && (
+              <section
+                className="config-sidebar"
+                aria-label={i18n.t("models:providerList")}
+              >
                 <div className="panel-head">
-                  <h3>{i18n.t("models:modelsTitle")}</h3>
-                  <div className="inline">
-                    <button
-                      type="button"
-                      disabled={fetching}
-                      onClick={() => {
-                        setFetching(true);
-                        void act(async () => {
-                          try {
-                            const rows = await client.discoverModels(provider);
-                            setRemote({ source, rows });
-                            return i18n.t("models:modelCount", {
-                              count: rows.length,
-                            });
-                          } finally {
-                            setFetching(false);
-                          }
-                        }, i18n.t("models:fetched"));
-                      }}
-                    >
-                      <Download size={15} />
-                      {fetching ? (
-                        <LoadingBar compact label={i18n.t("models:fetching")} />
-                      ) : (
-                        i18n.t("models:fetchModels")
-                      )}
-                    </button>
-                    <button type="button" onClick={() => addModel()}>
-                      <Plus size={15} />
-                      {i18n.t("models:addManually")}
-                    </button>
-                  </div>
+                  <h2>{i18n.t("models:providers")}</h2>
+                  <ProviderPresetMenu
+                    onSelect={(preset) => {
+                      const created = createProvider(config.providers, preset);
+                      setConfig({
+                        ...config,
+                        providers: [...config.providers, created],
+                      });
+                      if (!current.protocols.includes(preset.protocol))
+                        setCategory(
+                          preset.protocol === "systemone" ? "decision" : "text",
+                        );
+                      setSelected(config.providers.length);
+                      setTab("provider");
+                      setRemote(null);
+                      setQuery("");
+                    }}
+                  />
                 </div>
-                <p className="muted">
-                  {subscription
-                    ? i18n.t("models:subscriptionHint")
-                    : i18n.t("models:fetchHint")}
-                </p>
-                {results && (
-                  <div className="remote-models">
-                    <label className="inline">
-                      <Search size={16} aria-hidden="true" />
-                      <input
-                        aria-label={i18n.t("models:searchRemote")}
-                        placeholder={i18n.t("models:searchPlaceholder")}
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                      />
-                    </label>
-                    <div className="remote-list">
-                      {results
-                        .filter((row) =>
-                          (modelName(provider.id, row.id) + " " + row.name)
-                            .toLowerCase()
-                            .includes(query.toLowerCase()),
-                        )
-                        .map((row) => {
-                          const added = config.models.some(
-                            (model) =>
-                              model.provider === provider.id &&
-                              model.model === row.id,
-                          );
-                          return (
-                            <div className="list-row" key={row.id}>
-                              <div>
-                                <strong>
-                                  {modelName(provider.id, row.id)}
-                                </strong>
-                                <small>
-                                  {row.name !== row.id ? row.name : ""}
-                                  {row.pricing &&
-                                    i18n.t("models:remotePrice", {
-                                      sep: row.name !== row.id ? " · " : "",
-                                      input: row.pricing.price_input,
-                                      output: row.pricing.price_output,
-                                    })}
-                                </small>
-                              </div>
-                              <button
-                                type="button"
-                                disabled={added}
-                                aria-label={i18n.t("models:addModelLabel", {
-                                  model: modelName(provider.id, row.id),
-                                })}
-                                onClick={() => addModel(row)}
-                              >
-                                {added ? (
-                                  <Check size={16} />
-                                ) : (
-                                  <Plus size={16} />
-                                )}
-                              </button>
-                            </div>
-                          );
-                        })}
-                      {results.length === 0 && (
-                        <p className="muted">{i18n.t("models:noRemote")}</p>
+                {visible.map(({ item, position }) => (
+                  <button
+                    type="button"
+                    key={position}
+                    className={
+                      "config-item" +
+                      (index === position && tab === "provider"
+                        ? " selected"
+                        : "")
+                    }
+                    onClick={() => {
+                      setSelected(position);
+                      setTab("provider");
+                      setQuery("");
+                    }}
+                  >
+                    <span className={"dot " + (item.enabled ? "on" : "")} />
+                    <span>
+                      <strong>{item.id || i18n.t("models:unnamed")}</strong>
+                      <small>{item.base_url}</small>
+                    </span>
+                  </button>
+                ))}
+                {visible.length === 0 && (
+                  <p className="muted sidebar-hint">
+                    {category === "decision"
+                      ? i18n.t("models:emptyDecision")
+                      : i18n.t("models:emptyText")}
+                  </p>
+                )}
+                {!modern && (
+                  <button
+                    type="button"
+                    className={
+                      "config-item route-item" +
+                      (tab === "routes" ? " selected" : "")
+                    }
+                    onClick={() => setTab("routes")}
+                  >
+                    <span>
+                      <strong>{i18n.t("models:routeList.title")}</strong>
+                      <small>{i18n.t("models:routeList.subtitle")}</small>
+                    </span>
+                  </button>
+                )}
+              </section>
+            )}
+            <section className="config-editor">
+              {tab === "routes" ? (
+                <>
+                  <h2>{i18n.t("models:routeList.title")}</h2>
+                  <p className="muted">
+                    {i18n.t("models:routeList.intro")}
+                    {category === "text" &&
+                      !perSession &&
+                      i18n.t("models:routeList.firstModel")}
+                  </p>
+                  {category !== "embedding" && (
+                    <div className="field-grid">
+                      <label className="field">
+                        <span className="field-name">
+                          {i18n.t("models:scope")}
+                        </span>
+                        <select
+                          value={scope}
+                          onChange={(event) => setScope(event.target.value)}
+                        >
+                          <option value="global">
+                            {i18n.t("models:scopeGlobal")}
+                          </option>
+                          <option value="session">
+                            {i18n.t("models:scopeSession")}
+                          </option>
+                        </select>
+                      </label>
+                      {perSession && (
+                        <SessionPicker
+                          client={client}
+                          adapters={config.adapters}
+                          suggestions={[
+                            ...Object.keys(config.policy.sessions),
+                            ...Object.keys(sessionRoutes),
+                          ]}
+                          session={session}
+                          onChange={setSession}
+                          onReset={
+                            Object.keys(overrides).length
+                              ? () => updateSessionRoutes({})
+                              : undefined
+                          }
+                          titles={
+                            new Map(
+                              chats.data?.map((chat) => [chat.id, chat.title]),
+                            )
+                          }
+                        />
                       )}
                     </div>
-                  </div>
-                )}
-                {config.models.map((model, position) =>
-                  model.provider === provider.id &&
-                  modelFits(model, category) ? (
-                    <div className="model-card" key={position}>
-                      <div className="panel-head">
-                        <h3>{configuredModelName(model)}</h3>
-                        <button
-                          type="button"
-                          aria-label={i18n.t("models:deleteModelLabel", {
-                            model: configuredModelName(model),
-                          })}
-                          onClick={() =>
-                            setConfig({
-                              ...config,
-                              models: config.models.filter(
-                                (_, itemIndex) => itemIndex !== position,
-                              ),
-                              ...mapRouteModels((ids) =>
-                                ids.filter((id) => id !== model.id),
-                              ),
-                            })
-                          }
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                      <div className="field-grid">
-                        {(category === "embedding"
-                          ? EMBEDDING_MODEL_FIELDS
-                          : MODEL_FIELDS
+                  )}
+                  {perSession && (
+                    <p className="muted">{i18n.t("models:sessionHint")}</p>
+                  )}
+                  {perSession && chats.error && (
+                    <QueryErrorNotice
+                      message={i18n.t("models:chatsFailed", {
+                        error: chats.error.message,
+                      })}
+                    />
+                  )}
+                  {category === "embedding" && (
+                    <p
+                      className="muted"
+                      aria-label={i18n.t("models:vectorStatus")}
+                    >
+                      {status.data ? (
+                        status.data.model ? (
+                          i18n.t("models:vectors.indexed", {
+                            model: status.data.model.replace(":", "/"),
+                            indexed: status.data.indexed,
+                            pending: status.data.pending,
+                          })
+                        ) : (
+                          i18n.t("models:vectors.none", {
+                            count: status.data.pending,
+                          })
                         )
-                          .filter(
-                            (spec) =>
-                              category !== "decision" ||
-                              spec.key !== "reasoning_effort",
-                          )
-                          .filter(
-                            (spec) =>
-                              spec.key !== "cache_ttl" ||
-                              provider.protocol === "anthropic",
-                          )
-                          .filter(
-                            (spec) =>
-                              !subscription ||
-                              ![
-                                "currency",
-                                "price_input",
-                                "price_cached",
-                                "price_output",
-                              ].includes(spec.key),
-                          )
-                          .map((spec) => (
-                            <Field
-                              key={spec.key}
-                              spec={
-                                subscription && spec.key === "max_output"
-                                  ? {
-                                      ...spec,
-                                      label: i18n.t(
-                                        "models:subscriptionOutput.label",
-                                      ),
-                                      help: i18n.t(
-                                        "models:subscriptionOutput.help",
-                                      ),
-                                    }
-                                  : subscription && spec.key === "extra_body"
-                                    ? {
-                                        ...spec,
-                                        placeholder:
-                                          '{"reasoning":{"summary":"auto"}}',
-                                        help: i18n.t(
-                                          "models:subscriptionExtra.help",
-                                        ),
-                                      }
-                                    : spec
-                              }
-                              value={model[spec.key as keyof typeof model]}
-                              onChange={(next) =>
-                                updateModel(position, { [spec.key]: next })
-                              }
-                            />
-                          ))}
-                      </div>
-                      <div className="inline">
-                        <ModelTestButton
-                          test={() => client.testModel(provider, model)}
-                          act={act}
-                          disabled={Boolean(jsonObjectError(model.extra_body))}
+                      ) : (
+                        <LoadingBar
+                          compact
+                          label={i18n.t("models:vectorsLoading")}
                         />
-                        {!subscription && (
-                          <button
-                            type="button"
-                            disabled={pricing !== null || !model.model}
-                            aria-busy={pricing === position}
-                            onClick={() => {
-                              setPricing(position);
-                              void act(async () => {
-                                try {
-                                  return await fetchPricing(model, provider);
-                                } finally {
-                                  setPricing(null);
+                      )}
+                    </p>
+                  )}
+                  {category === "text" && !perSession && (
+                    <div className="field field-toggle route-split">
+                      <div>
+                        <span className="field-name">
+                          {i18n.t("models:split.label")}
+                        </span>
+                        <small className="field-help">
+                          {i18n.t("models:split.help")}
+                        </small>
+                      </div>
+                      <input
+                        aria-label={i18n.t("models:split.label")}
+                        type="checkbox"
+                        checked={Boolean(config.agent_split)}
+                        onChange={(event) =>
+                          setConfig({
+                            ...config,
+                            agent_split: event.target.checked,
+                          })
+                        }
+                      />
+                    </div>
+                  )}
+                  {category === "text" && !perSession && (
+                    <div className="field field-toggle route-split">
+                      <div>
+                        <span className="field-name">
+                          {i18n.t("models:handoff.label")}
+                        </span>
+                        <small className="field-help">
+                          {i18n.t("models:handoff.help")}
+                        </small>
+                      </div>
+                      <input
+                        aria-label={i18n.t("models:handoff.label")}
+                        type="checkbox"
+                        disabled={!config.agent_split}
+                        checked={Boolean(config.agent_chat_handoff)}
+                        onChange={(event) =>
+                          setConfig({
+                            ...config,
+                            agent_chat_handoff: event.target.checked,
+                          })
+                        }
+                      />
+                    </div>
+                  )}
+                  {ROUTES.filter(({ key }) => visibleRoutes.includes(key)).map(
+                    ({ key, label, help }) => {
+                      const globalRoute = config.routes[key] ?? [];
+                      const route = perSession
+                        ? (overrides[key] ?? [])
+                        : globalRoute;
+                      const usesLight =
+                        !globalRoute.length &&
+                        (key === "memory" || key === "approval");
+                      const inherited = usesLight
+                        ? (overrides.light ?? config.routes.light ?? [])
+                        : globalRoute;
+                      const inactive =
+                        !config.agent_split &&
+                        (key === "agent_chat" || key === "router");
+                      return (
+                        <div
+                          className={
+                            "route-block" + (inactive ? " inactive" : "")
+                          }
+                          key={key}
+                        >
+                          <h3>{tx(label)}</h3>
+                          {help && (
+                            <p className="muted route-help">{tx(help)}</p>
+                          )}
+                          {perSession && !route.length && (
+                            <p className="muted route-help">
+                              {usesLight
+                                ? i18n.t("models:inherit.light")
+                                : i18n.t("models:inherit.global")}{" "}
+                              ·{" "}
+                              {inherited
+                                .map((id) => modelNameById(config.models, id))
+                                .join(" → ") || i18n.t("models:notConfigured")}
+                            </p>
+                          )}
+                          {route.map((id, position) => (
+                            <div className="inline" key={id + position}>
+                              <span>
+                                {position + 1}.{" "}
+                                {modelNameById(config.models, id)}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={i18n.t("models:moveUpLabel", {
+                                  model: modelNameById(config.models, id),
+                                })}
+                                disabled={position === 0}
+                                onClick={() => {
+                                  const next = [...route];
+                                  [next[position - 1], next[position]] = [
+                                    next[position],
+                                    next[position - 1],
+                                  ];
+                                  updateRoute(key, next);
+                                }}
+                              >
+                                {i18n.t("models:moveUp")}
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={i18n.t("models:removeFromRoute", {
+                                  model: modelNameById(config.models, id),
+                                })}
+                                onClick={() =>
+                                  updateRoute(
+                                    key,
+                                    route.filter(
+                                      (_, item) => item !== position,
+                                    ),
+                                  )
                                 }
-                              }, i18n.t("models:pricingFetched"));
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          ))}
+                          <select
+                            aria-label={i18n.t("models:addToRoute", {
+                              route: key,
+                            })}
+                            value=""
+                            onChange={(event) => {
+                              if (!event.target.value) return;
+                              updateRoute(key, [...route, event.target.value]);
                             }}
                           >
-                            <BadgeDollarSign size={15} aria-hidden="true" />
-                            {pricing === position ? (
+                            <option value="">
+                              +{" "}
+                              {perSession && !route.length
+                                ? i18n.t("models:addSessionModel")
+                                : i18n.t("models:addModel")}
+                            </option>
+                            <ModelOptions
+                              models={config.models.filter(
+                                (model) =>
+                                  !route.includes(model.id) &&
+                                  routeAccepts(key, model),
+                              )}
+                            />
+                          </select>
+                          {key === "vision" && !perSession && (
+                            <FieldForm
+                              value={config.vision}
+                              fields={VISION_FIELDS}
+                              onChange={(vision) =>
+                                setConfig({ ...config, vision })
+                              }
+                            />
+                          )}
+                        </div>
+                      );
+                    },
+                  )}
+                </>
+              ) : provider ? (
+                <>
+                  <div className="panel-head">
+                    <div>
+                      <h2>{provider.id || i18n.t("models:unnamedProvider")}</h2>
+                      <p className="muted">
+                        {subscription
+                          ? "OpenAI Subscription"
+                          : provider.protocol}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="danger"
+                      aria-label={i18n.t("models:removeProvider")}
+                      onClick={() => {
+                        const ids = config.models
+                          .filter((model) => model.provider === provider.id)
+                          .map((model) => model.id);
+                        setConfig({
+                          ...config,
+                          providers: config.providers.filter(
+                            (_, position) => position !== index,
+                          ),
+                          models: config.models.filter(
+                            (model) => !ids.includes(model.id),
+                          ),
+                          ...mapRouteModels((refs) =>
+                            refs.filter((id) => !ids.includes(id)),
+                          ),
+                        });
+                      }}
+                    >
+                      <Trash2 size={16} />
+                      {i18n.t("models:remove")}
+                    </button>
+                  </div>
+                  {!modern && subscription && (
+                    <SubscriptionPanel
+                      key={provider.id}
+                      id={provider.id}
+                      client={client}
+                      act={act}
+                      onConnectionChange={() => setRemote(null)}
+                    />
+                  )}
+                  {(!modern || view === "providers") && (
+                    <div className="field-grid">
+                      {PROVIDER_FIELDS.filter(
+                        (spec) =>
+                          !subscription ||
+                          !["id", "protocol", "base_url", "api_key"].includes(
+                            spec.key,
+                          ),
+                      )
+                        .map((spec) =>
+                          spec.key === "protocol"
+                            ? {
+                                ...spec,
+                                options: current.protocols.filter(
+                                  (protocol) =>
+                                    protocol !== "openai_subscription",
+                                ),
+                              }
+                            : spec,
+                        )
+                        .map((spec) => (
+                          <Field
+                            key={spec.key}
+                            spec={spec}
+                            value={provider[spec.key as keyof ProviderConfig]}
+                            onChange={(next) =>
+                              updateProvider({
+                                [spec.key]: next,
+                              } as Partial<ProviderConfig>)
+                            }
+                          />
+                        ))}
+                    </div>
+                  )}
+                  {(!modern || view === "catalog") && (
+                    <section className="model-section">
+                      <div className="panel-head">
+                        <h3>{i18n.t("models:modelsTitle")}</h3>
+                        <div className="inline">
+                          <button
+                            type="button"
+                            disabled={fetching}
+                            onClick={() => {
+                              setFetching(true);
+                              void act(async () => {
+                                try {
+                                  const rows =
+                                    await client.discoverModels(provider);
+                                  setRemote({ source, rows });
+                                  return i18n.t("models:modelCount", {
+                                    count: rows.length,
+                                  });
+                                } finally {
+                                  setFetching(false);
+                                }
+                              }, i18n.t("models:fetched"));
+                            }}
+                          >
+                            <Download size={15} />
+                            {fetching ? (
                               <LoadingBar
                                 compact
                                 label={i18n.t("models:fetching")}
                               />
                             ) : (
-                              i18n.t("models:fetchPricing")
+                              i18n.t("models:fetchModels")
                             )}
                           </button>
-                        )}
+                          <button type="button" onClick={() => addModel()}>
+                            <Plus size={15} />
+                            {i18n.t("models:addManually")}
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ) : null,
-                )}
-              </section>
-            </>
-          ) : (
-            <EmptyState text={i18n.t("models:emptyProviders")} />
-          )}
-        </section>
-      </div>
+                      <p className="muted">
+                        {subscription
+                          ? i18n.t("models:subscriptionHint")
+                          : i18n.t("models:fetchHint")}
+                      </p>
+                      {results && (
+                        <div className="remote-models">
+                          <label className="inline">
+                            <Search size={16} aria-hidden="true" />
+                            <input
+                              aria-label={i18n.t("models:searchRemote")}
+                              placeholder={i18n.t("models:searchPlaceholder")}
+                              value={query}
+                              onChange={(event) => setQuery(event.target.value)}
+                            />
+                          </label>
+                          <div className="remote-list">
+                            {results
+                              .filter((row) =>
+                                (
+                                  modelName(provider.id, row.id) +
+                                  " " +
+                                  row.name
+                                )
+                                  .toLowerCase()
+                                  .includes(query.toLowerCase()),
+                              )
+                              .map((row) => {
+                                const added = config.models.some(
+                                  (model) =>
+                                    model.provider === provider.id &&
+                                    model.model === row.id,
+                                );
+                                return (
+                                  <div className="list-row" key={row.id}>
+                                    <div>
+                                      <strong>
+                                        {modelName(provider.id, row.id)}
+                                      </strong>
+                                      <small>
+                                        {row.name !== row.id ? row.name : ""}
+                                        {row.pricing &&
+                                          i18n.t("models:remotePrice", {
+                                            sep:
+                                              row.name !== row.id ? " · " : "",
+                                            input: row.pricing.price_input,
+                                            output: row.pricing.price_output,
+                                          })}
+                                      </small>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      disabled={added}
+                                      aria-label={i18n.t(
+                                        "models:addModelLabel",
+                                        {
+                                          model: modelName(provider.id, row.id),
+                                        },
+                                      )}
+                                      onClick={() => addModel(row)}
+                                    >
+                                      {added ? (
+                                        <Check size={16} />
+                                      ) : (
+                                        <Plus size={16} />
+                                      )}
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            {results.length === 0 && (
+                              <p className="muted">
+                                {i18n.t("models:noRemote")}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                      {config.models.map((model, position) =>
+                        model.provider === provider.id &&
+                        modelFits(model, category) ? (
+                          <div className="model-card" key={position}>
+                            <div className="panel-head">
+                              <h3>{configuredModelName(model)}</h3>
+                              <button
+                                type="button"
+                                aria-label={i18n.t("models:deleteModelLabel", {
+                                  model: configuredModelName(model),
+                                })}
+                                onClick={() =>
+                                  setConfig({
+                                    ...config,
+                                    models: config.models.filter(
+                                      (_, itemIndex) => itemIndex !== position,
+                                    ),
+                                    ...mapRouteModels((ids) =>
+                                      ids.filter((id) => id !== model.id),
+                                    ),
+                                  })
+                                }
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                            <div className="field-grid">
+                              {(category === "embedding"
+                                ? EMBEDDING_MODEL_FIELDS
+                                : MODEL_FIELDS
+                              )
+                                .filter(
+                                  (spec) =>
+                                    category !== "decision" ||
+                                    spec.key !== "reasoning_effort",
+                                )
+                                .filter(
+                                  (spec) =>
+                                    spec.key !== "cache_ttl" ||
+                                    provider.protocol === "anthropic",
+                                )
+                                .filter(
+                                  (spec) =>
+                                    !subscription ||
+                                    ![
+                                      "currency",
+                                      "price_input",
+                                      "price_cached",
+                                      "price_output",
+                                    ].includes(spec.key),
+                                )
+                                .map((spec) => (
+                                  <Field
+                                    key={spec.key}
+                                    spec={
+                                      subscription && spec.key === "max_output"
+                                        ? {
+                                            ...spec,
+                                            label: i18n.t(
+                                              "models:subscriptionOutput.label",
+                                            ),
+                                            help: i18n.t(
+                                              "models:subscriptionOutput.help",
+                                            ),
+                                          }
+                                        : subscription &&
+                                            spec.key === "extra_body"
+                                          ? {
+                                              ...spec,
+                                              placeholder:
+                                                '{"reasoning":{"summary":"auto"}}',
+                                              help: i18n.t(
+                                                "models:subscriptionExtra.help",
+                                              ),
+                                            }
+                                          : spec
+                                    }
+                                    value={
+                                      model[spec.key as keyof typeof model]
+                                    }
+                                    onChange={(next) =>
+                                      updateModel(position, {
+                                        [spec.key]: next,
+                                      })
+                                    }
+                                  />
+                                ))}
+                            </div>
+                            <div className="inline">
+                              <ModelTestButton
+                                test={() => client.testModel(provider, model)}
+                                act={act}
+                                disabled={Boolean(
+                                  jsonObjectError(model.extra_body),
+                                )}
+                              />
+                              {!subscription && (
+                                <button
+                                  type="button"
+                                  disabled={pricing !== null || !model.model}
+                                  aria-busy={pricing === position}
+                                  onClick={() => {
+                                    setPricing(position);
+                                    void act(async () => {
+                                      try {
+                                        return await fetchPricing(
+                                          model,
+                                          provider,
+                                        );
+                                      } finally {
+                                        setPricing(null);
+                                      }
+                                    }, i18n.t("models:pricingFetched"));
+                                  }}
+                                >
+                                  <BadgeDollarSign
+                                    size={15}
+                                    aria-hidden="true"
+                                  />
+                                  {pricing === position ? (
+                                    <LoadingBar
+                                      compact
+                                      label={i18n.t("models:fetching")}
+                                    />
+                                  ) : (
+                                    i18n.t("models:fetchPricing")
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ) : null,
+                      )}
+                    </section>
+                  )}
+                </>
+              ) : (
+                <EmptyState text={i18n.t("models:emptyProviders")} />
+              )}
+            </section>
+          </div>
+        </>
+      )}
     </>
   );
 }

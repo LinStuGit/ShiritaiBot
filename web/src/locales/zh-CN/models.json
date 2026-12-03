@@ -65,6 +65,13 @@
   "emptyText": "添加提供商，连接你的第一个模型。",
   "emptyDecision": "添加 systemone 协议的提供商（如 TypeSafe）。",
   "unnamed": "未命名",
+  "views": {
+    "providers": "提供商",
+    "catalog": "模型清单",
+    "matrix": "路由矩阵",
+    "auth": "订阅认证"
+  },
+  "noSubscription": "尚未添加订阅账户",
   "providers": "提供商",
   "providerList": "提供商列表",
   "categoryGroup": "模型类型",

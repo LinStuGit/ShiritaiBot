@@ -2,7 +2,7 @@ import { LoadingBar } from "../components/LoadingBar";
 import { QueryErrorNotice } from "../components/QueryErrorNotice";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { Search, ChevronDown } from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
 import { Pagination, PAGE_SIZE } from "../components/Pagination";
 import { SessionPicker } from "../components/SessionPicker";
@@ -299,6 +299,29 @@ export function MemoryPage(props: SessionConfigPageProps) {
     queryFn: () => client.memoriesPage(kind, query, page, PAGE_SIZE, profile),
     refetchInterval: 10000,
   });
+  const searchForm = (
+    <form
+      className={props.section === "data" ? "library-search" : "inline"}
+      onSubmit={(event) => {
+        event.preventDefault();
+        setQuery(draft.trim());
+        setPage(1);
+        setOpen("");
+      }}
+    >
+      <input
+        type="search"
+        value={draft}
+        aria-label={i18n.t("memory:search.label")}
+        placeholder={i18n.t("memory:search.placeholder")}
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      <button type="submit" aria-label={i18n.t("memory:search.submit")}>
+        <Search size={16} />
+        {props.section !== "data" && i18n.t("memory:search.submit")}
+      </button>
+    </form>
+  );
   const detail = useQuery({
     queryKey: ["memory-detail", profile, open],
     queryFn: () => client.memory(open, profile),
@@ -315,7 +338,11 @@ export function MemoryPage(props: SessionConfigPageProps) {
       {props.section !== "settings" && (
         <>
           <section className="panel">
-            <h2>{i18n.t("memory:browse.title")}</h2>
+            {props.section === "data" ? (
+              searchForm
+            ) : (
+              <h2>{i18n.t("memory:browse.title")}</h2>
+            )}
             <div className="memory-browser-filters">
               <select
                 aria-label={i18n.t("memory:browse.store")}
@@ -358,32 +385,13 @@ export function MemoryPage(props: SessionConfigPageProps) {
                 ))}
               </div>
             </div>
-            <p className="muted">
+            <p className={props.section === "data" ? "sr-only" : "muted"}>
               {profiles.data?.find((row) => row.id === profile)?.audience ===
               "shared"
                 ? i18n.t("memory:browse.sessionHint")
                 : i18n.t("memory:browse.ownerHint")}
             </p>
-            <form
-              className="inline"
-              onSubmit={(event) => {
-                event.preventDefault();
-                setQuery(draft.trim());
-                setPage(1);
-                setOpen("");
-              }}
-            >
-              <input
-                aria-label={i18n.t("memory:search.label")}
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                placeholder={i18n.t("memory:search.placeholder")}
-              />
-              <button type="submit">
-                <Search size={16} />
-                {i18n.t("memory:search.submit")}
-              </button>
-            </form>
+            {props.section !== "data" && searchForm}
             {memories.error && (
               <QueryErrorNotice
                 message={i18n.t("memory:loadFailed", {
@@ -393,29 +401,48 @@ export function MemoryPage(props: SessionConfigPageProps) {
             )}
             {memories.data?.items.map((row) => (
               <article className="record" key={row.id}>
-                <div className="panel-head">
-                  <span className="tag">
-                    {row.id} · {tx(STATUS[row.status] ?? row.status)}
-                  </span>
+                {props.section === "data" ? (
                   <button
-                    type="button"
+                    className="memory-result"
                     aria-expanded={open === row.id}
                     onClick={() => setOpen(open === row.id ? "" : row.id)}
                   >
-                    {open === row.id
-                      ? i18n.t("memory:collapse")
-                      : i18n.t("memory:details")}
+                    <span>
+                      <strong>{row.text}</strong>
+                      <small>
+                        {row.id} · {tx(STATUS[row.status] ?? row.status)}
+                      </small>
+                    </span>
+                    <ChevronDown size={16} />
                   </button>
-                </div>
-                <p
-                  className={
-                    row.status === "archived" || row.status === "superseded"
-                      ? "muted"
-                      : ""
-                  }
-                >
-                  {row.text}
-                </p>
+                ) : (
+                  <>
+                    {" "}
+                    <div className="panel-head">
+                      <span className="tag">
+                        {row.id} · {tx(STATUS[row.status] ?? row.status)}
+                      </span>
+                      <button
+                        type="button"
+                        aria-expanded={open === row.id}
+                        onClick={() => setOpen(open === row.id ? "" : row.id)}
+                      >
+                        {open === row.id
+                          ? i18n.t("memory:collapse")
+                          : i18n.t("memory:details")}
+                      </button>
+                    </div>
+                    <p
+                      className={
+                        row.status === "archived" || row.status === "superseded"
+                          ? "muted"
+                          : ""
+                      }
+                    >
+                      {row.text}
+                    </p>
+                  </>
+                )}
                 {open === row.id && (
                   <div className="memory-detail">
                     {detail.isFetching && (

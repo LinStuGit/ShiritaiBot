@@ -1,3 +1,4 @@
+import { ActionDialog } from "../ui/workspace";
 import { MemeImage } from "../components/MemeImage";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -28,6 +29,7 @@ export function MemesPage({
   section,
 }: ConfigPageProps) {
   const meme = config.meme;
+  const [uploading, setUploading] = useState(false);
   const [category, setCategory] = useState("");
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
@@ -172,11 +174,33 @@ export function MemesPage({
                 </span>
               )}
             </div>
-            <UploadForm
-              client={client}
-              act={act}
-              categories={meme.categories}
-            />
+            {section === "data" ? (
+              <ActionDialog
+                open={uploading}
+                onOpenChange={setUploading}
+                title={i18n.t("memes:upload.title")}
+                closeLabel={i18n.t("common:close")}
+                trigger={
+                  <button className="library-upload">
+                    <Upload size={16} />
+                    {i18n.t("memes:upload.submit")}
+                  </button>
+                }
+              >
+                <UploadForm
+                  client={client}
+                  act={act}
+                  categories={meme.categories}
+                  onUploaded={() => setUploading(false)}
+                />
+              </ActionDialog>
+            ) : (
+              <UploadForm
+                client={client}
+                act={act}
+                categories={meme.categories}
+              />
+            )}
             <div
               className="range-tabs"
               role="group"
@@ -274,7 +298,9 @@ function UploadForm({
   client,
   act,
   categories,
+  onUploaded,
 }: {
+  onUploaded?: () => void;
   client: ApiClient;
   act: Action;
   categories: MemeCategory[];
@@ -291,6 +317,7 @@ function UploadForm({
         if (!file) return;
         void act(async () => {
           await client.uploadMeme(file, category, description.trim());
+          onUploaded?.();
           setFile(null);
           setDescription("");
           setReset((value) => value + 1);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FieldSpec } from "../config/schema";
 import { inferFieldSpec } from "../config/schema";
 import { SecretField } from "./SecretField";
+import { useModernWorkspace, SettingRow, Switch } from "../ui/workspace";
 import { TextFieldList } from "./TextFieldList";
 import i18n, { tx } from "../i18n";
 
@@ -256,6 +257,28 @@ export function Field({
   onChange: (value: unknown) => void;
 }) {
   const spec = localized(rawSpec);
+  const modern = useModernWorkspace();
+  if (modern) {
+    return (
+      <SettingRow
+        label={spec.label}
+        help={spec.help}
+        wide={["textarea", "json", "list", "multiselect"].includes(
+          spec.kind ?? "",
+        )}
+      >
+        {spec.kind === "boolean" ? (
+          <Switch
+            label={spec.label}
+            value={Boolean(value)}
+            onChange={onChange}
+          />
+        ) : (
+          <Control spec={rawSpec} value={value} onChange={onChange} />
+        )}
+      </SettingRow>
+    );
+  }
   const help = spec.help ? (
     <small className="field-help">{spec.help}</small>
   ) : null;

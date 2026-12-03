@@ -5,6 +5,7 @@
   "loadFailed": "读取日程失败：{error}",
   "create": "创建",
   "courseHint": "课程仅供查询，不提醒，也不触发 Proactive Loop。",
+  "list": "任务列表",
   "new": {
     "timeLabel": "时间",
     "time": "时间（浏览器本地时区）",

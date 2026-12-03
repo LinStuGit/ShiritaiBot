@@ -42,6 +42,12 @@
     "napcat": "<strong>NapCat WebUI 令牌</strong>：只用于打开 NapCat 自己的管理页面（默认 http://127.0.0.1:6099），和上面两个无关。",
     "title": "令牌使用说明"
   },
+  "personaTabs": {
+    "identity": "身份与人设",
+    "context": "对话与上下文",
+    "groups": "群聊与心流",
+    "proactive": "情绪与主动性"
+  },
   "sections": {
     "emotion": "情绪（开发者选项）",
     "proactive": "主动性与打扰策略",

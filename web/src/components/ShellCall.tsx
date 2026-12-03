@@ -147,7 +147,9 @@ function FilePatch({ file }: { file: FileDiff }) {
   );
 }
 
+import { useModernWorkspace } from "../ui/workspace";
 export function ShellCall({ item }: { item: ToolItem }) {
+  const modern = useModernWorkspace();
   const { call, result } = item;
   const args = json(call.function.arguments);
   const command =
@@ -186,8 +188,23 @@ export function ShellCall({ item }: { item: ToolItem }) {
         <summary title={command}>
           <SquareTerminal size={14} />
           <span>
-            {label} <code>{command}</code>
+            {modern ? "Shell" : label} <code>{command}</code>
           </span>
+          {modern && (
+            <span
+              className={failed ? "shell-status failed" : "shell-status"}
+              aria-label={label}
+              title={label}
+            >
+              {!result ? (
+                <Clock3 size={13} />
+              ) : failed ? (
+                <X size={13} />
+              ) : (
+                <Check size={13} />
+              )}
+            </span>
+          )}
           <ChevronRight size={13} />
         </summary>
         <div className="terminal-card">
@@ -224,7 +241,7 @@ export function ShellCall({ item }: { item: ToolItem }) {
         </div>
       </details>
       {files.length > 0 && (
-        <details className="shell-files" open>
+        <details className="shell-files" open={modern ? undefined : true}>
           <summary>
             <FilePenLine size={14} />
             {changes?.length

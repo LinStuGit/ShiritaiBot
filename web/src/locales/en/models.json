@@ -67,6 +67,13 @@
   "emptyText": "Add a provider to connect your first model.",
   "emptyDecision": "Add a provider that uses the systemone protocol (such as TypeSafe).",
   "unnamed": "Unnamed",
+  "views": {
+    "providers": "Providers",
+    "catalog": "Model catalog",
+    "matrix": "Routing matrix",
+    "auth": "Subscriptions"
+  },
+  "noSubscription": "No subscription accounts configured",
   "providers": "Providers",
   "providerList": "Provider list",
   "categoryGroup": "Model type",

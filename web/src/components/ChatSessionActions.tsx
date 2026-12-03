@@ -3,6 +3,7 @@ import { Ellipsis, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import type { SessionItem } from "../lib/sessions";
 import type { WebChat } from "../api/types";
 import { useNotice } from "../hooks/useNotice";
+import { IconButton, useModernWorkspace } from "../ui/workspace";
 import i18n from "../i18n";
 
 export interface ChatActions {
@@ -18,6 +19,7 @@ export function ChatSessionActions({
   onUpdate,
   onDelete,
 }: ChatActions & { item: SessionItem }) {
+  const modern = useModernWorkspace();
   const menuId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -70,76 +72,114 @@ export function ChatSessionActions({
 
   return (
     <>
-      <button
-        className="chat-more"
-        type="button"
-        ref={trigger}
-        popoverTarget={menuId}
-        aria-label={i18n.t("chat:actions.more", { title: item.title })}
-        aria-haspopup="menu"
-        disabled={saving}
-      >
-        <Ellipsis size={16} />
-      </button>
-      <div
-        ref={menu}
-        id={menuId}
-        popover="auto"
-        role="menu"
-        aria-label={i18n.t("chat:actions.menu")}
-        className="chat-actions-menu"
-        onBeforeToggle={(event) => {
-          if (event.newState !== "open" || !trigger.current) return;
-          const el = event.currentTarget,
-            rect = trigger.current.getBoundingClientRect();
-          el.style.left =
-            Math.max(8, Math.min(rect.left, innerWidth - 144)) + "px";
-          const above = innerHeight - rect.bottom < 140 && rect.top > 140;
-          el.style.top = above ? "auto" : rect.bottom + 3 + "px";
-          el.style.bottom = above ? innerHeight - rect.top + 3 + "px" : "auto";
-        }}
-        onToggle={(event) => {
-          if (event.newState === "open")
-            event.currentTarget
-              .querySelector("button")
-              ?.focus({ preventScroll: true });
-        }}
-        onKeyDown={(event) => {
-          const options = Array.from(
-            event.currentTarget.querySelectorAll("button"),
-          );
-          const index = options.indexOf(
-            document.activeElement as HTMLButtonElement,
-          );
-          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            event.preventDefault();
-            options[
-              (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) %
-                options.length
-            ].focus();
-          }
-        }}
-      >
-        <button type="button" role="menuitem" onClick={() => edit("rename")}>
-          <Pencil size={15} />
-          {i18n.t("chat:actions.rename")}
-        </button>
-        <button type="button" role="menuitem" onClick={() => void pin()}>
-          {item.pinned ? <PinOff size={15} /> : <Pin size={15} />}{" "}
-          {item.pinned
-            ? i18n.t("chat:actions.unpin")
-            : i18n.t("chat:actions.pin")}
-        </button>
-        <button
-          type="button"
-          className="delete-chat"
-          role="menuitem"
-          onClick={() => edit("delete")}
-        >
-          <Trash2 size={15} />
-          {i18n.t("chat:actions.delete")}
-        </button>
-      </div>
+      {modern ? (
+        <div className="thread-actions">
+          <IconButton
+            label={i18n.t(
+              item.pinned ? "chat:actions.unpin" : "chat:actions.pin",
+            )}
+            disabled={saving}
+            onClick={() => void pin()}
+          >
+            {item.pinned ? <PinOff size={13} /> : <Pin size={13} />}
+          </IconButton>
+          <IconButton
+            label={i18n.t("chat:actions.rename")}
+            disabled={saving}
+            onClick={() => edit("rename")}
+          >
+            <Pencil size={13} />
+          </IconButton>
+          <IconButton
+            label={i18n.t("chat:actions.delete")}
+            disabled={saving}
+            onClick={() => edit("delete")}
+          >
+            <Trash2 size={13} />
+          </IconButton>
+        </div>
+      ) : (
+        <>
+          <button
+            className="chat-more"
+            type="button"
+            ref={trigger}
+            popoverTarget={menuId}
+            aria-label={i18n.t("chat:actions.more", { title: item.title })}
+            aria-haspopup="menu"
+            disabled={saving}
+          >
+            <Ellipsis size={16} />
+          </button>
+          <div
+            ref={menu}
+            id={menuId}
+            popover="auto"
+            role="menu"
+            aria-label={i18n.t("chat:actions.menu")}
+            className="chat-actions-menu"
+            onBeforeToggle={(event) => {
+              if (event.newState !== "open" || !trigger.current) return;
+              const el = event.currentTarget,
+                rect = trigger.current.getBoundingClientRect();
+              el.style.left =
+                Math.max(8, Math.min(rect.left, innerWidth - 144)) + "px";
+              const above = innerHeight - rect.bottom < 140 && rect.top > 140;
+              el.style.top = above ? "auto" : rect.bottom + 3 + "px";
+              el.style.bottom = above
+                ? innerHeight - rect.top + 3 + "px"
+                : "auto";
+            }}
+            onToggle={(event) => {
+              if (event.newState === "open")
+                event.currentTarget
+                  .querySelector("button")
+                  ?.focus({ preventScroll: true });
+            }}
+            onKeyDown={(event) => {
+              const options = Array.from(
+                event.currentTarget.querySelectorAll("button"),
+              );
+              const index = options.indexOf(
+                document.activeElement as HTMLButtonElement,
+              );
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                options[
+                  (index +
+                    (event.key === "ArrowDown" ? 1 : -1) +
+                    options.length) %
+                    options.length
+                ].focus();
+              }
+            }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => edit("rename")}
+            >
+              <Pencil size={15} />
+              {i18n.t("chat:actions.rename")}
+            </button>
+            <button type="button" role="menuitem" onClick={() => void pin()}>
+              {item.pinned ? <PinOff size={15} /> : <Pin size={15} />}{" "}
+              {item.pinned
+                ? i18n.t("chat:actions.unpin")
+                : i18n.t("chat:actions.pin")}
+            </button>
+            <button
+              type="button"
+              className="delete-chat"
+              role="menuitem"
+              onClick={() => edit("delete")}
+            >
+              <Trash2 size={15} />
+              {i18n.t("chat:actions.delete")}
+            </button>
+          </div>
+        </>
+      )}
       {editing && (
         <dialog
           className="adapter-dialog chat-edit-dialog"

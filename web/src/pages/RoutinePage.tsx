@@ -1,8 +1,25 @@
 import { QueryErrorNotice } from "../components/QueryErrorNotice";
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useContext,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { WorkspaceActionsHost } from "../ui/workspace";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  X,
+  CalendarDays,
+  List,
+  Check,
+} from "lucide-react";
+import { ActionDialog, IconButton, useModernWorkspace } from "../ui/workspace";
 import { EmptyState } from "../components/EmptyState";
 import { SessionOptions } from "../components/SessionPicker";
 import type { RoutineKind, RoutineRecord } from "../api/types";
@@ -130,6 +147,7 @@ function RoutineItem({
   PageProps,
   "client" | "act"
 >) {
+  const modern = useModernWorkspace();
   const timeText = row.due
     ? row.end
       ? `${formatDateTime(row.due)} – ${formatDateTime(row.end)}`
@@ -158,28 +176,57 @@ function RoutineItem({
       </span>
       {!isDone(row) && (
         <div className="actions">
-          <button
-            type="button"
-            onClick={() =>
-              void act(
-                () => client.setRoutineStatus(row.id, "completed"),
-                i18n.t("routine:markedDone"),
-              )
-            }
-          >
-            {i18n.t("routine:done")}
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              void act(
-                () => client.setRoutineStatus(row.id, "cancelled"),
-                i18n.t("routine:cancelled"),
-              )
-            }
-          >
-            {i18n.t("routine:cancel")}
-          </button>
+          {modern ? (
+            <>
+              <IconButton
+                label={i18n.t("routine:done")}
+                onClick={() =>
+                  void act(
+                    () => client.setRoutineStatus(row.id, "completed"),
+                    i18n.t("routine:markedDone"),
+                  )
+                }
+              >
+                <Check size={16} />
+              </IconButton>
+              <IconButton
+                label={i18n.t("routine:cancel")}
+                onClick={() =>
+                  void act(
+                    () => client.setRoutineStatus(row.id, "cancelled"),
+                    i18n.t("routine:cancelled"),
+                  )
+                }
+              >
+                <X size={16} />
+              </IconButton>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  void act(
+                    () => client.setRoutineStatus(row.id, "completed"),
+                    i18n.t("routine:markedDone"),
+                  )
+                }
+              >
+                {i18n.t("routine:done")}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void act(
+                    () => client.setRoutineStatus(row.id, "cancelled"),
+                    i18n.t("routine:cancelled"),
+                  )
+                }
+              >
+                {i18n.t("routine:cancel")}
+              </button>
+            </>
+          )}
         </div>
       )}
     </article>
@@ -529,6 +576,9 @@ function RoutineDayPopover({
 }
 
 export function RoutinePage({ client, act }: PageProps) {
+  const modern = useModernWorkspace();
+  const [list, setList] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState("");
   const [session, setSession] = useState(DEFAULT_SESSION);
   const [kind, setKind] = useState<RoutineKind>("todo");
@@ -580,6 +630,7 @@ export function RoutinePage({ client, act }: PageProps) {
         cron: kind === "job" ? cron : "",
         timezone: ownerTimeZone(),
       });
+      setCreating(false);
       setTitle("");
       setDue("");
       setFilter((current) =>
@@ -588,9 +639,83 @@ export function RoutinePage({ client, act }: PageProps) {
     }, i18n.t("routine:created"));
   }
 
+  const form = (
+    <form onSubmit={create}>
+      <div className="field-grid">
+        <label className="field">
+          <span className="field-name">{i18n.t("routine:new.session")}</span>
+          <select
+            value={session}
+            onChange={(event) => setSession(event.target.value)}
+          >
+            <SessionOptions ids={destinations} titles={names} />
+          </select>
+        </label>
+        <div className="field">
+          <span className="field-name">{i18n.t("routine:new.kind")}</span>
+          <select
+            aria-label={i18n.t("routine:new.kind")}
+            value={kind}
+            onChange={(event) => setKind(event.target.value as RoutineKind)}
+          >
+            {KINDS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {tx(item.label)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <span className="field-name">{i18n.t("routine:new.content")}</span>
+          <input
+            aria-label={i18n.t("routine:new.content")}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            required
+          />
+        </div>
+        {kind === "job" ? (
+          <div className="field">
+            <span className="field-name">
+              {i18n.t("withDetail", {
+                label: "Cron",
+                detail: ownerTimeZone(),
+              })}
+            </span>
+            <input
+              aria-label="Cron"
+              value={cron}
+              onChange={(event) => setCron(event.target.value)}
+            />
+          </div>
+        ) : (
+          <div className="field">
+            <span className="field-name">{i18n.t("routine:new.time")}</span>
+            <input
+              aria-label={i18n.t("routine:new.timeLabel")}
+              type="datetime-local"
+              value={due}
+              onChange={(event) => setDue(event.target.value)}
+              required={
+                kind === "event" || kind === "course" || kind === "reminder"
+              }
+            />
+            {kind === "course" && (
+              <span className="muted">{i18n.t("routine:courseHint")}</span>
+            )}
+          </div>
+        )}
+      </div>
+      <button type="submit" className="primary">
+        <Plus size={16} />
+        {i18n.t("routine:create")}
+      </button>
+    </form>
+  );
+  const actions = useContext(WorkspaceActionsHost);
   return (
     <>
-      <section className="panel">
+      <section className={modern ? "work-toolbar" : "panel"}>
         <label className="inline">
           <span className="field-name">{i18n.t("routine:viewSession")}</span>
           <select
@@ -610,84 +735,51 @@ export function RoutinePage({ client, act }: PageProps) {
           </select>
         </label>
       </section>
-      <section className="panel">
-        <h2>{i18n.t("routine:new.title")}</h2>
-        <form onSubmit={create}>
-          <div className="field-grid">
-            <label className="field">
-              <span className="field-name">
-                {i18n.t("routine:new.session")}
-              </span>
-              <select
-                value={session}
-                onChange={(event) => setSession(event.target.value)}
-              >
-                <SessionOptions ids={destinations} titles={names} />
-              </select>
-            </label>
-            <div className="field">
-              <span className="field-name">{i18n.t("routine:new.kind")}</span>
-              <select
-                aria-label={i18n.t("routine:new.kind")}
-                value={kind}
-                onChange={(event) => setKind(event.target.value as RoutineKind)}
-              >
-                {KINDS.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {tx(item.label)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <span className="field-name">
-                {i18n.t("routine:new.content")}
-              </span>
-              <input
-                aria-label={i18n.t("routine:new.content")}
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                required
-              />
-            </div>
-            {kind === "job" ? (
-              <div className="field">
-                <span className="field-name">
-                  {i18n.t("withDetail", {
-                    label: "Cron",
-                    detail: ownerTimeZone(),
-                  })}
-                </span>
-                <input
-                  aria-label="Cron"
-                  value={cron}
-                  onChange={(event) => setCron(event.target.value)}
-                />
-              </div>
-            ) : (
-              <div className="field">
-                <span className="field-name">{i18n.t("routine:new.time")}</span>
-                <input
-                  aria-label={i18n.t("routine:new.timeLabel")}
-                  type="datetime-local"
-                  value={due}
-                  onChange={(event) => setDue(event.target.value)}
-                  required={
-                    kind === "event" || kind === "course" || kind === "reminder"
-                  }
-                />
-                {kind === "course" && (
-                  <span className="muted">{i18n.t("routine:courseHint")}</span>
-                )}
-              </div>
-            )}
-          </div>
-          <button type="submit" className="primary">
-            <Plus size={16} />
-            {i18n.t("routine:create")}
-          </button>
-        </form>
-      </section>
+      {modern ? (
+        actions &&
+        createPortal(
+          <>
+            <IconButton
+              label={i18n.t("routine:calendar")}
+              aria-pressed={!list}
+              onClick={() => setList(false)}
+            >
+              <CalendarDays size={16} />
+            </IconButton>
+            <IconButton
+              label={i18n.t("routine:list")}
+              aria-pressed={list}
+              onClick={() => setList(true)}
+            >
+              <List size={16} />
+            </IconButton>
+            <ActionDialog
+              title={i18n.t("routine:new.title")}
+              closeLabel={i18n.t("common:close")}
+              open={creating}
+              onOpenChange={setCreating}
+              trigger={
+                <button
+                  className="work-icon"
+                  title={i18n.t("routine:create")}
+                  aria-label={i18n.t("routine:create")}
+                >
+                  <Plus size={17} />
+                </button>
+              }
+            >
+              {form}
+            </ActionDialog>
+          </>,
+          actions,
+        )
+      ) : (
+        <section className="panel">
+          <h2>{i18n.t("routine:new.title")}</h2>
+          {form}
+        </section>
+      )}
+
       {routines.error && (
         <section className="panel">
           <QueryErrorNotice
@@ -697,7 +789,24 @@ export function RoutinePage({ client, act }: PageProps) {
           />
         </section>
       )}
-      <RoutineCalendar rows={rows} names={names} client={client} act={act} />
+      {modern && list ? (
+        <div className="routine-list">
+          {rows.map((row) => (
+            <RoutineItem
+              key={row.id}
+              row={row}
+              names={names}
+              client={client}
+              act={act}
+            />
+          ))}
+          {!rows.length && !filter && routines.isSuccess && (
+            <EmptyState text={i18n.t("routine:empty")} />
+          )}
+        </div>
+      ) : (
+        <RoutineCalendar rows={rows} names={names} client={client} act={act} />
+      )}
       {filter && routines.isSuccess && rows.length === 0 && (
         <EmptyState text={i18n.t("routine:empty")} />
       )}

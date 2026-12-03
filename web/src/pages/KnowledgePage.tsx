@@ -1,3 +1,4 @@
+import { ActionDialog, useModernWorkspace } from "../ui/workspace";
 import { LoadingBar } from "../components/LoadingBar";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -122,10 +123,19 @@ function KnowledgeContent({
     refetchInterval: 15000,
   });
   const data = listing.data;
+  const modern = useModernWorkspace();
+  const [uploading, setUploading] = useState(false);
 
   return (
     <>
-      <SearchPanel client={client} library={library} />
+      {modern ? (
+        <details className="library-retrieval">
+          <summary>{i18n.t("knowledge:search.title")}</summary>
+          <SearchPanel client={client} library={library} />
+        </details>
+      ) : (
+        <SearchPanel client={client} library={library} />
+      )}
       <section className="panel">
         <h2>{i18n.t("knowledge:documents.title")}</h2>
         {data && (
@@ -145,7 +155,35 @@ function KnowledgeContent({
               : i18n.t("knowledge:documents.noEmbedding")}
           </p>
         )}
-        <UploadForm client={client} act={act} limit={limit} library={library} />
+        {modern ? (
+          <ActionDialog
+            open={uploading}
+            onOpenChange={setUploading}
+            title={i18n.t("knowledge:upload.submit")}
+            closeLabel={i18n.t("common:close")}
+            trigger={
+              <button className="library-upload">
+                <Upload size={16} />
+                {i18n.t("knowledge:upload.submit")}
+              </button>
+            }
+          >
+            <UploadForm
+              client={client}
+              act={act}
+              limit={limit}
+              library={library}
+              onUploaded={() => setUploading(false)}
+            />
+          </ActionDialog>
+        ) : (
+          <UploadForm
+            client={client}
+            act={act}
+            limit={limit}
+            library={library}
+          />
+        )}
         <form
           className="inline"
           onSubmit={(event) => {
@@ -213,7 +251,9 @@ function UploadForm({
   act,
   limit,
   library,
+  onUploaded,
 }: {
+  onUploaded?: () => void;
   client: ApiClient;
   act: Action;
   limit: number;
@@ -246,6 +286,7 @@ function UploadForm({
               );
             }
           }
+          onUploaded?.();
           setFiles([]);
           setReset((value) => value + 1);
         }, i18n.t("knowledge:upload.done"));

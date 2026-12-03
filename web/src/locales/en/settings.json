@@ -42,6 +42,12 @@
     "napcat": "<strong>NapCat WebUI token</strong>: only for opening NapCat's own admin page (http://127.0.0.1:6099 by default). It has nothing to do with the two above.",
     "title": "About tokens"
   },
+  "personaTabs": {
+    "identity": "Identity and persona",
+    "context": "Conversation",
+    "groups": "Group chat",
+    "proactive": "Emotion and initiative"
+  },
   "sections": {
     "emotion": "Emotion (developer option)",
     "proactive": "Proactive behavior and interruptions",
