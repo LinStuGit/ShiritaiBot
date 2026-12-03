@@ -71,7 +71,7 @@ function savePreferences(patch) {
     const next = { ...preferences, ...patch };
     await writePreferences(app.getPath("userData"), next);
     preferences = next;
-    if (windows && window && !window.isDestroyed()) window.setTitleBarOverlay(captionOverlay());
+    if (window && !window.isDestroyed()) updateWindowColors();
   });
   saving = update.catch(console.error);
   return update;
@@ -142,27 +142,38 @@ function trusted(url) {
   return url === startupUrl.href || Boolean(origin && new URL(url).origin === origin);
 }
 
+function windowTheme() {
+  return preferences.webUi === "legacy" ? "light" : preferences.theme;
+}
+
 function captionOverlay() {
-  const modern = preferences.webUi !== "legacy";
-  const dark = modern && (preferences.theme === "dark" ||
-    (preferences.theme === "system" && nativeTheme.shouldUseDarkColors));
-  return { height: modern ? 44 : 38, color: dark ? "#121214" : "#ffffff",
+  const theme = windowTheme();
+  const dark = theme === "dark" || (theme === "system" && nativeTheme.shouldUseDarkColors);
+  return { height: preferences.webUi === "legacy" ? 38 : 44, color: dark ? "#121214" : "#ffffff",
     symbolColor: dark ? "#ececef" : "#242426" };
 }
 
+function updateWindowColors() {
+  const colors = captionOverlay();
+  window.setBackgroundColor(colors.color);
+  if (windows) window.setTitleBarOverlay(colors);
+}
+
 function createWindow() {
+  startupUrl.searchParams.set("theme", windowTheme());
+  const colors = captionOverlay();
   window = new BrowserWindow({
     width: 1340,
     height: 880,
     minWidth: 920,
     minHeight: 640,
     title: "ShiritaiBot",
-    backgroundColor: "#f7faff",
+    backgroundColor: colors.color,
     icon,
     roundedCorners: true,
     ...(mac
       ? { titleBarStyle: "hidden", trafficLightPosition }
-      : windows ? { titleBarStyle: "hidden", titleBarOverlay: captionOverlay() } : { frame: false }),
+      : windows ? { titleBarStyle: "hidden", titleBarOverlay: colors } : { frame: false }),
     webPreferences: {
       preload: join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -170,11 +181,8 @@ function createWindow() {
       sandbox: true,
     },
   });
-  if (windows) {
-    const updateCaption = () => window.setTitleBarOverlay(captionOverlay());
-    nativeTheme.on("updated", updateCaption);
-    window.once("closed", () => nativeTheme.off("updated", updateCaption));
-  }
+  nativeTheme.on("updated", updateWindowColors);
+  window.once("closed", () => nativeTheme.off("updated", updateWindowColors));
   window.on("close", (event) => {
     if (!quitting) {
       event.preventDefault();

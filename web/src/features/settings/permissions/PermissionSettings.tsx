@@ -25,7 +25,12 @@ import {
 } from "../../../lib/permissions";
 import { POLICY_FIELDS } from "../../../config/schema";
 import { SessionOptions } from "../../../components/SessionPicker";
-import { SettingRow, IconButton, Switch } from "../../../ui/workspace";
+import {
+  SettingRow,
+  IconButton,
+  OpenSettingsButton,
+  Switch,
+} from "../../../ui/workspace";
 import { SegmentedControl } from "../../../ui/SegmentedControl";
 import { SettingsFields, SettingSection } from "../SettingsFields";
 import { ToolPermissions } from "./ToolPermissions";
@@ -262,9 +267,7 @@ export function PermissionSettings(
           },
         ].map(({ name, open }) => (
           <SettingRow key={name} label={name}>
-            <button type="button" className="collection-open" onClick={open}>
-              {t("shell:workspace.open")}
-            </button>
+            <OpenSettingsButton name={name} onClick={open} />
           </SettingRow>
         ))}
       </div>

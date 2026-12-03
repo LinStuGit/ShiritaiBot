@@ -2,7 +2,7 @@ import { useCallback, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Trash2, type LucideIcon } from "lucide-react";
 import { EmptyState } from "./EmptyState";
-import { IconButton } from "./workspace";
+import { IconButton, OpenSettingsButton } from "./workspace";
 import "./settings-collection.css";
 
 export type InstanceStatus = {
@@ -157,16 +157,13 @@ export function SettingsCollection({
                   </div>
                   <div className="instance-tools">
                     {rowActions?.(i)}
-                    <button
-                      type="button"
-                      className="collection-open"
+                    <OpenSettingsButton
+                      name={item.name || item.id || t("collection.unnamed")}
                       onClick={() => {
                         onSelect(i);
                         setOpen(true);
                       }}
-                    >
-                      {t("shell:workspace.open")}
-                    </button>
+                    />
                   </div>
                 </li>
               ))}

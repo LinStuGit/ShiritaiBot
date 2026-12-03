@@ -4,7 +4,8 @@ import {
   type ComponentPropsWithoutRef,
   type ReactNode,
 } from "react";
-import { Info, X } from "lucide-react";
+import { ChevronRight, Info, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import * as Popover from "@radix-ui/react-popover";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -39,6 +40,25 @@ export function IconButton({
     </Tooltip.Root>
   );
 }
+export function OpenSettingsButton({
+  name,
+  onClick,
+}: {
+  name: string;
+  onClick: () => void;
+}) {
+  const { t } = useTranslation("shell");
+  return (
+    <IconButton
+      className="settings-forward"
+      label={t("workspace.openItem", { name })}
+      onClick={onClick}
+    >
+      <ChevronRight size={16} aria-hidden="true" />
+    </IconButton>
+  );
+}
+
 export function WorkspaceUI({ children }: { children: ReactNode }) {
   return (
     <ModernWorkspace.Provider value>

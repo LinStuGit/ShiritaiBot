@@ -173,7 +173,7 @@
     "knowledge": "Knowledge base",
     "memes": "Sticker rules",
     "security": "Security and backup",
-    "open": "Open",
+    "openItem": "Open {name}",
     "backList": "Back to {title}",
     "advanced": "Advanced",
     "intro": {

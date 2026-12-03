@@ -484,3 +484,7 @@
   min-width: 0;
   width: 100%;
 }
+.settings-forward:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--panel-strong);
+  color: var(--text-strong);
+}

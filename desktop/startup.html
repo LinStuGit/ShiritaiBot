@@ -4,19 +4,24 @@
     <meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' file:; script-src 'unsafe-inline'; img-src file:; font-src file:">
     <title>ShiritaiBot</title>
+    <script>
+      const theme = new URLSearchParams(location.search).get("theme");
+      if (theme === "light" || theme === "dark") document.documentElement.style.colorScheme = theme;
+    </script>
     <style>
-      body { display: grid; margin: 0; min-height: 100vh; place-items: center; color: #34435d; background: #f7faff; font: 14px system-ui; }
+      :root { color-scheme: light dark; background: light-dark(#ffffff, #121214); color: light-dark(#242426, #ececef); }
+      body { display: grid; margin: 0; min-height: 100vh; place-items: center; font: 14px system-ui; }
       .bar { position: fixed; inset: 0 0 auto; height: 40px; display: flex; justify-content: flex-end; app-region: drag; }
       .mac .bar { left: 92px; }
       button { app-region: no-drag; width: 46px; border: 0; background: transparent; color: inherit; font: inherit; }
-      button:hover { background: #e9f1ff; }
+      button:hover { background: light-dark(#f3f4f6, #27272d); }
       button:last-child:hover { background: #dc2626; color: white; }
       main { width: min(300px, calc(100% - 44px)); text-align: center; }
       img { width: 72px; height: 72px; border-radius: 16px; }
       h1 { margin: 8px 0 2px; font-size: 24px; }
-      p { margin: 0; color: #64748b; }
-      .progress { height: 5px; margin: 18px 0 9px; overflow: hidden; border-radius: 4px; background: #e2e8f2; }
-      .progress-fill { height: 100%; border-radius: inherit; background: #4d6bfe; transform: scaleX(0); transform-origin: left; transition: transform 260ms ease-out; }
+      p { margin: 0; color: light-dark(#676771, #aaaab4); }
+      .progress { height: 5px; margin: 18px 0 9px; overflow: hidden; border-radius: 4px; background: light-dark(#e5e5e8, #313138); }
+      .progress-fill { height: 100%; border-radius: inherit; background: light-dark(#4d6bfe, #5b7bff); transform: scaleX(0); transform-origin: left; transition: transform 260ms ease-out; }
       @media (prefers-reduced-motion: reduce) { .progress-fill { transition: none; } }
     </style>
   </head>

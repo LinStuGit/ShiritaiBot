@@ -2,7 +2,12 @@ import {
   SettingsFields,
   SettingSection,
 } from "../features/settings/SettingsFields";
-import { SettingRow, Switch, useModernWorkspace } from "../ui/workspace";
+import {
+  OpenSettingsButton,
+  SettingRow,
+  Switch,
+  useModernWorkspace,
+} from "../ui/workspace";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Folder } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -68,10 +73,10 @@ export function DesktopSettings({ act }: { act: Action }) {
         )}
         {desktop.platform === "win32" && (
           <SettingRow label={t("desktop.windowsNotifications")}>
-            <button onClick={() => desktop?.action("notification-settings")}>
-              <Bell size={14} />
-              {t("shell:workspace.open")}
-            </button>
+            <OpenSettingsButton
+              name={t("desktop.windowsNotifications")}
+              onClick={() => desktop?.action("notification-settings")}
+            />
           </SettingRow>
         )}
         <SettingRow
