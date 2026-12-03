@@ -48,6 +48,7 @@
     "toolFailed": "Tool {name} failed after {spent:.1f}s: {summary}",
     "toolCall": "Calling tool {name} ({value})",
     "routerAnswer": "Split model → {value} (model answered {brief})",
+    "routerRule": "Input has code, a link, a path or is long; routed directly → {value}",
     "command": "{value} ran command {brief}",
     "routerDecision": "Split model (decision model) → {value} (chat probability {float:.2f})",
     "turnCancelled_one": "Turn cancelled ({count} step, {value:.1f}s)",

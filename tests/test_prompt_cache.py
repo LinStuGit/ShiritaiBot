@@ -514,3 +514,44 @@ def test_long_tool_results_become_artifacts_with_head_and_tail_preview(tmp_path)
             await store.close()
 
     asyncio.run(run())
+
+
+def test_text_router_is_skipped_for_obvious_work(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from shiritaibot.agent import AgentRuntime
+    from shiritaibot.auth import Permissions
+    from shiritaibot.config import Settings
+    from shiritaibot.core import Context, EventBus, Reply
+    from shiritaibot.store import Store
+    from shiritaibot.tools import ToolRegistry
+
+    async def run():
+        cfg = Settings.model_validate({
+            "agent_split": True,
+            "providers": [{"id": "p", "protocol": "chat_completions", "base_url": "https://x.test"}],
+            "models": [{"id": "m", "provider": "p", "model": "m"}],
+            "routes": {"agent": ["m"], "agent_chat": ["m"], "router": ["m"]},
+        })
+        config = SimpleNamespace(value=cfg)
+        store = Store(tmp_path, EventBus())
+        await store.open()
+        llm = SimpleNamespace(
+            decide=AsyncMock(return_value=None), complete=AsyncMock(return_value=Reply("chat"))
+        )
+        registry = ToolRegistry(Permissions(config, store), store)
+        runtime = AgentRuntime(config, store, llm, registry, None, AsyncMock())
+        ctx = Context("web:owner", "owner", mode="agent", owner=True)
+        try:
+            for text in ("看下 https://example.com/a", "~/proj/app.py 报错", "```\nx\n```"):
+                assert await runtime.route(ctx, cfg, text) == "agent"
+            llm.complete.assert_not_awaited()
+            assert await runtime.route(ctx, cfg, "今天心情不错") == "agent_chat"
+            llm.complete.assert_awaited_once()
+        finally:
+            await runtime.close()
+            await store.close()
+
+    asyncio.run(run())

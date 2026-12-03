@@ -58,6 +58,20 @@ from shiritaibot.store import memory_context_key, owner_memory_scope
 ROUTER_CHAT_THRESHOLD = 0.6
 ROUTE_NAMES = {"chat": "Chat", "agent": "Agent Work", "agent_chat": "Agent Chat"}
 WORK_HANDOFF = "<handoff_to_work/>"
+# Inputs that clearly ask for tool work skip the text router call.
+OBVIOUS_WORK_CHARS = 1500
+_OBVIOUS_WORK = re.compile(
+    r"```"  # code block
+    r"|https?://\S"  # URL
+    # POSIX path with two segments; CJK text may touch it, ASCII words, dates or URLs not.
+    r"|(?<![A-Za-z0-9_.:/])(?:~|\.{1,2})?/[\w.@-]+/[\w.@/-]+"
+    r"|(?<![A-Za-z0-9_])[A-Za-z]:\\[\w.\\ -]+"  # Windows path
+    r"|(?m:^\s*\$ \S)",  # shell prompt line
+)
+
+
+def obvious_work(text: str) -> bool:
+    return len(text) > OBVIOUS_WORK_CHARS or bool(_OBVIOUS_WORK.search(text))
 
 
 def loop_logger(ctx: Context) -> Logger:
@@ -612,6 +626,9 @@ class AgentRuntime:
                 Text("agent.log.routerDecision", value=ROUTE_NAMES[route], float=float(chat))
             )
             return route
+        if obvious_work(text):
+            loop_logger(ctx).log(Text("agent.log.routerRule", value=ROUTE_NAMES["agent"]))
+            return "agent"
         try:
             reply = await self.llm.complete(
                 "router",

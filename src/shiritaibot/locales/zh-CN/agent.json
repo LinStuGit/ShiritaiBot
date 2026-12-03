@@ -46,6 +46,7 @@
     "toolFailed": "工具 {name} 失败，用时 {spent:.1f}s：{summary}",
     "toolCall": "调用工具 {name}（{value}）",
     "routerAnswer": "分流模型判定 → {value}（模型回答 {brief}）",
+    "routerRule": "输入包含代码、链接、路径或篇幅较长，直接判定 → {value}",
     "command": "{value} 执行指令 {brief}",
     "routerDecision": "分流模型（决策模型）判定 → {value}（闲聊概率 {float:.2f}）",
     "turnCancelled_other": "本轮已取消（{count} 步，用时 {value:.1f}s）",
