@@ -20,6 +20,7 @@ import memes from "./zh-CN/memes.json";
 import memory from "./zh-CN/memory.json";
 import models from "./zh-CN/models.json";
 import overview from "./zh-CN/overview.json";
+import onboarding from "./zh-CN/onboarding.json";
 import permissions from "./zh-CN/permissions.json";
 import plugins from "./zh-CN/plugins.json";
 import routine from "./zh-CN/routine.json";
@@ -49,6 +50,7 @@ export const reference = {
   memory,
   models,
   overview,
+  onboarding,
   permissions,
   plugins,
   routine,

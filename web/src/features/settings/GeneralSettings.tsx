@@ -6,6 +6,7 @@ import { BASIC_SETTINGS_FIELDS, LANGUAGE_FIELDS } from "../../config/schema";
 import { currentLocale, setUiLocale, LOCALES, LOCALE_NAMES } from "../../i18n";
 import type { ConfigPageProps } from "../../pages/common";
 import { EnumControl } from "../../ui/SegmentedControl";
+import { OpenOnboardingButton } from "../onboarding/OnboardingProvider";
 import { SettingRow } from "../../ui/workspace";
 import {
   AdvancedSettings,
@@ -19,7 +20,7 @@ export function GeneralSettings({
   client,
   act,
 }: ConfigPageProps) {
-  const { t } = useTranslation(["settings", "common", "shell"]);
+  const { t } = useTranslation(["settings", "common", "shell", "onboarding"]);
   return (
     <div className="settings-stack">
       <SettingSection title={t("language.title")}>
@@ -54,6 +55,9 @@ export function GeneralSettings({
           />
         </SettingSection>
       </AdvancedSettings>
+      <SettingSection title={t("onboarding:name")}>
+        <OpenOnboardingButton />
+      </SettingSection>
     </div>
   );
 }

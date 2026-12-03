@@ -2,6 +2,7 @@ import { ArrowUpRight, CheckCircle2, Circle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Settings } from "../api/types";
 import type { PageId } from "../navigation";
+import { OpenOnboardingButton } from "../features/onboarding/OnboardingProvider";
 
 export function FirstRunChecklist({
   config,
@@ -76,6 +77,7 @@ export function FirstRunChecklist({
           </li>
         ))}
       </ul>
+      {steps.slice(0, 3).some((step) => !step.done) && <OpenOnboardingButton />}
     </section>
   );
 }

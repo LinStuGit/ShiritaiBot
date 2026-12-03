@@ -150,6 +150,7 @@ export interface ApiClient {
     session: string,
     clientId?: string,
     attachments?: string[],
+    streamReply?: boolean,
   ): Promise<{ status: string }>;
   resolveApproval(id: string, allow: boolean): Promise<unknown>;
   memoryProfiles(): Promise<MemoryProfile[]>;
@@ -249,7 +250,7 @@ export function createClient(getToken: () => string): ApiClient {
     method: HttpMethod = "GET",
     body?: unknown,
     revision?: string,
-  ): Promise<{ data: T; revision?: string }> {
+  ): Promise<{ data: T; revision?: string; headers: Headers }> {
     const headers: Record<string, string> = {
       Authorization: "Bearer " + getToken(),
       ...localeHeader(),
@@ -277,6 +278,7 @@ export function createClient(getToken: () => string): ApiClient {
     }
     if (response.ok) {
       return {
+        headers: response.headers,
         data: (response.status === 204
           ? undefined
           : await response.json()) as T,
@@ -352,8 +354,13 @@ export function createClient(getToken: () => string): ApiClient {
     clearSessionLocale: (session) =>
       request("/session-locales?" + new URLSearchParams({ session }), "DELETE"),
     configSnapshot: async () => {
-      const { data, revision } = await requestSnapshot<Settings>("/config");
-      return { settings: data, revision };
+      const { data, revision, headers } =
+        await requestSnapshot<Settings>("/config");
+      return {
+        settings: data,
+        revision,
+        forceOnboarding: headers?.get("X-Force-Onboarding") === "true",
+      };
     },
     tools: async (session = "web:owner") => {
       const { data, revision } = await requestSnapshot<ToolCatalog>(
@@ -455,11 +462,12 @@ export function createClient(getToken: () => string): ApiClient {
     logLevel: () => request<{ level: string }>("/logs/level"),
     setLogLevel: (level) =>
       request<{ level: string }>("/logs/level", "PUT", { level }),
-    sendMessage: (text, session, clientId, attachments) =>
+    sendMessage: (text, session, clientId, attachments, streamReply) =>
       request("/messages", "POST", {
         text,
         session,
         client_id: clientId,
+        stream_reply: streamReply,
         attachments,
       }),
     resolveApproval: (id, allow) =>

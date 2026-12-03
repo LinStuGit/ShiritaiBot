@@ -2,7 +2,6 @@ import { useCallback, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRealtime, type RealtimeEvent } from "../hooks/useRealtime";
 import type { HistoryMessage } from "../api/types";
-import { desktop } from "../components/DesktopTitleBar";
 import { useAuth } from "./AuthProvider";
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const { token } = useAuth();
@@ -16,14 +15,14 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (event.kind === "chat_history") {
-        if (desktop && event.session)
+        if (event.session)
           void queryClient.invalidateQueries({
             queryKey: ["history", event.session],
           });
         return;
       }
       if (event.kind === "chat_reply" || event.kind === "chat_reply_end") {
-        if (!desktop || !event.session || !event.id) return;
+        if (!event.session || !event.id) return;
         const key = ["chat-reply", event.session];
         if (event.kind === "chat_reply" && typeof event.text === "string") {
           queryClient.setQueryData(key, {
@@ -37,6 +36,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
               preview?._stream_id === event.id ? null : preview,
             );
           if (event.committed) {
+            void queryClient.invalidateQueries({
+              queryKey: ["records", "routine"],
+            });
             void queryClient
               .invalidateQueries({ queryKey: ["history", event.session] })
               .then(clear);

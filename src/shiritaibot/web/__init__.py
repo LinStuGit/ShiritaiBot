@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
+from dotenv import dotenv_values
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -76,6 +77,7 @@ class LogLevelInput(Model):
 
 
 class MessageInput(Model):
+    stream_reply: bool = False
     client_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,80}$")
     text: str = Field(max_length=32000)
     session: str = Field(default="web:owner", pattern=r"^web:[a-zA-Z0-9_-]{1,80}$")
@@ -186,6 +188,13 @@ def create_app(
     web_log = logs.get_logger("WebUI")
     exchange_rates = ExchangeRates()
     instance_id = secrets.token_hex(16)
+    # Desktop development starts the backend in its data directory.
+    project_env = Path(__file__).resolve().parents[3] / ".env"
+    env_file = project_env if project_env.is_file() else Path.cwd() / ".env"
+    onboard = os.getenv("ONBOARD")
+    if onboard is None:
+        onboard = dotenv_values(env_file, interpolate=False).get("ONBOARD")
+    force_onboarding = (onboard or "").strip().lower() == "true"
     restarting = False
 
     def restart_once() -> bool:
@@ -442,6 +451,8 @@ def create_app(
     async def config(response: Response):
         # Keep the application revision independent of proxy ETag transformations.
         response.headers["X-Config-Revision"] = config_etag()
+        if force_onboarding:
+            response.headers["X-Force-Onboarding"] = "true"
         response.headers["ETag"] = config_etag()
         data = runtime.config.value.model_dump()
         for adapter in data["adapters"]:
@@ -816,7 +827,7 @@ def create_app(
                     "agent",
                     True,
                     web_message_ids=(body.client_id,) if body.client_id else (),
-                    stream_reply=desktop,
+                    stream_reply=desktop or body.stream_reply,
                 ),
                 text,
             )

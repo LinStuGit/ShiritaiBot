@@ -8,7 +8,7 @@ import {
 } from "./providers/ThemeProvider";
 import { ConfigDraftProvider } from "./providers/ConfigDraftProvider";
 import { lazy, Suspense } from "react";
-import { WorkspaceWelcome } from "./components/WorkspaceWelcome";
+import { OnboardingProvider } from "./features/onboarding/OnboardingProvider";
 import { LoadingBar } from "./components/LoadingBar";
 import { useTranslation } from "react-i18next";
 
@@ -22,26 +22,18 @@ const WorkspaceShell = lazy(async () => ({
 }));
 
 function EditionEntry() {
-  const { prefs, change } = useWorkspaceAppearance();
+  const { prefs } = useWorkspaceAppearance();
   const { t } = useTranslation("shell");
   const loading = <LoadingBar label={t("config.loading")} />;
   if (!prefs) return loading;
-  if (prefs.webUi === "welcome") {
-    return (
-      <WorkspaceWelcome
-        choose={async (edition) => {
-          if ((await change("webUi", edition)) && edition === "legacy")
-            localStorage.setItem("shiritaibot-mode", "console");
-        }}
-      />
-    );
-  }
   return (
     <Suspense fallback={loading}>
       {prefs.webUi === "legacy" && <LegacyStyles />}
       <ConfigDraftProvider>
         <RealtimeProvider>
-          <WorkspaceShell />
+          <OnboardingProvider>
+            <WorkspaceShell />
+          </OnboardingProvider>
         </RealtimeProvider>
       </ConfigDraftProvider>
     </Suspense>

@@ -2,6 +2,7 @@ import { PageTabs } from "../components/PageTabs";
 import { ModelOptions } from "../components/ModelOptions";
 import { DesktopSettings } from "../components/DesktopSettings";
 import { ConfigTransfer } from "../components/ConfigTransfer";
+import { OpenOnboardingButton } from "../features/onboarding/OnboardingProvider";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Field, FieldForm } from "../components/FieldForm";
@@ -272,6 +273,7 @@ export function SettingsPage({
           dirty={dirty}
           revision={revision}
         />
+        <OpenOnboardingButton />
       </div>
       <div
         className="panel settings-card"

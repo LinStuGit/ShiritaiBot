@@ -896,6 +896,7 @@ export interface ConfigSaveResult {
 }
 
 export interface ConfigSnapshot {
+  forceOnboarding?: boolean;
   settings: Settings;
   revision?: string;
 }

@@ -42,6 +42,7 @@ class WorkspaceEntryTest(unittest.TestCase):
                         page = browser.new_page(viewport={"width": 1280, "height": 800})
                         page.add_init_script(
                             'sessionStorage.setItem("shiritaibot-token", "fixture");'
+                            'localStorage.setItem("shiritaibot.onboarding.v1", JSON.stringify({status:"completed",version:1}));'
                             'sessionStorage.setItem("shiritaibot-chat-session", "web:owner");'
                             f'localStorage.setItem("shiritaibot-web-ui", "{edition}");'
                             'localStorage.setItem("shiritaibot.ui-language", "en");'
@@ -149,6 +150,7 @@ class WorkspaceEntryTest(unittest.TestCase):
                         page.route("**/api/**", respond)
                         page.add_init_script(
                             'sessionStorage.setItem("shiritaibot-token","fixture");'
+                            'localStorage.setItem("shiritaibot.onboarding.v1", JSON.stringify({status:"completed",version:1}));'
                             'localStorage.setItem("shiritaibot-web-ui","modern");'
                             'localStorage.setItem("shiritaibot-theme","dark");'
                             'localStorage.setItem("shiritaibot.ui-language","en");'

@@ -71,6 +71,15 @@ export function WorkspaceShell() {
     localStorage.getItem(MODE_KEY) === "console" ? "console" : "chat",
   );
   const [selectedSession, setSession] = useState("");
+  useEffect(() => {
+    function navigateFromWizard(e: Event) {
+      setMode("console");
+      legacyNavigate(workspaceRoute((e as CustomEvent<string>).detail).page);
+    }
+    window.addEventListener("onboarding:navigate", navigateFromWizard);
+    return () =>
+      window.removeEventListener("onboarding:navigate", navigateFromWizard);
+  }, [legacyNavigate]);
   const session =
     modern && route.path === "chat" ? (route.session ?? "") : selectedSession;
   useEffect(() => {
