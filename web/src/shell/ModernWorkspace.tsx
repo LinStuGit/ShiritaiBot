@@ -32,6 +32,7 @@ interface Props extends Omit<SystemRailProps, "openSettings"> {
   chat: ThreadProps;
   route: ReturnType<typeof workspaceRoute>;
   children: ReactNode;
+  saveBar: ReactNode;
   dirtyGroups: ReadonlySet<string>;
   pending: number;
   onSave?: () => void;
@@ -45,6 +46,7 @@ function entryLabel(page: string, alias?: string) {
 export function ModernWorkspace({
   route,
   children,
+  saveBar,
   dirtyGroups,
   pending,
   chat,
@@ -260,6 +262,7 @@ export function ModernWorkspace({
               </div>
             </div>
           )}
+          {saveBar}
         </main>
         {drawer && (
           <Dialog.Root open onOpenChange={setDrawer}>

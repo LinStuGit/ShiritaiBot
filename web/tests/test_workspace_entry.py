@@ -30,11 +30,16 @@ class WorkspaceEntryTest(unittest.TestCase):
                         page = browser.new_page(viewport={"width": width, "height": 880 if width == 1340 else 844})
                         requests = []
                         errors = []
+                        saved = {}
                         page.on("pageerror", lambda error: errors.append(str(error)))
 
                         def respond(route):
                             path = urlsplit(route.request.url).path
                             requests.append(path)
+                            if path == "/api/config" and route.request.method == "PUT":
+                                saved.update(route.request.post_data_json)
+                                route.fulfill(json={"warnings": []})
+                                return
                             payload = {
                                 "/api/config": {
                                     "proactive": {"timezone": "UTC"},
@@ -43,6 +48,9 @@ class WorkspaceEntryTest(unittest.TestCase):
                                     "policy": {}, "memory": {}, "emotion": {},
                                     "web_search": {"provider": "tavily", "tavily": {}},
                                     "models": [], "providers": [], "personas": [],
+                                    "help_menu_sections": [],
+                                    "assistant_name": "ShiritaiBot",
+                                    **saved,
                                 },
                                 "/api/web-chats": [{"id": "web:owner", "title": "Owner"}],
                                 "/api/health": {"instance_id": "test", "version": "1"},
@@ -91,17 +99,30 @@ class WorkspaceEntryTest(unittest.TestCase):
                         self.assertIn("/api/task-plan", requests)
                         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
                         page.evaluate('location.hash = "/settings/persona"')
-                        fields = page.locator(".settings-group:visible .field-grid").first
+                        fields = page.locator(".settings-group:visible .settings-rows").first
                         rows = fields.locator(".setting-row")
                         rows.first.wait_for()
                         right_edges = []
                         for row in rows.all():
-                            control = row.locator("input, select, textarea, [role=switch]").first
+                            control = row.locator("input, select, textarea, [role=switch], [role=tablist]").first
                             rect = control.bounding_box()
                             self.assertIsNotNone(rect)
                             right_edges.append(rect["x"] + rect["width"])
                         self.assertGreaterEqual(len(right_edges), 6)
                         self.assertLess(max(right_edges) - min(right_edges), 2)
+                        name_field = rows.first.get_by_role("textbox")
+                        name_field.fill("Discarded")
+                        tabs = page.locator(".settings-stack > .work-segmented").get_by_role("tab")
+                        for index in (1, 2, 3, 0):
+                            tabs.nth(index).click()
+                        self.assertEqual(name_field.input_value(), "Discarded")
+                        page.get_by_role("button", name="Discard", exact=True).click()
+                        self.assertEqual(name_field.input_value(), "ShiritaiBot")
+                        name_field.fill("Saved name")
+                        page.keyboard.press("Control+s")
+                        page.locator(".studio-save").wait_for(state="hidden")
+                        self.assertEqual(saved["assistant_name"], "Saved name")
+                        self.assertEqual(name_field.input_value(), "Saved name")
                         self.assertEqual(errors, [])
                         page.close()
                 browser.close()

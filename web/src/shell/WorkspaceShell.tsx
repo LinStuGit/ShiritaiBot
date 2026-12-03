@@ -21,11 +21,16 @@ import { FirstRunChecklist } from "../components/FirstRunChecklist";
 import { ChatWorkspace } from "../components/ChatWorkspace";
 import { desktop } from "../components/DesktopTitleBar";
 import { SaveBar } from "../components/SaveBar";
+import { SaveBar as ModernSaveBar } from "./SaveBar";
 import { UpdateDialog } from "../components/UpdateDialog";
 import { isNewer } from "../lib/version";
 import { useHashRoute } from "../hooks/useHashRoute";
 import { useNotice } from "../hooks/useNotice";
-import { SettingsPage } from "../pages/SettingsPage";
+import {
+  SettingsFields,
+  SettingSection,
+} from "../features/settings/SettingsFields";
+import { MEMORY_FIELDS } from "../config/schema";
 import { WorkspacePage } from "../router/WorkspacePage";
 import { useAuth } from "../providers/AuthProvider";
 import { useWorkspaceDraft } from "../providers/ConfigDraftProvider";
@@ -105,7 +110,7 @@ export function WorkspaceShell() {
 
   const draft = useWorkspaceDraft();
   const savedSettings = draft.saved?.settings;
-  const { t } = useTranslation(["shell", "common"]);
+  const { t } = useTranslation(["shell", "common", "settings"]);
   const health = useQuery({
     queryKey: ["health"],
     queryFn: () => client.health(),
@@ -333,7 +338,7 @@ export function WorkspaceShell() {
           }
         />
       )}
-      {draft.dirty && (
+      {!modern && draft.dirty && (
         <SaveBar
           busy={saving}
           onSave={() => void save()}
@@ -346,6 +351,15 @@ export function WorkspaceShell() {
     return (
       <>
         <ModernWorkspace
+          saveBar={
+            draft.dirty && (
+              <ModernSaveBar
+                busy={saving}
+                onDiscard={draft.discard}
+                onSave={() => void save()}
+              />
+            )
+          }
           chat={chat}
           route={route}
           dirtyGroups={dirtySettings(draft.config, savedSettings)}
@@ -375,14 +389,15 @@ export function WorkspaceShell() {
           {route.path === "settings/general" && appearance}
           {page !== "chat" && content}
           {route.path === "settings/storage" && draft.config && (
-            <SettingsPage
-              client={client}
-              act={act}
-              config={draft.config}
-              setConfig={draft.update}
-              dirty={draft.dirty}
-              view={route.path}
-            />
+            <SettingSection title={t("settings:sections.memory")}>
+              <SettingsFields
+                value={draft.config.memory}
+                fields={MEMORY_FIELDS}
+                onChange={(memory) => {
+                  if (draft.config) draft.update({ ...draft.config, memory });
+                }}
+              />
+            </SettingSection>
           )}
         </ModernWorkspace>
         {overlays}

@@ -418,6 +418,69 @@
 .studio-page .setting-row:last-child {
   border-bottom: 0;
 }
+.settings-stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.settings-rows {
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  min-width: 0;
+}
+.settings-rows .work-segmented [role="tablist"] {
+  justify-content: flex-end;
+  max-width: 100%;
+}
+.settings-rows .work-segmented button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.profile-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+}
+.profile-toolbar select {
+  min-width: 0;
+  flex: 1;
+}
+.studio-save {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: calc(100% - 16px);
+  margin: 8px;
+  padding: 6px 8px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 12px;
+}
+.studio-save span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.studio-save span::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+  border-radius: 50%;
+  margin-inline-end: 6px;
+}
+.studio-save button {
+  flex: none;
+  font-size: 12px;
+  padding: 4px 8px;
+}
 [data-desktop="win32"] body:has(.studio) {
   padding-top: 0;
 }

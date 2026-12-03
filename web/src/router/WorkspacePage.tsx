@@ -13,6 +13,9 @@ import { PluginsPage } from "../pages/PluginsPage";
 import { RoutinePage } from "../pages/RoutinePage";
 import { RoutinesView } from "../features/routines/RoutinesView";
 import { SettingsPage } from "../pages/SettingsPage";
+import { GeneralSettings } from "../features/settings/GeneralSettings";
+import { SearchSettings } from "../features/settings/SearchSettings";
+import { PersonaSettings } from "../features/settings/persona/PersonaSettings";
 import { SkillsPage } from "../pages/SkillsPage";
 import { SubagentsPage } from "../pages/SubagentsPage";
 import type { Action } from "../pages/common";
@@ -129,11 +132,23 @@ export function WorkspacePage({
         />
       );
     case "settings":
+      if (modern) {
+        if (route.path === "settings/persona")
+          return <PersonaSettings {...configProps} />;
+        if (route.path === "settings/search")
+          return <SearchSettings {...configProps} />;
+        return (
+          <GeneralSettings
+            {...configProps}
+            dirty={draft.dirty}
+            revision={draft.saved?.revision}
+          />
+        );
+      }
       return (
         <SettingsPage
           {...configProps}
           dirty={draft.dirty}
-          view={modern ? route.path : undefined}
           revision={draft.saved?.revision}
         />
       );
