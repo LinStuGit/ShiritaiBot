@@ -45,6 +45,10 @@ class ToolRegistry:
     def remove_plugin(self, plugin: str) -> None:
         self.tools = {k: v for k, v in self.tools.items() if v.plugin != plugin}
 
+    def inline_chars(self) -> int:
+        config = getattr(self.permissions, "config", None)
+        return config.value.context.tool_inline_chars if config else INLINE_CHARS
+
     def specs(self, ctx: Context) -> list[dict]:
         return [
             tool.spec()
@@ -80,7 +84,9 @@ class ToolRegistry:
                             f"{tool.plugin}:{request.key}", reason, request.ttl
                         ) from None
             result = redact_secrets(canonical(value), self.secrets)
-            if len(result) > 16000:
+            limit = self.inline_chars()
+            # artifact_read pages are bounded by the same limit; never re-save them.
+            if len(result) > limit and name != "artifact_read":
                 key = uid()
                 await self.store.put(
                     "artifact",
@@ -88,7 +94,7 @@ class ToolRegistry:
                     {"content": result, "memory_profile": ctx.memory_profile},
                     ctx.session,
                 )
-                result = canonical({"preview": result[:12000], "artifact": key, "truncated": True})
+                result = canonical(artifact_preview(result, key, limit))
             await self.store.activity("tool.completed", name, ctx.session)
             return result
         except InteractionRequired:
@@ -107,6 +113,22 @@ class ToolRegistry:
             )
             await self.store.activity("tool.failed", f"{name}: {type(exc).__name__}", ctx.session)
             return canonical({"error": t("tools.failed", name=type(exc).__name__)})
+
+
+INLINE_CHARS = 8000
+
+
+def artifact_preview(result: str, key: str, limit: int) -> dict:
+    """Head and tail of a saved result: the start sets context, the end has errors/totals."""
+    head, tail = limit * 5 // 16, limit * 3 // 16
+    return {
+        "preview": result[:head] + "\n…\n" + result[-tail:],
+        "artifact": key,
+        "truncated": True,
+        "total_chars": len(result),
+        "total_lines": result.count("\n") + 1,
+        "read_with": "artifact_read",
+    }
 
 
 def schema(properties: dict, required: list[str] | None = None) -> dict:

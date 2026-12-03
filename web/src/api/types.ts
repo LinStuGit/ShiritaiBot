@@ -268,6 +268,7 @@ export interface ContextConfig {
   max_turns: number;
   compression_model: string;
   compression_tool_chars: number;
+  tool_inline_chars: number;
   compression_failure: "discard" | "error";
   keep_recent_turns: number;
 }

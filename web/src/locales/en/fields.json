@@ -514,6 +514,10 @@
       "label": "Character limit per tool result in summaries",
       "help": "Long results keep their beginning and end. 0 turns off truncation."
     },
+    "tool_inline_chars": {
+      "label": "Inline tool result character limit",
+      "help": "Longer tool results are saved as artifacts; the model sees a head and tail preview and pages through the rest with artifact_read. Lower values save tokens per step, higher values avoid extra reads."
+    },
     "compression_failure": {
       "label": "If every compression model fails",
       "options": {

@@ -467,3 +467,50 @@ def test_short_term_summaries_skip_the_model_for_short_turns_and_clip_tool_outpu
             await store.close()
 
     asyncio.run(run())
+
+
+def test_long_tool_results_become_artifacts_with_head_and_tail_preview(tmp_path):
+    import asyncio
+    import json
+    from types import SimpleNamespace
+
+    from shiritaibot.auth import Permissions
+    from shiritaibot.config import Settings
+    from shiritaibot.core import Context, EventBus, Tool
+    from shiritaibot.store import Store
+    from shiritaibot.tools import ToolRegistry
+
+    async def run():
+        config = SimpleNamespace(value=Settings.model_validate({
+            "policy": {"owner_default": {"mode": "agent"}},
+        }))
+        store = Store(tmp_path, EventBus())
+        await store.open()
+        registry = ToolRegistry(Permissions(config, store), store)
+        output = "START" + "x" * 20000 + "ERROR at the end"
+
+        async def big(ctx, args):
+            return output
+
+        registry.add(Tool("big", "Big", {"type": "object"}, big, "safe"))
+        registry.add(Tool("artifact_read", "Read", {"type": "object"}, big, "safe"))
+        ctx = Context("web:owner", "owner", mode="agent", owner=True)
+        try:
+            result = await registry.execute(ctx, "big", "{}")
+            value = json.loads(result)
+            assert len(result) <= config.value.context.tool_inline_chars
+            assert value["truncated"] and value["read_with"] == "artifact_read"
+            assert value["preview"].startswith('"START') and value["preview"].endswith('end"')
+            assert value["total_chars"] == len(output) + 2
+            saved = await store.get("artifact", value["artifact"])
+            assert json.loads(saved["content"]) == output
+
+            config.value.context.tool_inline_chars = 30000
+            assert json.loads(await registry.execute(ctx, "big", "{}")) == output
+            config.value.context.tool_inline_chars = 8000
+            # Paging through an artifact never creates another artifact.
+            assert json.loads(await registry.execute(ctx, "artifact_read", "{}")) == output
+        finally:
+            await store.close()
+
+    asyncio.run(run())

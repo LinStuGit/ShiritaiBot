@@ -939,6 +939,14 @@ export const CONTEXT_FIELDS: FieldSpec[] = [
     help: "fields:context.compression_tool_chars.help",
   },
   {
+    key: "tool_inline_chars",
+    label: "fields:context.tool_inline_chars.label",
+    kind: "number",
+    min: 2000,
+    max: 100000,
+    help: "fields:context.tool_inline_chars.help",
+  },
+  {
     key: "compression_failure",
     label: "fields:context.compression_failure.label",
     kind: "select",

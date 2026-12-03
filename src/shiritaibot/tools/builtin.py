@@ -248,7 +248,13 @@ async def register_builtin(app) -> None:
         ):
             raise PublicError("tools.artifactDenied")
         offset = args.get("offset", 0)
-        return {"text": row["content"][offset : offset + 12000], "total": len(row["content"])}
+        # JSON escaping can grow the page, so leave room under the inline limit.
+        size = max(1000, app.config.value.context.tool_inline_chars * 3 // 4)
+        return {
+            "text": row["content"][offset : offset + size],
+            "offset": offset,
+            "total": len(row["content"]),
+        }
 
     entries = [
         Tool(
