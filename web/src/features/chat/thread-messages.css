@@ -180,6 +180,25 @@
   padding: 4px 12px;
   color: var(--muted);
 }
+.thread-prose .thread-code pre,
+.thread-code pre.thread-diff {
+  background: var(--code-background);
+  color: var(--code-foreground);
+}
+.thread-syntax {
+  font-family: Consolas, Menlo, Monaco, monospace;
+  tab-size: 4;
+}
+.thread-syntax span[style] {
+  color: var(--shiki-light);
+  font-style: var(--shiki-light-font-style, normal);
+  font-weight: var(--shiki-light-font-weight, normal);
+}
+[data-workspace-theme="dark"] .thread-syntax span[style] {
+  color: var(--shiki-dark);
+  font-style: var(--shiki-dark-font-style, normal);
+  font-weight: var(--shiki-dark-font-weight, normal);
+}
 .thread-tool small,
 .thread-diff {
   font-variant-numeric: tabular-nums;
@@ -196,6 +215,13 @@
   padding-inline: 8px;
 }
 .thread-diff-hunk {
+  color: var(--muted);
+}
+.thread-diff-line > .thread-syntax {
+  padding: 0;
+  background: transparent;
+}
+.thread-diff-sign {
   color: var(--muted);
 }
 .thread-diff-line i {

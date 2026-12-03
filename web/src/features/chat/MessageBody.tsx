@@ -1,10 +1,46 @@
-import { memo } from "react";
-import ReactMarkdown from "react-markdown";
+import { memo, type ComponentProps } from "react";
+import ReactMarkdown, { type ExtraProps } from "react-markdown";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../../api/client";
 import { chatMarkupPlugins } from "../../lib/chatMarkup";
 import { MemeImage } from "../../components/MemeImage";
 import { CopyButton } from "./CopyButton";
+import { DiffCode } from "./DiffCode";
+import { HighlightedCode } from "./HighlightedCode";
+
+function MarkdownCodeBlock({
+  node,
+  children,
+}: ComponentProps<"pre"> & ExtraProps) {
+  const { t } = useTranslation("chat");
+  const code = node?.children[0];
+  if (code?.type !== "element" || code.tagName !== "code")
+    return <pre>{children}</pre>;
+  const text = code.children
+    .map((part) => (part.type === "text" ? part.value : ""))
+    .join("")
+    .replace(/\n$/, "");
+  const classes = code.properties.className;
+  const language = Array.isArray(classes)
+    ? classes.find((value) => String(value).startsWith("language-"))
+    : undefined;
+  const label = language ? String(language).slice(9) : "";
+  return (
+    <div className="thread-code">
+      <div className="thread-code-head">
+        <span>{label || t("timeline.code")}</span>
+        <CopyButton text={text} label={t("timeline.copyCode")} />
+      </div>
+      {/^(diff|patch)$/i.test(label) ? (
+        <DiffCode patch={text} />
+      ) : (
+        <pre tabIndex={0}>
+          <HighlightedCode source={text} label={label} />
+        </pre>
+      )}
+    </div>
+  );
+}
 
 export default memo(function MessageBody({
   client,
@@ -44,30 +80,7 @@ export default memo(function MessageBody({
               <table>{children}</table>
             </div>
           ),
-          pre: ({ node, children }) => {
-            const code = node?.children[0];
-            if (code?.type !== "element" || code.tagName !== "code")
-              return <pre>{children}</pre>;
-            const text = code.children
-              .map((part) => (part.type === "text" ? part.value : ""))
-              .join("")
-              .replace(/\n$/, "");
-            const classes = code.properties.className;
-            const language = Array.isArray(classes)
-              ? classes.find((value) => String(value).startsWith("language-"))
-              : undefined;
-            return (
-              <div className="thread-code">
-                <div className="thread-code-head">
-                  <span>
-                    {language ? String(language).slice(9) : t("timeline.code")}
-                  </span>
-                  <CopyButton text={text} label={t("timeline.copyCode")} />
-                </div>
-                <pre tabIndex={0}>{children}</pre>
-              </div>
-            );
-          },
+          pre: MarkdownCodeBlock,
         }}
       >
         {text}
