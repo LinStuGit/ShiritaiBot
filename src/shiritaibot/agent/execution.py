@@ -24,6 +24,17 @@ class TurnState(StrEnum):
     FAILED = "failed"
 
 
+# Mid-turn pruning rewrites earlier tool results and so invalidates the provider's prompt
+# cache from that point on. It therefore starts late and runs in batches: once triggered
+# it folds every older large output at once, and runs again only after the history has
+# grown by PRUNE_STRIDE of the budget over at least PRUNE_MIN_ROUNDS tool rounds, instead
+# of shifting the cut by one step per call.
+PRUNE_TRIGGER = 1.4
+PRUNE_STRIDE = 0.25
+PRUNE_MIN_ROUNDS = 3
+COMPACT_TRIGGER = 1.6
+
+
 class TurnLimit(Exception):
     pass
 
@@ -45,6 +56,9 @@ class TurnExecution:
         self.through = 0
         # Bumped whenever reduce() rewrites earlier history, so callers can re-show notes.
         self.revision = 0
+        # History size and tool rounds right after the last pruning pass (hysteresis).
+        self.pruned_size: int | None = None
+        self.pruned_rounds = 0
         self.last_repeat = ""
         self.repeat_count = 0
 
@@ -88,11 +102,37 @@ class TurnExecution:
     async def reduce(self, history, start, anchors, checkpoint):
         self.state = TurnState.RUNNING
         base = self.cfg.policy.max_context_chars
-        if context_chars(history) + len(anchors) < base * 1.2:
+        size = context_chars(history) + len(anchors)
+        if size < base * PRUNE_TRIGGER:
             return
-        self.state = TurnState.PRUNING
         steps = [i for i, m in enumerate(history) if m.get("tool_calls")]
         cutoff = steps[-3] if len(steps) >= 3 else (steps[0] if steps else len(history))
+        if self.pruned_size is None or (
+            size >= self.pruned_size + base * PRUNE_STRIDE
+            and len(steps) - self.pruned_rounds >= PRUNE_MIN_ROUNDS
+        ):
+            self.state = TurnState.PRUNING
+            self.prune(history, cutoff)
+            size = context_chars(history) + len(anchors)
+            self.pruned_size, self.pruned_rounds = size, len(steps)
+        if size < base * COMPACT_TRIGGER:
+            self.state = TurnState.RUNNING
+            return
+        if self.compactions >= 3:
+            raise TurnLimit("context")
+        older = history[start:cutoff]
+        if not any(m["role"] != "user" for m in older):
+            if size >= base * 2:
+                raise TurnLimit("context")
+            self.state = TurnState.RUNNING
+            return
+        await self.compact(history, start, cutoff, size, checkpoint)
+        if context_chars(history) + len(anchors) >= base * 2:
+            raise TurnLimit("context")
+        self.state = TurnState.RUNNING
+
+    def prune(self, history, cutoff):
+        """Fold large tool outputs before `cutoff` into previews (artifact pointers kept)."""
         for i, message in enumerate(history[:cutoff]):
             if message["role"] != "tool":
                 continue
@@ -112,18 +152,10 @@ class TurnExecution:
                     **({"artifact": artifact, "read_with": "artifact_read"} if artifact else {}),
                 }),
             }
-        size = context_chars(history) + len(anchors)
-        if size < base * 1.6:
-            self.state = TurnState.RUNNING
-            return
-        if self.compactions >= 3:
-            raise TurnLimit("context")
+
+    async def compact(self, history, start, cutoff, size, checkpoint):
+        base = self.cfg.policy.max_context_chars
         older = history[start:cutoff]
-        if not any(m["role"] != "user" for m in older):
-            if size >= base * 2:
-                raise TurnLimit("context")
-            self.state = TurnState.RUNNING
-            return
         self.state = TurnState.COMPACTING
         self.compactions += 1
         cfg = self.cfg.model_copy(deep=True)
@@ -163,10 +195,8 @@ class TurnExecution:
         await checkpoint(projected, summary, max(through, self.through))
         history[:] = projected
         self.revision += 1
+        self.pruned_size = None
         self.summary, self.through = summary, max(through, self.through)
-        if context_chars(history) + len(anchors) >= base * 2:
-            raise TurnLimit("context")
-        self.state = TurnState.RUNNING
 
     async def wrap(self, reason, route, system, history, repair):
         self.state = TurnState.WRAPPING_UP

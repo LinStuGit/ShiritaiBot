@@ -365,3 +365,44 @@ def test_short_term_and_emotion_blocks_are_not_repeated_while_visible(tmp_path):
         assert "MOOD-B" in third
 
     asyncio.run(run())
+
+
+def test_pruning_rewrites_history_in_batches_not_every_step():
+    import asyncio
+    from copy import deepcopy
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from shiritaibot.agent.execution import TurnExecution
+    from shiritaibot.config import Settings
+    from shiritaibot.core import Reply
+
+    async def run():
+        cfg = Settings.model_validate({"policy": {"max_context_chars": 20000}})
+        llm = SimpleNamespace(complete=AsyncMock(return_value=Reply("summary", [])))
+        execution = TurnExecution(cfg, llm, "web:owner")
+        history = [{"role": "user", "content": "go"}]
+        rewritten = []
+
+        async def checkpoint(*_):
+            pass
+
+        for step in range(40):
+            call = {"id": str(step), "type": "function",
+                    "function": {"name": "probe", "arguments": "{}"}}
+            history += [
+                {"role": "assistant", "content": "", "tool_calls": [call]},
+                {"role": "tool", "tool_call_id": str(step), "content": "x" * 2400},
+            ]
+            before = deepcopy(history)
+            compactions = execution.compactions
+            await execution.reduce(history, 0, "", checkpoint)
+            if history != before and execution.compactions == compactions:
+                rewritten.append(step)
+        assert rewritten
+        # Every rewrite invalidates the cached prefix after it; the old one-step-at-a-time
+        # pruning did so on each consecutive step once the history hovered at the trigger.
+        assert all(b - a >= 3 for a, b in zip(rewritten, rewritten[1:])), rewritten
+        assert all(len(m["content"]) == 2400 for m in history[-6:] if m["role"] == "tool")
+
+    asyncio.run(run())
