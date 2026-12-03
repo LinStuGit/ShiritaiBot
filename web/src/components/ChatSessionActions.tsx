@@ -3,7 +3,8 @@ import { Ellipsis, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import type { SessionItem } from "../lib/sessions";
 import type { WebChat } from "../api/types";
 import { useNotice } from "../hooks/useNotice";
-import { IconButton, useModernWorkspace } from "../ui/workspace";
+import * as Dropdown from "@radix-ui/react-dropdown-menu";
+import { useModernWorkspace } from "../ui/workspace";
 import i18n from "../i18n";
 
 export interface ChatActions {
@@ -73,31 +74,48 @@ export function ChatSessionActions({
   return (
     <>
       {modern ? (
-        <div className="thread-actions">
-          <IconButton
-            label={i18n.t(
-              item.pinned ? "chat:actions.unpin" : "chat:actions.pin",
-            )}
-            disabled={saving}
-            onClick={() => void pin()}
-          >
-            {item.pinned ? <PinOff size={13} /> : <Pin size={13} />}
-          </IconButton>
-          <IconButton
-            label={i18n.t("chat:actions.rename")}
-            disabled={saving}
-            onClick={() => edit("rename")}
-          >
-            <Pencil size={13} />
-          </IconButton>
-          <IconButton
-            label={i18n.t("chat:actions.delete")}
-            disabled={saving}
-            onClick={() => edit("delete")}
-          >
-            <Trash2 size={13} />
-          </IconButton>
-        </div>
+        <Dropdown.Root modal={false}>
+          <Dropdown.Trigger asChild>
+            <button
+              type="button"
+              ref={trigger}
+              className="chat-more"
+              disabled={saving}
+              aria-label={i18n.t("chat:actions.more", { title: item.title })}
+            >
+              <Ellipsis size={16} />
+            </button>
+          </Dropdown.Trigger>
+          <Dropdown.Portal>
+            <Dropdown.Content
+              className="thread-menu"
+              align="end"
+              sideOffset={3}
+              collisionPadding={8}
+              aria-label={i18n.t("chat:actions.menu")}
+              onCloseAutoFocus={(e) => {
+                if (dialog.current?.open) e.preventDefault();
+              }}
+            >
+              <Dropdown.Item onSelect={() => void pin()}>
+                {item.pinned ? <PinOff size={14} /> : <Pin size={14} />}{" "}
+                {i18n.t(
+                  item.pinned ? "chat:actions.unpin" : "chat:actions.pin",
+                )}
+              </Dropdown.Item>
+              <Dropdown.Item onSelect={() => edit("rename")}>
+                <Pencil size={14} /> {i18n.t("chat:actions.rename")}
+              </Dropdown.Item>
+              <Dropdown.Separator />
+              <Dropdown.Item
+                className="destructive"
+                onSelect={() => edit("delete")}
+              >
+                <Trash2 size={14} /> {i18n.t("chat:actions.delete")}
+              </Dropdown.Item>
+            </Dropdown.Content>
+          </Dropdown.Portal>
+        </Dropdown.Root>
       ) : (
         <>
           <button

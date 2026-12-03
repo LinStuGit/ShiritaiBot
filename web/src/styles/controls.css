@@ -57,28 +57,79 @@
   background: var(--accent);
   margin-left: auto;
 }
-.thread-actions {
-  display: flex;
-  align-items: center;
-  opacity: 0;
-  width: 0;
-  overflow: hidden;
+.unified-workspace .chat-row {
+  height: 30px;
+  margin: 1px 0;
 }
-.chat-row:hover .thread-actions,
-.chat-row:focus-within .thread-actions {
-  width: auto;
-  opacity: 1;
+.unified-workspace .chat-session {
+  height: 100%;
+  min-height: 0;
+  line-height: 20px;
+  font-size: 13px;
+  padding: 4px 9px;
+  border: 0;
 }
-.thread-actions .work-icon {
-  width: 22px;
+.unified-workspace .chat-row.active .chat-session {
+  color: var(--text-strong);
+  font-weight: 500;
+}
+.unified-workspace .chat-row .chat-more {
   height: 24px;
   min-height: 24px;
+  width: 24px;
+  background: var(--sidebar-active);
+  pointer-events: none;
+}
+.unified-workspace
+  .chat-row:is(:hover, :focus-within, :has([data-state="open"]))
+  .chat-more {
+  opacity: 1;
+  pointer-events: auto;
+}
+.unified-workspace
+  .chat-row:is(:hover, :focus-within, :has([data-state="open"])):has(.chat-more)
+  .chat-session {
+  padding-right: 32px;
 }
 @media (hover: none) {
-  .thread-actions {
-    width: auto;
+  .unified-workspace .chat-row .chat-more {
     opacity: 1;
+    pointer-events: auto;
   }
+  .unified-workspace .chat-row:has(.chat-more) .chat-session {
+    padding-right: 32px;
+  }
+}
+.thread-menu {
+  min-width: 154px;
+  z-index: 80;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 4px 18px #0002;
+}
+.thread-menu [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+  padding: 4px 9px;
+  border-radius: 5px;
+  font-size: 13px;
+  cursor: pointer;
+  outline: none;
+}
+.thread-menu [data-highlighted] {
+  background: var(--sidebar-active);
+}
+.thread-menu [role="separator"] {
+  margin: 4px;
+  background: var(--border);
+  height: 1px;
+}
+.thread-menu .destructive {
+  color: var(--danger);
 }
 .unified-workspace .shell-call summary {
   width: 100%;
