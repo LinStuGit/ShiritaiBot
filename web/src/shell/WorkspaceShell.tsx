@@ -284,7 +284,6 @@ export function WorkspaceShell() {
   const chat: ChatWorkspaceProps = {
     client,
     act,
-    assistantName: draft.config?.assistant_name ?? "ShiritaiBot",
     session,
     onSelectSession: selectSession,
     onCreateSession: startConversation,

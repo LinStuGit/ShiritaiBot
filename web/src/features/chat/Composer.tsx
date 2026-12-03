@@ -203,7 +203,7 @@ export function Composer(props: ComposerProps) {
         aria-activedescendant={
           state.active >= 0 ? "command-option-" + state.active : undefined
         }
-        placeholder={t("placeholder", { name: props.assistantName })}
+        placeholder={t("placeholder")}
         onChange={(event) => state.edit(event.target.value)}
         onKeyDown={state.onKeyDown}
       />

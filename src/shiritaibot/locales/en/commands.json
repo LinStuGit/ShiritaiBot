@@ -83,7 +83,7 @@
   "help": {
     "description": "Show command help",
     "empty": "No commands are available in this session.",
-    "title": "{assistant_name} command help\n\n{body}",
+    "title": "ShiritaiBot command help\n\n{body}",
     "imageTitle": "Command help"
   },
   "models": {

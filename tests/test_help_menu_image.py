@@ -79,6 +79,7 @@ def test_help_menu_layout_is_shared_by_text_and_image(tmp_path, monkeypatch):
             "plugin:hello_world",
         }
         config = client.get("/api/config", headers=headers).json()
+        config["assistant_name"] = "茶町"
         config["help_menu_sections"] = [
             {"id": "plugin:hello_world", "visible": True},
             {"id": "plugin:temporarily-unavailable", "visible": False},
@@ -92,6 +93,7 @@ def test_help_menu_layout_is_shared_by_text_and_image(tmp_path, monkeypatch):
 
         assert client.put("/api/config", headers=headers, json=config).status_code == 200
         text = menu()["content"]
+        assert text.splitlines()[0] == "ShiritaiBot 命令帮助"
         assert text.index("插件 · hello_world") < text.index("\n会话\n")
         assert "/models" not in text and "/permissions" in text
 
@@ -99,6 +101,7 @@ def test_help_menu_layout_is_shared_by_text_and_image(tmp_path, monkeypatch):
         assert client.put("/api/config", headers=headers, json=config).status_code == 200
         image = menu()
         assert image["content"] == text and image["_help_image"]
+        assert render.call_args.args[0] == "ShiritaiBot"
         sections = render.call_args.args[1]
         assert sections[0][0] == "插件 · hello_world"
         assert "模型与人格" not in [title for title, _ in sections]

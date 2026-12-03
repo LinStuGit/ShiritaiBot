@@ -39,7 +39,6 @@ const planIcons = {
 export interface ChatWorkspaceProps {
   client: ApiClient;
   act: Action;
-  assistantName: string;
   session: string;
   onSelectSession: (id: string) => void;
   onCreateSession: (id: string) => void;
@@ -52,7 +51,6 @@ export interface ChatWorkspaceProps {
 export function ChatWorkspace({
   client,
   act,
-  assistantName,
   session,
   onSelectSession,
   onCreateSession,
@@ -365,7 +363,6 @@ export function ChatWorkspace({
             client={client}
             act={act}
             session={session}
-            assistantName={assistantName}
             running={running.has(session)}
           />
         ) : (

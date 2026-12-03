@@ -29,7 +29,6 @@ export interface ComposerProps {
   client: ApiClient;
   act: Action;
   session: string;
-  assistantName: string;
   running?: boolean;
   onSend: (text: string, attachments?: ChatAttachment[]) => void;
 }

@@ -31,7 +31,6 @@ import "../features/settings/settings.css";
 
 interface ThreadProps extends PageProps {
   session: string;
-  assistantName: string;
   draftSessions: string[];
   setup?: ReactNode;
   onSelectSession: (id: string) => void;

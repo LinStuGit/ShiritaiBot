@@ -19,14 +19,12 @@ export function ThreadView({
   session,
   running,
   approvals,
-  assistantName,
   setup,
   loadError,
 }: PageProps & {
   session: string;
   running: boolean;
   approvals: ApprovalRecord[];
-  assistantName: string;
   setup?: ReactNode;
   loadError?: string;
 }) {
@@ -111,11 +109,7 @@ export function ThreadView({
               <div className="thread-empty">
                 <WelcomeAvatar />
                 <h2>
-                  {assistantName === "ShiritaiBot" ? (
-                    <BrandWordmark />
-                  ) : (
-                    assistantName
-                  )}
+                  <BrandWordmark />
                 </h2>
                 <p>{t("workspace.greeting")}</p>
                 {setup}
@@ -147,7 +141,6 @@ export function ThreadView({
           client={client}
           act={act}
           session={session}
-          assistantName={assistantName}
           running={running}
           onSend={(message, attachments) => {
             follow.current = true;

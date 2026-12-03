@@ -38,7 +38,6 @@ export interface ChatComposerProps {
   client: ApiClient;
   act: Action;
   session: string;
-  assistantName: string;
   running?: boolean;
   onSend: (text: string, attachments?: ChatAttachment[]) => void;
 }
@@ -53,7 +52,6 @@ export function ChatComposer({
   client,
   act,
   session,
-  assistantName,
   running = false,
   onSend,
 }: ChatComposerProps) {
@@ -384,7 +382,7 @@ export function ChatComposer({
           setIndex(0);
         }}
         onKeyDown={onKeyDown}
-        placeholder={i18n.t("composer:placeholder", { name: assistantName })}
+        placeholder={i18n.t("composer:placeholder")}
       />
       <div className="composer-bar">
         <div className="composer-chips">

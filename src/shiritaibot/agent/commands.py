@@ -135,11 +135,11 @@ async def command(runtime, ctx, text):
                 )
                 for title, entries in sections
             )
-            answer = t("commands.help.title", assistant_name=cfg.assistant_name, body=body or t("commands.help.empty"))
+            answer = t("commands.help.title", body=body or t("commands.help.empty"))
             if sections and cfg.help_menu_style != "text" and not ctx.background:
                 try:
                     image = await asyncio.to_thread(
-                        render_help_menu, cfg.assistant_name, sections, cfg.help_menu_style
+                        render_help_menu, "ShiritaiBot", sections, cfg.help_menu_style
                     )
                 except (OSError, ValueError) as exc:
                     log.warning(Text("commands.log.helpImageFailed", exc=exc))

@@ -13,11 +13,9 @@ import i18n from "../i18n";
 export function ChatPage({
   client,
   act,
-  assistantName = "ShiritaiBot",
   session: selectedSession,
   onSelectSession,
 }: PageProps & {
-  assistantName?: string;
   session?: string;
   onSelectSession?: (id: string) => void;
 }) {
@@ -86,7 +84,6 @@ export function ChatPage({
           client={client}
           act={act}
           session={session}
-          assistantName={assistantName}
         />
       ) : (
         <p className="muted">{i18n.t("chat:webOnly")}</p>

@@ -36,7 +36,7 @@
   "defaultRouteHint": "Chosen automatically by the configured model routes",
   "defaultRoute": "Default route",
   "model": "Model",
-  "placeholder": "Tell {name} what you'd like to do, or type / for commands…",
+  "placeholder": "Tell ShiritaiBot what you'd like to do, or type / for commands…",
   "message": "Message",
   "commands": "Slash commands",
   "removeQueued": "Remove queued message: {text}",

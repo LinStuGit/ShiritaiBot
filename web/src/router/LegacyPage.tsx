@@ -67,7 +67,6 @@ export function LegacyPage({
         <ChatPage
           client={api}
           act={act}
-          assistantName={draft.config.assistant_name}
           session={session}
           onSelectSession={setSession}
         />
