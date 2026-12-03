@@ -1,17 +1,22 @@
+import { ChannelSettings } from "../features/settings/channels/ChannelSettings";
+import { SubagentSettings } from "../features/settings/SubagentSettings";
 import { AdaptersPage } from "../pages/AdaptersPage";
 import { ApprovalsPage } from "../pages/ApprovalsPage";
 import { ChatPage } from "../pages/ChatPage";
 import { EventsPage } from "../pages/EventsPage";
 import { LogsPage } from "../pages/LogsPage";
+import { McpSettings } from "../features/settings/McpSettings";
 import { McpPage } from "../pages/McpPage";
 import { KnowledgePage } from "../pages/KnowledgePage";
 import { MemesPage } from "../pages/MemesPage";
 import { MemoryPage } from "../pages/MemoryPage";
 import { ModelsPage } from "../pages/ModelsPage";
 import { OverviewPage } from "../pages/OverviewPage";
+import { PluginSettings } from "../features/settings/plugins/PluginSettings";
 import { PluginsPage } from "../pages/PluginsPage";
 import { RoutinePage } from "../pages/RoutinePage";
 import { MonitorOverview } from "../features/monitor/MonitorOverview";
+import { MonitorView } from "../features/monitor/MonitorView";
 import { RoutinesView } from "../features/routines/RoutinesView";
 import { MemoryBrowser } from "../features/library/memory/MemoryBrowser";
 import { MemoryStorage } from "../features/settings/storage/MemoryStorage";
@@ -23,6 +28,7 @@ import { SettingsPage } from "../pages/SettingsPage";
 import { GeneralSettings } from "../features/settings/GeneralSettings";
 import { SearchSettings } from "../features/settings/SearchSettings";
 import { PersonaSettings } from "../features/settings/persona/PersonaSettings";
+import { SkillSettings } from "../features/settings/SkillSettings";
 import { SkillsPage } from "../pages/SkillsPage";
 import { SubagentsPage } from "../pages/SubagentsPage";
 import type { Action } from "../pages/common";
@@ -67,6 +73,8 @@ export function WorkspacePage({
         config={savedSettings}
       />
     );
+  if (modern && route.group?.id === "monitor")
+    return <MonitorView page={page} client={api} act={act} />;
   if (modern && route.path === "library/memory")
     return <MemoryBrowser client={api} />;
   if (modern && page === "routine")
@@ -167,14 +175,19 @@ export function WorkspacePage({
     case "models":
       return <ModelsPage {...configProps} initialSession={session} />;
     case "adapters":
+      if (modern) return <ChannelSettings {...configProps} />;
       return <AdaptersPage {...configProps} dirty={draft.dirty} />;
     case "subagents":
+      if (modern) return <SubagentSettings {...configProps} />;
       return <SubagentsPage {...configProps} />;
     case "plugins":
+      if (modern) return <PluginSettings {...configProps} />;
       return <PluginsPage {...configProps} />;
     case "skills":
+      if (modern) return <SkillSettings {...configProps} />;
       return <SkillsPage {...configProps} />;
     case "mcp":
+      if (modern) return <McpSettings {...configProps} />;
       return <McpPage {...configProps} />;
     case "approvals":
       return (

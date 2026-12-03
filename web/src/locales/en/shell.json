@@ -159,6 +159,8 @@
       "1": "Find routines, the library and monitoring above your threads. Open settings from the bottom of the sidebar.",
       "2": "Use the theme icon below your threads, or follow your system appearance.",
       "3": "Switch interfaces any time in settings. The legacy UI may be removed in the next major release."
-    }
+    },
+    "events": "Events",
+    "logs": "Logs"
   }
 }

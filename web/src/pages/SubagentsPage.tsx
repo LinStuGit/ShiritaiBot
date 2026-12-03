@@ -11,14 +11,7 @@ import {
 import type { ConfigPageProps } from "./common";
 import i18n from "../i18n";
 
-const commands = {
-  shiritaibot: "",
-  codex: "codex",
-  claude_code: "claude",
-  deepseek_harness: "dsh",
-  antigravity: "agy",
-  generic: "",
-};
+import { updatedSubagent } from "../lib/subagents";
 
 export function SubagentsPage({
   client,
@@ -67,27 +60,7 @@ export function SubagentsPage({
                 const previous = config.subagents.find(
                   (row) => row.id === item.id,
                 );
-                if (
-                  previous &&
-                  previous.kind !== item.kind &&
-                  (item.kind === "shiritaibot" ||
-                    previous.kind === "shiritaibot")
-                )
-                  return {
-                    ...item,
-                    model: "",
-                    command: commands[item.kind] ? [commands[item.kind]] : [],
-                  };
-                if (
-                  previous &&
-                  previous.kind !== item.kind &&
-                  commands[item.kind] &&
-                  (item.command.length === 0 ||
-                    (item.command.length === 1 &&
-                      item.command[0] === commands[previous.kind]))
-                )
-                  return { ...item, command: [commands[item.kind]] };
-                return item;
+                return previous ? updatedSubagent(previous, item) : item;
               });
               setConfig({ ...config, subagents });
             }}

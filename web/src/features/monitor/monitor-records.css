@@ -1,0 +1,120 @@
+.monitor-record {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 0;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.monitor-record + .monitor-record {
+  border-top: 1px solid var(--border);
+}
+.monitor-record header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.monitor-record strong {
+  font-size: 13px;
+}
+.monitor-record p {
+  font-size: 13px;
+  margin: 2px 0;
+  color: var(--text);
+}
+.monitor-record time {
+  white-space: nowrap;
+}
+.monitor-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-top: 8px;
+  background: currentColor;
+}
+.monitor-view [data-tone="neutral"] {
+  color: var(--muted);
+}
+.monitor-view [data-tone="danger"] {
+  color: var(--danger);
+}
+.monitor-view [data-tone="warning"] {
+  color: light-dark(#986408, #e9b957);
+}
+.monitor-view [data-tone="success"] {
+  color: var(--success);
+}
+.monitor-record details {
+  margin-top: 4px;
+}
+.monitor-record summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+}
+.monitor-record pre,
+.monitor-log pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.monitor-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 8px;
+  min-width: 120px;
+  flex: 1;
+  color: var(--muted);
+}
+.monitor-search:focus-within {
+  outline: 2px solid var(--focus);
+}
+.monitor-search input {
+  outline: 0;
+  box-shadow: none;
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding-inline: 0;
+}
+.monitor-filters {
+  display: grid;
+  gap: 12px;
+}
+.monitor-filters label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+.monitor-filters select {
+  max-width: 170px;
+}
+.monitor-log {
+  overflow: auto;
+  max-height: 60dvh;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  padding: 12px;
+  min-width: 0;
+}
+.monitor-log pre,
+.monitor-log-line {
+  margin: 0;
+  font:
+    12px/1.55 ui-monospace,
+    monospace;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.monitor-log-line :is(time, b, span) {
+  margin-inline-end: 6px;
+  color: var(--muted);
+}

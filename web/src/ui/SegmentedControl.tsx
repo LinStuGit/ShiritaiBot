@@ -5,8 +5,10 @@ export function SegmentedControl<T extends string>({
   label,
   value,
   options,
+  disabled,
   onChange,
 }: {
+  disabled?: boolean;
   label: string;
   value: T;
   options: readonly { value: T; label: string; icon?: ReactNode }[];
@@ -23,7 +25,7 @@ export function SegmentedControl<T extends string>({
     >
       <Tabs.List aria-label={label}>
         {options.map((o) => (
-          <Tabs.Trigger key={o.value} value={o.value}>
+          <Tabs.Trigger key={o.value} disabled={disabled} value={o.value}>
             {o.icon}
             {o.label}
           </Tabs.Trigger>

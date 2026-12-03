@@ -1,2 +1,7 @@
 scripts/deploy-docker.sh text eol=lf
 scripts/docker-entrypoint.sh text eol=lf
+
+# Match the line endings used by the WebUI formatter on all platforms.
+web/src/**/*.ts text eol=lf
+web/src/**/*.tsx text eol=lf
+web/src/**/*.css text eol=lf

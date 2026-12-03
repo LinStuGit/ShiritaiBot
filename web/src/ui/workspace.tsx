@@ -97,16 +97,19 @@ export function SettingRow({
   );
 }
 export function Switch({
+  disabled,
   label,
   value,
   onChange,
 }: {
+  disabled?: boolean;
   label: string;
   value: boolean;
   onChange: (next: boolean) => void;
 }) {
   return (
     <Toggle.Root
+      disabled={disabled}
       className="work-switch"
       aria-label={label}
       checked={value}

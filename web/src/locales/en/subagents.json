@@ -12,5 +12,6 @@
   "skillsFailed": "Couldn't load Skills: {error}",
   "toolsFailed": "Couldn't load tools: {error}",
   "empty": "Add a ShiritaiBot built-in subagent or an external CLI instance.",
-  "instances": "Subagent instances"
+  "instances": "Subagent instances",
+  "enabled": "Enabled"
 }

@@ -1,5 +1,6 @@
 import type { PluginConfig, PluginInfo } from "../api/types";
-import { JsonSetting, SchemaFields } from "./PluginSchemaField";
+import { JsonSetting } from "./PluginJsonSetting";
+import { SchemaFields } from "./PluginSchemaField";
 import i18n from "../i18n";
 
 export function PluginSettingsForm({

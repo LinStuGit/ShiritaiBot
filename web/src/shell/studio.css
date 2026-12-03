@@ -70,10 +70,7 @@
   max-width: 780px;
   padding-bottom: 96px;
 }
-.studio-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+.studio-section-tabs {
   margin-bottom: 16px;
 }
 .studio-sidebar {
@@ -660,4 +657,25 @@
   .studio-main .composer-chips {
     gap: 2px;
   }
+}
+
+[data-workspace-theme] .toast--success {
+  pointer-events: none;
+}
+[data-workspace-theme] .toast--success button {
+  pointer-events: auto;
+}
+
+.settings-rows .settings-choice {
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+.settings-rows .settings-choice[aria-pressed="true"] {
+  background: var(--sidebar-active);
+  color: var(--text-strong);
+  border-color: var(--border-strong);
 }

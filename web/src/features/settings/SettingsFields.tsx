@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { FieldSpec } from "../../config/schema";
 import { Control, localized } from "../../ui/FieldControl";
+import { SecretControl } from "../../ui/SecretControl";
 import { SettingRow, Switch } from "../../ui/workspace";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 
@@ -28,7 +29,7 @@ export function SettingsFields<T extends object>({
   fields: FieldSpec[];
   onChange: (next: T) => void;
 }) {
-  useTranslation("fields");
+  const { t } = useTranslation(["fields", "common"]);
   return fields.map((raw) => {
     const spec = localized(raw);
     const current = value[spec.key as keyof T];
@@ -38,10 +39,47 @@ export function SettingsFields<T extends object>({
       <SettingRow
         key={spec.key}
         label={spec.label}
-        help={spec.help}
+        help={
+          spec.kind === "secret"
+            ? [spec.help, t("common:secret.help")].filter(Boolean).join(" ")
+            : spec.help
+        }
         wide={["list", "textarea", "json", "multiselect"].includes(spec.kind)}
       >
-        {spec.kind === "boolean" ? (
+        {spec.kind === "secret" ? (
+          <SecretControl
+            label={spec.label}
+            value={String(current ?? "")}
+            onChange={change}
+          />
+        ) : spec.kind === "multiselect" ? (
+          <div
+            className="flex flex-wrap gap-1"
+            role="group"
+            aria-label={spec.label}
+          >
+            {options.map((option) => {
+              const selected: unknown[] = Array.isArray(current) ? current : [];
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  className="settings-choice"
+                  aria-pressed={selected.includes(option)}
+                  onClick={() =>
+                    change(
+                      selected.includes(option)
+                        ? selected.filter((item) => item !== option)
+                        : [...selected, option],
+                    )
+                  }
+                >
+                  {spec.optionLabels?.[option] ?? option}
+                </button>
+              );
+            })}
+          </div>
+        ) : spec.kind === "boolean" ? (
           <Switch
             label={spec.label}
             value={Boolean(current)}

@@ -12,5 +12,6 @@
   "skillsFailed": "读取技能失败：{error}",
   "toolsFailed": "读取工具失败：{error}",
   "empty": "添加 ShiritaiBot 内置子代理或外部 CLI 实例。",
-  "instances": "子代理实例"
+  "instances": "子代理实例",
+  "enabled": "已启用"
 }

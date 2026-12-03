@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useTranslation } from "react-i18next";
 import { Menu, Settings, X } from "lucide-react";
@@ -14,6 +20,7 @@ import {
   type workspaceRoute,
 } from "../router/workspaceNavigation";
 import { IconButton, WorkspaceActionsHost, WorkspaceUI } from "../ui/workspace";
+import { SegmentedControl } from "../ui/SegmentedControl";
 import { CommandPalette } from "../ui/CommandPalette";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 import { SystemRail, type SystemRailProps } from "./SystemRail";
@@ -62,6 +69,10 @@ export function ModernWorkspace({
     [palette, setPalette] = useState(false);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const menu = useRef<HTMLButtonElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0;
+  }, [route.path]);
   const last = useRef(chatPath(session));
   useEffect(() => {
     if (!route.settings)
@@ -227,22 +238,22 @@ export function ModernWorkspace({
               loadError={directory.chats.error?.message}
             />
           ) : (
-            <div className="studio-scroll" key={route.path}>
+            <div className="studio-scroll" ref={scroll}>
               <div className="studio-page" data-settings={route.settings}>
                 {entries.length > 1 && (
-                  <nav className="studio-tabs">
-                    {entries.map(([path, page, alias]) => (
-                      <button
-                        key={path}
-                        aria-current={route.path === path ? "page" : undefined}
-                        onClick={() => go(path)}
-                      >
-                        {entryLabel(page, alias)}
-                      </button>
-                    ))}
+                  <nav className="studio-section-tabs">
+                    <SegmentedControl
+                      label={tx("shell:workspace." + route.group!.id)}
+                      value={route.path}
+                      onChange={go}
+                      options={entries.map(([value, page, alias]) => ({
+                        value,
+                        label: entryLabel(page, alias),
+                      }))}
+                    />
                   </nav>
                 )}
-                <WorkspaceActionsHost.Provider value={host}>
+                <WorkspaceActionsHost.Provider key={route.path} value={host}>
                   {children}
                 </WorkspaceActionsHost.Provider>
               </div>

@@ -34,6 +34,52 @@ export function useConfigDraft(client: ApiClient | null) {
     },
     [query.data?.revision, queryClient],
   );
+  // Plugin installation and removal persist immediately while the settings form can hold a draft.
+  const applyPluginSnapshot = (
+    snapshot: ConfigSnapshot,
+    before?: ConfigSnapshot,
+  ) => {
+    queryClient.setQueryData(CONFIG_SNAPSHOT_KEY, snapshot);
+    queryClient.setQueryData(["config"], snapshot.settings);
+    setDraft((current) => {
+      if (!current || !before || current.revision !== before.revision)
+        return current;
+      const { plugins: oldPlugins, ...oldRest } = before.settings;
+      const { plugins: newPlugins, ...newRest } = snapshot.settings;
+      // Keep the original revision guard when another writer also changed settings.
+      if (JSON.stringify(oldRest) !== JSON.stringify(newRest)) return current;
+      const local = new Map(
+        current.settings.plugins.map((item) => [item.id, item]),
+      );
+      const old = new Map(oldPlugins.map((item) => [item.id, item]));
+      const plugins = newPlugins.map((remote) => {
+        const edit = local.get(remote.id);
+        return edit &&
+          JSON.stringify(edit) !== JSON.stringify(old.get(remote.id))
+          ? edit
+          : remote;
+      });
+      if (
+        newPlugins.some(
+          (remote, i) =>
+            old.has(remote.id) &&
+            plugins[i] !== remote &&
+            JSON.stringify(remote) !== JSON.stringify(old.get(remote.id)),
+        )
+      )
+        return current;
+      const ids = new Set(newPlugins.map((item) => item.id));
+      plugins.push(
+        ...current.settings.plugins.filter(
+          (item) => !ids.has(item.id) && !old.has(item.id),
+        ),
+      );
+      const settings = { ...current.settings, plugins };
+      return JSON.stringify(settings) === JSON.stringify(snapshot.settings)
+        ? null
+        : { revision: snapshot.revision, settings };
+    });
+  };
   const discard = useCallback(() => setDraft(null), []);
   const save = useCallback(async () => {
     if (!client || !draft) return null;
@@ -81,6 +127,7 @@ export function useConfigDraft(client: ApiClient | null) {
     dirty: draft !== null,
     error: query.error instanceof Error ? query.error : null,
     update,
+    applyPluginSnapshot,
     discard,
     save,
   };

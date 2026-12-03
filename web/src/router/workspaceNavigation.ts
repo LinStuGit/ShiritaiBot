@@ -40,8 +40,8 @@ export const features: WorkspaceGroup[] = [
     entries: [
       ["monitor/overview", "overview"],
       ["monitor/approvals", "approvals", "reviews"],
-      ["monitor/events", "events"],
-      ["monitor/logs", "logs"],
+      ["monitor/events", "events", "events"],
+      ["monitor/logs", "logs", "logs"],
       ["monitor/subagents", "subagents"],
     ],
   },

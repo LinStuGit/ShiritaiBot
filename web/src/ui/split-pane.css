@@ -1,0 +1,140 @@
+.settings-split {
+  container-type: inline-size;
+  min-width: 0;
+}
+.settings-split > header,
+.settings-split-detail > header,
+.instance-tools,
+.instance-heading small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.settings-split > header,
+.settings-split-detail > header {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.settings-split :is(h2, h3) {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-strong);
+}
+.settings-split-body {
+  display: grid;
+  grid-template-columns: minmax(128px, 24%) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.settings-split-body > nav {
+  display: grid;
+  gap: 4px;
+  max-height: 65dvh;
+  overflow: auto;
+  padding-inline-end: 8px;
+  border-inline-end: 1px solid var(--border);
+}
+.settings-split-body > nav button {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  text-align: start;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--text);
+  box-shadow: none;
+}
+.settings-split-body > nav button:hover {
+  background: var(--panel-strong);
+}
+.settings-split-body > nav button[aria-current] {
+  background: var(--sidebar-active);
+}
+.settings-split-body > nav button span,
+.instance-heading {
+  min-width: 0;
+}
+.settings-split-body > nav :is(strong, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-split-body > nav strong {
+  font-size: 13px;
+  font-weight: 550;
+}
+.settings-split small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.settings-split-detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-split-detail .setting-row {
+  grid-template-columns: minmax(90px, 1fr) minmax(0, min(58%, 280px));
+}
+.settings-split-detail .setting-row.setting-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.settings-split-detail .settings-rows {
+  padding: 0 12px;
+}
+.settings-split-detail details {
+  margin-block: 12px;
+}
+.settings-split-detail pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.instance-dot {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.instance-dot[data-tone="online"] {
+  background: var(--success);
+}
+.instance-dot[data-tone="warning"] {
+  background: light-dark(#916312, #e8b34c);
+}
+.instance-dot[data-tone="error"] {
+  background: var(--danger);
+}
+@container (max-width:560px) {
+  .settings-split-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .settings-split-body > nav {
+    display: flex;
+    overflow-x: auto;
+    max-height: none;
+    padding: 0 0 8px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .settings-split-body > nav button {
+    width: auto;
+    flex: none;
+    max-width: 72%;
+  }
+  .settings-split-body > nav small {
+    display: none;
+  }
+}
+
+.channel-registration-code {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
