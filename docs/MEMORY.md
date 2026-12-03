@@ -353,6 +353,16 @@ RRF：s = Σ 1 / (60 + rank_i)
 - 主人的回答以 `authority=owner` 写入，证据是这一轮的主人消息。
 - 创建超过 14 天、14 天内没有被话题触发的冲突，由每日维护任务合并成一个内部事件 `memory.conflict`（来源 `memory`）交给 Proactive Engine；这类事件的重要性固定在 1–2、建议 digest，不会被丢弃也不会紧急打扰。记忆层不读取自己发出的这类事件。
 
+
+### 4.6 聊天记录原文（`history_query` 与旧记录提示）
+
+长期记忆只保存抽取出来的事实，聊天时说过的原话可能没被抽到，或已经被上下文压缩、裁剪、`/new` 挤出窗口。这一层像 QQ 的聊天记录搜索，直接查原话，作为长期记忆的补充。
+
+- **索引**：`message_fts`（迁移 `009.sql`）以 `messages.seq` 为 rowid，用与记忆层相同的 jieba 分词索引 user / assistant 的原文（`_original_content`，不含 `<context>`），不含工具结果、命令和目标续跑的合成消息。启动时后台补齐旧消息，之后每轮按游标增量索引；删除 WebUI 对话时一并删除。
+- **范围**：当前会话，加上主人在同一记忆库下的其他私聊和 WebUI 对话（以 turn 记录的 `memory_scope` 判断）。访客和群聊的记录不会被查到。工具只对主人私聊的 Agent 开放。
+- **`history_query`**：`query` 为 1–3 个关键词，优先返回同时命中 2 个关键词的消息，没有再退到 1 个，最后退到原样子串匹配；按时间倒序返回约 200 字的摘录，`before_seq` 翻页。`message_seq` 读取单条全文和前后各 3 句。不带 `query` 时倒序浏览当前会话。
+- **旧记录提示**（`context.history_hint`，默认开）：主人私聊的每轮，如果分流模型已经判断这条消息“依赖过去的事”（4.1 第 4 条，P ≥ 0.5），就用消息关键词搜索**已不在上下文窗口里**的记录，命中 2 个关键词（消息只有 1 个关键词时为 1 个）就把最多 3 条、每条约 80 字的原话摘录放进 `<context>` 的 `<history>` 块，并提示可用 `history_query` 查看更多。没有分流判断时，要求命中 2 个关键词；有决策模型时再做一次 recall 判断，结果为否就不附加。没有命中就什么都不加，也不调用模型。已经提示过、并且那一轮还在窗口里的消息不再重复提示。Agent Chat 看到的提示头不含工具名，需要更多原文时由它转交 Work。
+
 ---
 
 ## 5. Agent 工具
@@ -367,6 +377,7 @@ RRF：s = Σ 1 / (60 + rank_i)
 | `memory_forget(id, reason)` | normal | 软归档并记录 tombstone，同样内容不会被自动抽取重新学回来 |
 | `memory_resolve(conflict, decision, owner_quote, note?)` | normal | 冲突裁决：`keep:<id>` / `both_valid` / `neither` / `same_entity` / `different_entity`；`same_entity` 合并实体（别名、身份、事实、事件全部迁移） |
 | `proactive_recall` | safe | 保留：查询 7 天短期摘要 |
+| `history_query(query?, before_seq?, message_seq?, offset?, limit?)` | safe | 搜索主人聊天记录原文（见 4.6），返回带 seq、时间、说话人的摘录；`message_seq` 读全文和上下文 |
 
 工具描述中写明的检索策略：
 

@@ -186,5 +186,11 @@
       "source": "记忆",
       "noResult": "判断模型未给出 {point} 结果，改用文本模型或规则"
     }
+  },
+  "history": {
+    "log": {
+      "source": "聊天记录",
+      "indexFailed": "聊天记录索引出错（{name}），已索引的部分仍可搜索"
+    }
   }
 }

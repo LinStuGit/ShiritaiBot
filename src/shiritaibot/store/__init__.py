@@ -348,6 +348,10 @@ class Store:
     async def delete_web_chat(self, session: str) -> None:
         async with self.lock:
             try:
+                await self.db.execute(
+                    "DELETE FROM message_fts WHERE rowid IN (SELECT seq FROM messages WHERE session=?)",
+                    (session,),
+                )
                 await self.db.execute("DELETE FROM messages WHERE session=?", (session,))
                 await self.db.execute(
                     "DELETE FROM records WHERE kind IN "

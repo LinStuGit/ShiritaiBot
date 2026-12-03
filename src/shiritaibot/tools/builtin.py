@@ -11,10 +11,12 @@ from shiritaibot.core.process import run_process
 from shiritaibot.i18n import Text, t
 from shiritaibot.knowledge.tools import knowledge_tools
 from shiritaibot.meme.tools import meme_tools
+from shiritaibot.memory.history import HistoryIndex, message_text, query_words, snippet
+from shiritaibot.memory.times import minute
 from shiritaibot.memory.tools import memory_tools, private_agent
 from shiritaibot.routine import FINISHED, KEEP_FINISHED, RoutineItem
 from shiritaibot.skill.tools import skill_tools
-from shiritaibot.store import MEMORY_PROFILE_FILTER
+from shiritaibot.store import MEMORY_PROFILE_FILTER, owner_memory_scope
 from shiritaibot.tools import TEXT, schema
 from shiritaibot.tools.feishu import feishu_file_tool
 from shiritaibot.tools.qq import qq_tools
@@ -85,46 +87,155 @@ async def register_builtin(app) -> None:
                             ctx.session,
                         )
 
+    history_indexes = [getattr(app, "history", None)]
+
+    def history_index() -> HistoryIndex:
+        if history_indexes[0] is None:
+            history_indexes[0] = HistoryIndex(app.store)
+        return history_indexes[0]
+
+    READ_CHARS = 3000
+    NEIGHBORS = 3
+
+    def history_names(role):
+        cfg = app.config.value
+        return {"assistant": cfg.assistant_name, "user": cfg.owner_name}.get(role, role)
+
+    def history_time(stamp):
+        return minute(stamp, ZoneInfo(app.config.value.proactive.timezone))
+
+    async def history_read(ctx, seq, offset):
+        rows = await app.store.query(
+            f"SELECT seq,session,turn,data,created FROM messages WHERE seq=? AND {MEMORY_PROFILE_FILTER} "
+            "AND (session=? OR ((session GLOB 'private:*' OR session GLOB 'web:*') AND EXISTS ("
+            "SELECT 1 FROM records t WHERE t.kind='turn' AND t.id=messages.turn "
+            "AND json_extract(t.data,'$.memory_scope')=?)))",
+            (seq, ctx.memory_profile, ctx.session, owner_memory_scope(ctx.memory_profile)),
+        )
+        if not rows:
+            raise PublicError("tools.historyMissing")
+        row = rows[0]
+        message = json.loads(row["data"])
+        content = message_text(message) or message.get("content", "")
+        if not isinstance(content, str):
+            content = json.dumps(content, ensure_ascii=False)
+        end = offset + READ_CHARS
+        nearby = await app.store.query(
+            "SELECT * FROM (SELECT seq,data,created FROM messages WHERE session=? AND seq<? "
+            f"AND {MEMORY_PROFILE_FILTER} AND json_extract(data,'$.role') IN ('user','assistant') "
+            "ORDER BY seq DESC LIMIT ?) UNION ALL SELECT * FROM (SELECT seq,data,created FROM messages "
+            f"WHERE session=? AND seq>? AND {MEMORY_PROFILE_FILTER} "
+            "AND json_extract(data,'$.role') IN ('user','assistant') ORDER BY seq LIMIT ?)",
+            (
+                row["session"], seq, ctx.memory_profile, NEIGHBORS * 4,
+                row["session"], seq, ctx.memory_profile, NEIGHBORS * 4,
+            ),
+        )
+        before, after = [], []
+        for item in sorted(nearby, key=lambda item: item["seq"]):
+            data = json.loads(item["data"])
+            text = message_text(data)
+            if text:
+                (before if item["seq"] < seq else after).append(
+                    {
+                        "seq": item["seq"],
+                        "time": history_time(item["created"]),
+                        "speaker": data.get("_speaker") or history_names(data["role"]),
+                        "text": snippet(text, [], 300),
+                    }
+                )
+        return {
+            "seq": row["seq"],
+            "session": row["session"],
+            "time": history_time(row["created"]),
+            "role": message["role"],
+            "speaker": message.get("_speaker") or history_names(message["role"]),
+            "content": content[offset:end],
+            "total_chars": len(content),
+            "next_offset": end if len(content) > end else None,
+            "before": before[-NEIGHBORS:],
+            "after": after[:NEIGHBORS],
+        }
+
     async def history_query(ctx, args):
-        # Ignore context epochs/checkpoints: these are the original records.
-        # Session is derived from the caller, never supplied by the model.
+        # Original records, ignoring context epochs and compression. Sessions are derived
+        # from the caller: the current chat and the owner's other chats on the same profile.
         if not ctx.owner or ctx.mode != "agent" or ctx.group:
             raise PublicError("tools.historyOwnerOnly")
-        seq = args.get("message_seq")
+        if args.get("message_seq"):
+            return await history_read(ctx, args["message_seq"], args.get("offset", 0))
+        query = args.get("query", "").strip()
+        limit = args.get("limit", 5)
         before = args.get("before_seq", 0)
-        query = args.get("query", "")
-        limit = args.get("limit", 10)
-        offset = args.get("offset", 0)
-        rows = await app.store.query(
-            "SELECT seq,turn,data,created FROM messages WHERE session=? "
-            f"AND {MEMORY_PROFILE_FILTER} AND (?=0 OR seq<?) AND (? IS NULL OR seq=?) "
-            "AND instr(lower(COALESCE(json_extract(data,'$._original_content'),json_extract(data,'$.content'),'')),lower(?))>0 "
-            "AND COALESCE(json_extract(data,'$._command'),0)=0 ORDER BY seq DESC LIMIT ?",
-            (ctx.session, ctx.memory_profile, before, before, seq, seq, query, limit + 1),
-        )
-        messages = []
-        for row in reversed(rows[:limit]):
-            message = json.loads(row["data"])
-            content = message.get("_original_content", message.get("content", ""))
-            end = offset + 4000
-            messages.append(
-                {
-                    "seq": row["seq"],
-                    "turn": row["turn"],
-                    "created": row["created"],
-                    "role": message["role"],
-                    "speaker": message.get("_speaker", message["role"]),
-                    "content": content[offset:end],
-                    "total_chars": len(content),
-                    "next_offset": end if len(content) > end else None,
-                    "tool_calls": message.get("tool_calls", []),
-                    "tool_call_id": message.get("tool_call_id"),
-                }
+        if not query:
+            # Browse the current chat backwards, newest first page.
+            rows = await app.store.query(
+                f"SELECT seq,data,created FROM messages WHERE session=? AND {MEMORY_PROFILE_FILTER} "
+                "AND (?=0 OR seq<?) AND json_extract(data,'$.role') IN ('user','assistant') "
+                "AND COALESCE(json_extract(data,'$._command'),0)=0 ORDER BY seq DESC LIMIT ?",
+                (ctx.session, ctx.memory_profile, before, before, limit * 4),
             )
+            hits = []
+            for row in rows:
+                message = json.loads(row["data"])
+                text = message_text(message)
+                if text:
+                    hits.append(
+                        {
+                            "seq": row["seq"],
+                            "session": ctx.session,
+                            "created": row["created"],
+                            "role": message["role"],
+                            "speaker": message.get("_speaker", ""),
+                            "text": text,
+                        }
+                    )
+                if len(hits) > limit:
+                    break
+            words = []
+            page = hits[:limit]
+            more = len(hits) > limit or len(rows) == limit * 4
+            next_seq = min((row["seq"] for row in rows), default=None)
+            if len(hits) > limit:
+                next_seq = page[-1]["seq"]
+        else:
+            history = history_index()
+            await history.sync()
+            words = await query_words(query)
+            # Prefer messages with two of the keywords; settle for one, then for the
+            # literal query as a substring, when nothing better matches.
+            hits = []
+            needs = list(dict.fromkeys([min(2, len(words)), 1]))
+            for need in needs:
+                hits = await history.search(
+                    ctx.session,
+                    ctx.memory_profile,
+                    words,
+                    need=need,
+                    limit=limit + 1,
+                    before_seq=before,
+                    phrase=query if need == needs[-1] else "",
+                    newest_first=True,
+                )
+                if hits:
+                    break
+            page = hits[:limit]
+            more = len(hits) > limit
+            next_seq = page[-1]["seq"] if page else None
         return {
-            "session": ctx.session,
-            "messages": messages,
-            "next_before_seq": rows[limit - 1]["seq"] if len(rows) > limit else None,
+            "messages": [
+                {
+                    "seq": hit["seq"],
+                    **({"session": hit["session"]} if hit["session"] != ctx.session else {}),
+                    "time": history_time(hit["created"]),
+                    "speaker": hit["speaker"] or history_names(hit["role"]),
+                    "text": snippet(hit["text"], words, 200),
+                    "total_chars": len(hit["text"]),
+                }
+                for hit in sorted(page, key=lambda hit: hit["seq"])
+            ],
+            "next_before_seq": next_seq if more else None,
+            "note": t("tools.note.historyMaterial"),
         }
 
     def group_context_available(ctx):
@@ -270,7 +381,7 @@ async def register_builtin(app) -> None:
             "tools.history_query.description",
             schema(
                 {
-                    "query": {"type": "string", "maxLength": 1000},
+                    "query": {"type": "string", "maxLength": 200},
                     "before_seq": {"type": "integer", "minimum": 0},
                     "message_seq": {"type": "integer", "minimum": 1},
                     "offset": {"type": "integer", "minimum": 0},

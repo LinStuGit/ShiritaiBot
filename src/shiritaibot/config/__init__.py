@@ -439,6 +439,8 @@ class ContextConfig(Model):
     tool_inline_chars: int = Field(default=8000, ge=2000, le=100000)
     compression_failure: Literal["discard", "error"] = "discard"
     keep_recent_turns: int = Field(default=10, ge=0, le=9999)
+    # Owner chats: quote older messages a turn seems to refer to (memory/history.py).
+    history_hint: bool = True
 
     @model_validator(mode="after")
     def retention(self) -> ContextConfig:

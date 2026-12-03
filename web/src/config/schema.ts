@@ -972,6 +972,12 @@ export const CONTEXT_FIELDS: FieldSpec[] = [
     max: 9999,
     help: "fields:context.keep_recent_turns.help",
   },
+  {
+    key: "history_hint",
+    label: "fields:context.history_hint.label",
+    kind: "boolean",
+    help: "fields:context.history_hint.help",
+  },
 ];
 
 export const MEMORY_FIELDS: FieldSpec[] = [

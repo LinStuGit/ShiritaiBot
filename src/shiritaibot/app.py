@@ -29,6 +29,7 @@ from shiritaibot.mcp import McpManager
 from shiritaibot.meme import MemeManager
 from shiritaibot.memory import MemoryManager, ShortTermMemory
 from shiritaibot.memory.extract import MemoryExtractor
+from shiritaibot.memory.history import HistoryIndex
 from shiritaibot.memory.maintenance import MemoryMaintenance
 from shiritaibot.plugin.core import PluginManager
 from shiritaibot.proactive import PREPARE_SESSION, ProactiveEngine
@@ -140,6 +141,7 @@ class Application:
         self.subagents.env = self.plugins.child_env
         self.mcp = McpManager(self.config, self.registry, self.vault, self.store)
         self.subagents.notes = self.plugins.subagent_notes
+        self.history = HistoryIndex(self.store)
         await register_builtin(self)
         self.runtime = AgentRuntime(
             self.config,
@@ -153,6 +155,7 @@ class Application:
             skills=self.skills,
         )
         self.runtime.hooks = self.plugins.hooks
+        self.runtime.history_index = self.history
         self.subagents.goals = self.runtime.goals
         await self.runtime.goals.recover()
         self.adapters.runtime, self.adapters.permissions = self.runtime, self.permissions
@@ -178,6 +181,7 @@ class Application:
             asyncio.create_task(self.knowledge.run()),
             asyncio.create_task(self.extractor.run()),
             asyncio.create_task(self.maintenance.run()),
+            asyncio.create_task(self.history.run()),
         ]
         await self.plugins.mark_ready()
         cfg = self.config.value

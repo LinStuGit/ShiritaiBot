@@ -52,6 +52,9 @@ def dialogue_message(message: dict) -> dict:
                 context = context.replace(
                     f"\n{prompt_text('MEMORY_HEADER_IDS', locale)}\n",
                     f"\n{prompt_text('MEMORY_HEADER', locale)}\n",
+                ).replace(
+                    f"\n{prompt_text('HISTORY_HINT_HEAD', locale)}\n",
+                    f"\n{prompt_text('HISTORY_HINT_HEAD_CHAT', locale)}\n",
                 )
             content = original + context
     return {"role": role, "content": content}
