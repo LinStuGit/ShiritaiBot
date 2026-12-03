@@ -49,6 +49,151 @@
   height: 22px;
   min-height: 22px;
 }
+.unified-workspace .composer-workspace {
+  max-width: 150px;
+}
+.unified-workspace .composer-workspace-picker {
+  max-width: 120px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 2px 6px;
+  min-height: 28px;
+}
+.unified-workspace .composer-actions {
+  flex: none;
+}
+.unified-workspace .composer-chip {
+  max-width: 140px;
+  gap: 4px;
+}
+@media (max-width: 620px) {
+  .unified-workspace .composer-workspace-picker span,
+  .unified-workspace .composer-chip span,
+  .unified-workspace .composer-chip svg:last-child {
+    display: none;
+  }
+  .unified-workspace .composer-chip,
+  .unified-workspace .composer-workspace-picker {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+  .unified-workspace .composer-chips {
+    gap: 2px;
+  }
+}
+[data-desktop="win32"][data-workspace-theme] body:has(.unified-workspace) {
+  padding-top: 0;
+}
+[data-desktop="win32"][data-workspace-theme] .unified-workspace {
+  height: 100dvh;
+  min-height: 0;
+}
+[data-desktop="win32"] body:has(.unified-workspace) .desktop-titlebar {
+  left: auto;
+  height: 44px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  app-region: no-drag;
+}
+[data-desktop="win32"] body:has(.unified-workspace) .desktop-titlebar-brand {
+  display: none;
+}
+[data-desktop="win32"] .unified-workspace .chat-header {
+  padding-right: 150px;
+}
+[data-desktop] .unified-workspace .chat-header,
+[data-desktop] .unified-workspace .chat-brand {
+  app-region: drag;
+}
+[data-desktop] .unified-workspace :is(.chat-header, .chat-brand) button {
+  app-region: no-drag;
+}
+[data-desktop="darwin"] .unified-workspace:not(.rail-closed) .chat-sidebar {
+  padding-top: 0;
+}
+[data-desktop="darwin"]
+  .unified-workspace:not(.rail-closed)
+  :is(.chat-brand, .ws-back) {
+  padding-left: 80px;
+}
+[data-desktop="darwin"] .unified-workspace .desktop-sidebar-drag {
+  pointer-events: none;
+}
+[data-desktop="darwin"] .unified-workspace.rail-closed .chat-header {
+  padding-left: 52px;
+}
+.tool-call-row,
+.inline-approval {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.tool-call-row summary,
+.inline-approval summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 6px 10px;
+}
+.tool-call-row .trace-preview,
+.inline-approval summary code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+}
+.tool-call-row summary svg,
+.inline-approval summary svg {
+  flex: none;
+}
+.tool-call-row .trace-details {
+  margin: 0;
+  border: 0;
+  padding: 8px 12px;
+}
+.tool-failed {
+  color: var(--danger);
+}
+.tool-status {
+  color: var(--muted);
+}
+.inline-approval {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  background: color-mix(in srgb, var(--warning-solid) 6%, var(--panel));
+}
+.inline-approval details {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.inline-approval details[open] {
+  flex-basis: 100%;
+}
+.inline-approval details > pre {
+  overflow: auto;
+  max-height: 240px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.inline-approval .actions {
+  margin: 0 0 0 auto;
+}
+.inline-approval button {
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
 .dirty-marker {
   height: 6px;
   width: 6px;

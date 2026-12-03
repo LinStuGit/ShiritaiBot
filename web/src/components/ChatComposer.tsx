@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Send, Square, X } from "lucide-react";
+import { useModernWorkspace } from "../ui/workspace";
+import {
+  Send,
+  Square,
+  X,
+  ArrowUp,
+  Paperclip,
+  Sparkles,
+  ShieldCheck,
+  ListOrdered,
+} from "lucide-react";
 import type { ApiClient } from "../api/client";
 import type { ChatAttachment } from "../api/types";
 import type { Action } from "../pages/common";
@@ -57,6 +67,7 @@ export function ChatComposer({
   const [preset, setPreset] = useState<Preset | "">("");
   const [dismissed, setDismissed] = useState(false);
   const [index, setIndex] = useState(0);
+  const modern = useModernWorkspace();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const wasRunning = useRef(running);
   const nextId = useRef(0);
@@ -263,6 +274,15 @@ export function ChatComposer({
     }
   }
 
+  const workspacePicker = (
+    <ChatWorkspacePicker
+      client={client}
+      act={act}
+      session={session}
+      busy={running || uploading || Boolean(queue.length)}
+      onChange={() => setAttachments([])}
+    />
+  );
   return (
     <form
       className="composer"
@@ -271,13 +291,7 @@ export function ChatComposer({
         send();
       }}
     >
-      <ChatWorkspacePicker
-        client={client}
-        act={act}
-        session={session}
-        busy={running || uploading || Boolean(queue.length)}
-        onChange={() => setAttachments([])}
-      />
+      {!modern && workspacePicker}
       {(attachments.length > 0 || uploading) && (
         <ul
           className="composer-queue"
@@ -375,7 +389,11 @@ export function ChatComposer({
       <div className="composer-bar">
         <div className="composer-chips">
           <label className="composer-upload" title={i18n.t("composer:attach")}>
-            <span aria-hidden="true">+</span>
+            {modern ? (
+              <Paperclip size={16} aria-hidden="true" />
+            ) : (
+              <span aria-hidden="true">+</span>
+            )}
             <input
               type="file"
               multiple
@@ -388,7 +406,9 @@ export function ChatComposer({
               }}
             />
           </label>
+          {modern && workspacePicker}
           <ComposerSelect
+            icon={modern ? <Sparkles size={14} /> : undefined}
             label={i18n.t("composer:model")}
             value={model}
             display={modelLabel}
@@ -403,6 +423,7 @@ export function ChatComposer({
             onSelect={chooseModel}
           />
           <ComposerSelect
+            icon={modern ? <ListOrdered size={14} /> : undefined}
             label={i18n.t("composer:sendMode")}
             value={sendMode}
             display={sendLabel}
@@ -410,6 +431,7 @@ export function ChatComposer({
             onSelect={chooseSendMode}
           />
           <ComposerSelect
+            icon={modern ? <ShieldCheck size={14} /> : undefined}
             label={i18n.t("composer:reviewMode")}
             value={currentPreset === "custom" ? ("" as Preset) : currentPreset}
             display={presetLabel}
@@ -434,7 +456,7 @@ export function ChatComposer({
             disabled={uploading || (!text.trim() && !attachments.length)}
             aria-label={i18n.t("composer:send")}
           >
-            <Send size={17} />
+            {modern ? <ArrowUp size={17} /> : <Send size={17} />}
           </button>
         </div>
       </div>

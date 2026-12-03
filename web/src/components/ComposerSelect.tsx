@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { ComposerOption } from "../lib/composer";
+import type { ReactNode } from "react";
 
 export function ComposerSelect<T extends string>({
   label,
@@ -9,7 +10,9 @@ export function ComposerSelect<T extends string>({
   groups = [],
   onSelect,
   display,
+  icon,
 }: {
+  icon?: ReactNode;
   label: string;
   value: T | "";
   options: ComposerOption<T>[];
@@ -65,12 +68,13 @@ export function ComposerSelect<T extends string>({
         type="button"
         ref={triggerRef}
         className="composer-chip"
-        title={display || label}
+        title={icon && display ? label + " · " + display : display || label}
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
+        {icon}
         <span>{display || label}</span>
         <ChevronDown size={13} aria-hidden="true" />
       </button>

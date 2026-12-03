@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { Instance } from "../api/types";
 import { FieldForm } from "./FieldForm";
+import { IconButton, useModernWorkspace } from "../ui/workspace";
 import type { FieldSpec } from "../config/schema";
 import { EmptyState } from "./EmptyState";
 import i18n from "../i18n";
@@ -15,6 +16,8 @@ type InstanceCollectionProps<T extends Instance> = {
   subtitle: (item: T) => string;
   emptyText: string;
   initialSelectedId?: string;
+  addControl?: ReactNode;
+  listStatus?: (row: T) => { online: boolean; label: string };
   renderStatus?: (item: T) => ReactNode;
   renderActions?: (item: T, update: (next: T) => void) => ReactNode;
   renderExtra?: (item: T, update: (next: T) => void) => ReactNode;
@@ -32,10 +35,13 @@ export function InstanceCollection<T extends Instance>({
   subtitle,
   emptyText,
   initialSelectedId,
+  addControl,
+  listStatus,
   renderStatus,
   renderActions,
   renderExtra,
 }: InstanceCollectionProps<T>) {
+  const modern = useModernWorkspace();
   const [selected, setSelected] = useState(() =>
     Math.max(
       0,
@@ -68,10 +74,17 @@ export function InstanceCollection<T extends Instance>({
       <div className="panel-head">
         <h2>{title}</h2>
         <div className="instance-actions">
-          <button type="button" onClick={add}>
-            <Plus size={14} />
-            {i18n.t("common:collection.add")}
-          </button>
+          {addControl ??
+            (modern ? (
+              <IconButton label={i18n.t("common:collection.add")} onClick={add}>
+                <Plus size={16} />
+              </IconButton>
+            ) : (
+              <button type="button" onClick={add}>
+                <Plus size={14} />
+                {i18n.t("common:collection.add")}
+              </button>
+            ))}
         </div>
       </div>
       {items.length === 0 ? (
@@ -91,7 +104,15 @@ export function InstanceCollection<T extends Instance>({
                 }
                 onClick={() => setSelected(position)}
               >
-                <span className={"dot " + (row.enabled ? "on" : "")} />
+                <span
+                  title={listStatus?.(row).label}
+                  className={
+                    "dot " +
+                    ((listStatus ? listStatus(row).online : row.enabled)
+                      ? "on"
+                      : "")
+                  }
+                />
                 <span>
                   <strong>
                     {row.id || i18n.t("common:collection.unnamed")}
@@ -122,10 +143,19 @@ export function InstanceCollection<T extends Instance>({
                 {renderExtra?.(item, update)}
                 <div className="actions">
                   {renderActions?.(item, update)}
-                  <button type="button" className="danger" onClick={remove}>
-                    <Trash2 size={14} />
-                    {i18n.t("common:collection.remove")}
-                  </button>
+                  {modern ? (
+                    <IconButton
+                      label={i18n.t("common:collection.remove")}
+                      onClick={remove}
+                    >
+                      <Trash2 size={15} />
+                    </IconButton>
+                  ) : (
+                    <button type="button" className="danger" onClick={remove}>
+                      <Trash2 size={14} />
+                      {i18n.t("common:collection.remove")}
+                    </button>
+                  )}
                 </div>
               </>
             )}

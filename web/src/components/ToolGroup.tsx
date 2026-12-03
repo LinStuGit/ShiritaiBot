@@ -7,6 +7,7 @@
 } from "lucide-react";
 import { toolFailure, type ToolItem } from "../lib/timeline";
 import { ShellCall } from "./ShellCall";
+import { useModernWorkspace } from "../ui/workspace";
 import i18n from "../i18n";
 
 function pretty(text = "") {
@@ -35,6 +36,7 @@ function argumentPreview(text: string) {
 }
 
 export function ToolGroup({ items }: { items: ToolItem[] }) {
+  const modern = useModernWorkspace();
   return (
     <div className="tool-trace" aria-label={i18n.t("chat:tools.calls")}>
       {items.map(({ call, result }) => {
@@ -42,8 +44,18 @@ export function ToolGroup({ items }: { items: ToolItem[] }) {
           return <ShellCall key={call.id} item={{ call, result }} />;
         const failed = toolFailure(result);
         const StatusIcon = !result ? Clock3 : failed ? CircleX : CircleCheck;
+        const statusLabel = i18n.t(
+          !result
+            ? "chat:tools.running"
+            : failed
+              ? "chat:tools.failed"
+              : "chat:tools.done",
+        );
         return (
-          <div className="trace-step" key={call.id}>
+          <div
+            className={modern ? "tool-call-row" : "trace-step"}
+            key={call.id}
+          >
             <details>
               <summary>
                 <span className="trace-name">
@@ -55,6 +67,16 @@ export function ToolGroup({ items }: { items: ToolItem[] }) {
                   {argumentPreview(call.function.arguments) ||
                     i18n.t("chat:tools.noArgs")}
                 </span>
+                {modern && (
+                  <StatusIcon
+                    className={failed ? "tool-failed" : "tool-status"}
+                    size={14}
+                    role="img"
+                    aria-label={statusLabel}
+                  >
+                    <title>{statusLabel}</title>
+                  </StatusIcon>
+                )}
               </summary>
               <div className="trace-details">
                 <strong>{i18n.t("chat:tools.args")}</strong>
@@ -67,16 +89,18 @@ export function ToolGroup({ items }: { items: ToolItem[] }) {
                 )}
               </div>
             </details>
-            <div
-              className={`trace-status ${!result ? "waiting" : failed ? "failed" : "done"}`}
-            >
-              <StatusIcon size={13} />
-              {!result
-                ? i18n.t("chat:tools.running")
-                : failed
-                  ? i18n.t("chat:tools.failed")
-                  : i18n.t("chat:tools.done")}
-            </div>
+            {!modern && (
+              <div
+                className={`trace-status ${!result ? "waiting" : failed ? "failed" : "done"}`}
+              >
+                <StatusIcon size={13} />
+                {!result
+                  ? i18n.t("chat:tools.running")
+                  : failed
+                    ? i18n.t("chat:tools.failed")
+                    : i18n.t("chat:tools.done")}
+              </div>
+            )}
           </div>
         );
       })}

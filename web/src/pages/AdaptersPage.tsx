@@ -3,6 +3,9 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AdapterConfig } from "../api/types";
 import { FeishuQrDialog } from "../components/FeishuQrDialog";
+import { useModernWorkspace } from "../ui/workspace";
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import { Plus, QrCode } from "lucide-react";
 import { InstanceCollection } from "../components/InstanceCollection";
 import { adapterFields, createAdapter } from "../config/schema";
 import { useNotice } from "../hooks/useNotice";
@@ -105,6 +108,7 @@ export function AdaptersPage({
   setConfig,
   dirty = false,
 }: ConfigPageProps & { dirty?: boolean }) {
+  const modern = useModernWorkspace();
   const [creation, setCreation] = useState<"choose" | "qr" | null>(null);
   const [selection, setSelection] = useState<{ id: string; key: number }>();
   const [pendingQrSelection, setPendingQrSelection] = useState<string>();
@@ -186,6 +190,71 @@ export function AdaptersPage({
         items={items}
         initialSelectedId={selection?.id}
         onAdd={() => setCreation("choose")}
+        addControl={
+          (modern && (
+            <Menu.Root>
+              <Menu.Trigger asChild>
+                <button
+                  className="work-icon"
+                  type="button"
+                  title={i18n.t("adapters:add.title")}
+                  aria-label={i18n.t("adapters:add.title")}
+                >
+                  <Plus size={16} />
+                </button>
+              </Menu.Trigger>
+              <Menu.Portal>
+                <Menu.Content
+                  className="thread-menu"
+                  align="end"
+                  sideOffset={4}
+                  collisionPadding={8}
+                >
+                  <Menu.Item onSelect={() => addManually("onebot11")}>
+                    QQ · OneBot V11
+                  </Menu.Item>
+                  <Menu.Item onSelect={() => addManually("qq_official")}>
+                    {i18n.t("adapters:type.qq_official")}
+                  </Menu.Item>
+                  <Menu.Separator />
+                  <Menu.Item onSelect={openQr}>
+                    <QrCode size={14} />
+                    {i18n.t("adapters:type.feishu")} ·{" "}
+                    {i18n.t("adapters:add.scan")}
+                  </Menu.Item>
+                  <Menu.Item onSelect={() => addManually("feishu")}>
+                    {i18n.t("adapters:type.feishu")} ·{" "}
+                    {i18n.t("adapters:add.manual")}
+                  </Menu.Item>
+                </Menu.Content>
+              </Menu.Portal>
+            </Menu.Root>
+          )) ||
+          undefined
+        }
+        listStatus={
+          modern
+            ? (item) => {
+                const state = health.data?.adapters[item.id];
+                return {
+                  online: item.enabled && state === "connected",
+                  label: !item.enabled
+                    ? i18n.t("adapters:disabled")
+                    : !savedAdapter(item)
+                      ? i18n.t("adapters:pending")
+                      : health.isPending
+                        ? i18n.t("adapters:loadingStatus")
+                        : health.isError
+                          ? i18n.t("adapters:statusUnavailable")
+                          : tx(
+                              CONNECTION_LABELS[state ?? ""] ??
+                                state ??
+                                "adapters:status.disconnected",
+                            ),
+                };
+              }
+            : undefined
+        }
         onChange={(adapters) => {
           setConfig({
             ...config,
@@ -261,7 +330,9 @@ export function AdaptersPage({
               <span
                 className={
                   "tag" +
-                  (label === CONNECTION_LABELS.connected ? " current" : "")
+                  (savedConnection && item.enabled && status === "connected"
+                    ? " current"
+                    : "")
                 }
               >
                 {savedConnection && item.enabled && health.isPending ? (
