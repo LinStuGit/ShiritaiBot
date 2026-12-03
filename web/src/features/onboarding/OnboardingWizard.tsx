@@ -86,7 +86,10 @@ function Explore({ finish }: { finish: (path?: string) => void }) {
   ] as const;
   return (
     <section className="ob-single">
-      <h2>{t("title.explore")}</h2>
+      <div className="ob-explore-heading">
+        <h2>{t("title.explore")}</h2>
+        <span className="pixel-avatar" data-clip="hop" aria-hidden="true" />
+      </div>
       <p>{t("more")}</p>
       <div className="ob-accordion">
         {items.map(([Icon, label, body, link, path], i) => (

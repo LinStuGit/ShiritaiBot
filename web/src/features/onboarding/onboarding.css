@@ -145,6 +145,19 @@
   text-align: center;
   gap: 18px;
 }
+.ob-explore-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ob-explore-heading .pixel-avatar {
+  flex: none;
+  width: clamp(72px, 24%, 132px);
+  aspect-ratio: 11 / 9;
+  margin-inline-end: 5%;
+  animation-iteration-count: infinite;
+}
 .ob-avatar {
   display: grid;
   place-items: center;
