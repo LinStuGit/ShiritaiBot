@@ -107,3 +107,73 @@ jobs:
           if (( ${#missing[@]} > 0 )); then
             gh release upload --repo "$GITHUB_REPOSITORY" -- "$RELEASE_TAG" "${missing[@]}"
           fi
+
+  mirror-r2:
+    name: Mirror installers to Cloudflare R2
+    # Runs only once the bucket is configured (repository variable R2_BUCKET).
+    if: github.event_name == 'release' && vars.R2_BUCKET != ''
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      # R2 rejects the CRC checksums newer AWS CLI versions send by default.
+      AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+      AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+      R2_ENDPOINT: https://${{ vars.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      RELEASE_URL: ${{ github.event.release.html_url }}
+      PUBLISHED_AT: ${{ github.event.release.published_at }}
+      PRERELEASE: ${{ github.event.release.prerelease }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: shiritaibot-*
+          path: installers
+          merge-multiple: true
+      - name: Upload installers and update latest.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          prefix="releases/${version}"
+          declare -A files=(
+            [windows-x64]="ShiritaiBot-Setup-${version}-x64.exe"
+            [mac-arm64]="ShiritaiBot-${version}-mac-arm64.dmg"
+            [mac-x64]="ShiritaiBot-${version}-mac-x64.dmg"
+          )
+          entries=()
+          for platform in windows-x64 mac-arm64 mac-x64; do
+            name="${files[$platform]}"
+            path="installers/$name"
+            if [[ ! -s "$path" ]]; then
+              echo "Missing or empty installer: $name" >&2
+              exit 1
+            fi
+            aws s3 cp "$path" "s3://${R2_BUCKET}/${prefix}/${name}" \
+              --endpoint-url "$R2_ENDPOINT" --only-show-errors \
+              --cache-control "public, max-age=31536000, immutable"
+            entries+=("$(jq -n --arg platform "$platform" --arg name "$name" \
+              --arg key "${prefix}/${name}" \
+              --argjson size "$(stat -c %s "$path")" \
+              --arg sha256 "$(sha256sum "$path" | cut -d' ' -f1)" \
+              '{($platform): {name: $name, key: $key, size: $size, sha256: $sha256}}')")
+          done
+          printf '%s\n' "${entries[@]}" | jq -s \
+            --arg version "$version" --arg tag "$RELEASE_TAG" \
+            --arg releaseUrl "$RELEASE_URL" --arg publishedAt "$PUBLISHED_AT" \
+            '{version: $version, tag: $tag, publishedAt: $publishedAt, releaseUrl: $releaseUrl, files: add}' \
+            > manifest.json
+          cat manifest.json
+          # Every release keeps its own manifest; only stable releases move "latest".
+          aws s3 cp manifest.json "s3://${R2_BUCKET}/${prefix}/manifest.json" \
+            --endpoint-url "$R2_ENDPOINT" --only-show-errors --content-type application/json
+          if [[ "$PRERELEASE" != "true" ]]; then
+            aws s3 cp manifest.json "s3://${R2_BUCKET}/latest.json" \
+              --endpoint-url "$R2_ENDPOINT" --only-show-errors \
+              --content-type application/json --cache-control "no-cache"
+          fi
