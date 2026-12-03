@@ -1,0 +1,140 @@
+import { AdaptersPage } from "../pages/AdaptersPage";
+import { ApprovalsPage } from "../pages/ApprovalsPage";
+import { ChatPage } from "../pages/ChatPage";
+import { EventsPage } from "../pages/EventsPage";
+import { LogsPage } from "../pages/LogsPage";
+import { McpPage } from "../pages/McpPage";
+import { KnowledgePage } from "../pages/KnowledgePage";
+import { MemesPage } from "../pages/MemesPage";
+import { MemoryPage } from "../pages/MemoryPage";
+import { ModelsPage } from "../pages/ModelsPage";
+import { OverviewPage } from "../pages/OverviewPage";
+import { PluginsPage } from "../pages/PluginsPage";
+import { RoutinePage } from "../pages/RoutinePage";
+import { SettingsPage } from "../pages/SettingsPage";
+import { SkillsPage } from "../pages/SkillsPage";
+import { SubagentsPage } from "../pages/SubagentsPage";
+import type { Action } from "../pages/common";
+
+import { useTranslation } from "react-i18next";
+import { LoadingBar } from "../components/LoadingBar";
+import { desktop } from "../components/DesktopTitleBar";
+import { useAuth } from "../providers/AuthProvider";
+import { useWorkspaceDraft } from "../providers/ConfigDraftProvider";
+import type { workspaceRoute } from "../workspaceNavigation";
+import type { PageId } from "../navigation";
+
+export function WorkspacePage({
+  page,
+  modern,
+  route,
+  session,
+  drafts,
+  navigate,
+  setSession,
+  act,
+}: {
+  page: PageId;
+  modern: boolean;
+  route: ReturnType<typeof workspaceRoute>;
+  session: string;
+  drafts: string[];
+  navigate: (page: PageId) => void;
+  setSession: (session: string) => void;
+  act: Action;
+}) {
+  const { client: api } = useAuth();
+  const draft = useWorkspaceDraft();
+  const savedSettings = draft.saved?.settings;
+  const { t } = useTranslation("shell");
+  if (!draft.config) {
+    return draft.loading ? <LoadingBar label={t("config.loading")} /> : null;
+  }
+  const configProps = {
+    client: api,
+    act,
+    config: draft.config,
+    setConfig: draft.update,
+    section: modern
+      ? route.settings
+        ? ("settings" as const)
+        : ("data" as const)
+      : undefined,
+  };
+  switch (page) {
+    case "overview":
+      return (
+        <OverviewPage
+          client={api}
+          act={act}
+          onNavigate={navigate}
+          setupConfig={desktop ? undefined : savedSettings}
+        />
+      );
+    case "chat":
+      return (
+        <ChatPage
+          client={api}
+          act={act}
+          assistantName={draft.config.assistant_name}
+          session={session}
+          onSelectSession={setSession}
+        />
+      );
+    case "events":
+      return <EventsPage client={api} act={act} />;
+    case "routine":
+      return <RoutinePage client={api} act={act} />;
+    case "memory":
+      return (
+        <MemoryPage
+          {...configProps}
+          currentSession={session}
+          draftSessions={drafts}
+        />
+      );
+    case "memes":
+      return <MemesPage {...configProps} />;
+    case "knowledge":
+      return (
+        <KnowledgePage
+          {...configProps}
+          currentSession={session}
+          draftSessions={drafts}
+        />
+      );
+    case "logs":
+      return <LogsPage client={api} act={act} />;
+    case "models":
+      return <ModelsPage {...configProps} initialSession={session} />;
+    case "adapters":
+      return <AdaptersPage {...configProps} dirty={draft.dirty} />;
+    case "subagents":
+      return <SubagentsPage {...configProps} />;
+    case "plugins":
+      return <PluginsPage {...configProps} />;
+    case "skills":
+      return <SkillsPage {...configProps} />;
+    case "mcp":
+      return <McpPage {...configProps} />;
+    case "approvals":
+      return (
+        <ApprovalsPage
+          {...configProps}
+          saved={draft.saved}
+          initialSession={session}
+        />
+      );
+    case "settings":
+      return (
+        <SettingsPage
+          {...configProps}
+          dirty={draft.dirty}
+          view={modern ? route.path : undefined}
+          revision={draft.saved?.revision}
+        />
+      );
+    default:
+      return null;
+  }
+}
