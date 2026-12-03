@@ -29,6 +29,58 @@ from shiritaibot.tools.builtin import register_builtin
 from shiritaibot.web import create_app
 
 
+def test_auto_review_keeps_recent_dialogue_through_tool_calls(tmp_path):
+    async def run():
+        store = Store(tmp_path, EventBus())
+        await store.open()
+        try:
+            settings = Settings.model_validate(
+                {"policy": {"owner_default": {"mode": "agent", "tools": {"routine_delete": "auto"}}}}
+            )
+            permissions = Permissions(SimpleNamespace(value=settings), store)
+            permissions.llm = SimpleNamespace(
+                decide=AsyncMock(return_value=None),
+                complete=AsyncMock(return_value=Reply(text='{"allow":true,"reason":"matched"}')),
+            )
+            ctx = Context("web:owner", "owner", owner=True, turn="now")
+            tool = Tool("routine_delete", "Delete reminder", {}, AsyncMock(), "dangerous")
+            await store.append(ctx.session, "old", {"role": "user", "content": "before reset"})
+            await store.reset_history(ctx.session)
+            await store.append(ctx.session, "prev", {"role": "assistant", "content": "思政笔记提醒"})
+            await store.append(ctx.session, ctx.turn, {
+                "role": "user", "content": "augmented input", "_speaker": "owner",
+                "_original_content": "思政笔记弄完了，先不用提醒我了",
+            })
+            for i in range(15):
+                await store.append(ctx.session, ctx.turn, {"role": "tool", "content": str(i)})
+            hidden = {"role": "user", "content": "out of scope"}
+            await store.append("web:other", ctx.turn, hidden)
+            await store.append(ctx.session, ctx.turn, hidden, memory_profile="other")
+            await store.append(ctx.session, ctx.turn, {**hidden, "_command": True})
+
+            args = {"id": "reminder"}
+            await permissions.check(ctx, tool, args)
+            request = permissions.llm.decide.await_args.args[1]
+            assert json.loads(permissions.llm.complete.await_args.args[2][0]["content"]) == request
+            dialogue = request["conversation"]
+            assert dialogue[:2] == [
+                {"role": "assistant", "current_turn": False, "content": "思政笔记提醒"},
+                {"role": "user", "current_turn": True, "content": "思政笔记弄完了，先不用提醒我了",
+                 "speaker": "owner"},
+            ]
+            assert [m["content"] for m in dialogue[2:]] == [str(i) for i in range(3, 15)]
+            await permissions.check(ctx, tool, args)
+            permissions.llm.decide.assert_awaited_once()
+            await store.append(ctx.session, ctx.turn, {"role": "user", "content": "继续提醒"})
+            await permissions.check(ctx, tool, args)
+            assert permissions.llm.decide.await_count == 2
+            assert permissions.llm.decide.await_args.args[1]["conversation"][-1]["content"] == "继续提醒"
+        finally:
+            await store.close()
+
+    asyncio.run(run())
+
+
 def test_routine_tools_scope_reads_and_writes_to_the_current_session(tmp_path):
     async def run():
         store = Store(tmp_path, EventBus())

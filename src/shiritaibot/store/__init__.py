@@ -269,6 +269,32 @@ class Store:
                         }
         return timeline_messages
 
+    async def review_history(self, session: str, turn: str, memory_profile: str) -> list[dict]:
+        epoch = await self.get("session_epoch", memory_context_key(session, memory_profile))
+        # Keep recent tool evidence, but reserve space for the dialogue that prompted it.
+        rows = await self.query(
+            f"""WITH scoped AS NOT MATERIALIZED (
+                SELECT seq,turn,data FROM messages WHERE session=? AND seq>?
+                AND {MEMORY_PROFILE_FILTER} AND COALESCE(json_extract(data,'$._command'),0)=0
+            ), recent AS (
+                SELECT * FROM scoped ORDER BY seq DESC LIMIT 12
+            ), user_inputs AS (
+                SELECT * FROM scoped WHERE json_extract(data,'$.role')='user'
+                ORDER BY seq DESC LIMIT 4
+            ), replies AS (
+                SELECT * FROM scoped WHERE json_extract(data,'$.role')='assistant'
+                AND COALESCE(json_extract(data,'$.content'),'')!=''
+                ORDER BY seq DESC LIMIT 4
+            )
+            SELECT * FROM recent UNION SELECT * FROM user_inputs UNION SELECT * FROM replies
+            ORDER BY seq""",
+            (session, epoch["seq"] if epoch else 0, memory_profile),
+        )
+        return [
+            {**json.loads(row["data"]), "_current_turn": bool(turn and row["turn"] == turn)}
+            for row in rows
+        ]
+
     async def reset_history(self, session: str, *, memory_profile: str = "default") -> None:
         key = memory_context_key(session, memory_profile)
         rows = await self.query(
