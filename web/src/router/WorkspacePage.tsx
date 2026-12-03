@@ -11,6 +11,7 @@ import { ModelsPage } from "../pages/ModelsPage";
 import { OverviewPage } from "../pages/OverviewPage";
 import { PluginsPage } from "../pages/PluginsPage";
 import { RoutinePage } from "../pages/RoutinePage";
+import { RoutinesView } from "../features/routines/RoutinesView";
 import { SettingsPage } from "../pages/SettingsPage";
 import { SkillsPage } from "../pages/SkillsPage";
 import { SubagentsPage } from "../pages/SubagentsPage";
@@ -21,7 +22,7 @@ import { LoadingBar } from "../components/LoadingBar";
 import { desktop } from "../components/DesktopTitleBar";
 import { useAuth } from "../providers/AuthProvider";
 import { useWorkspaceDraft } from "../providers/ConfigDraftProvider";
-import type { workspaceRoute } from "../workspaceNavigation";
+import type { workspaceRoute } from "./workspaceNavigation";
 import type { PageId } from "../navigation";
 
 export function WorkspacePage({
@@ -47,6 +48,8 @@ export function WorkspacePage({
   const draft = useWorkspaceDraft();
   const savedSettings = draft.saved?.settings;
   const { t } = useTranslation("shell");
+  if (modern && page === "routine")
+    return <RoutinesView client={api} act={act} />;
   if (!draft.config) {
     return draft.loading ? <LoadingBar label={t("config.loading")} /> : null;
   }

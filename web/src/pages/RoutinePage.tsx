@@ -1,35 +1,13 @@
 import { QueryErrorNotice } from "../components/QueryErrorNotice";
-import {
-  useContext,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { WorkspaceActionsHost } from "../ui/workspace";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  X,
-  CalendarDays,
-  List,
-  Check,
-} from "lucide-react";
-import { ActionDialog, IconButton, useModernWorkspace } from "../ui/workspace";
+import { ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
 import { SessionOptions } from "../components/SessionPicker";
 import type { RoutineKind, RoutineRecord } from "../api/types";
 import { isMainSession, sessionTitle } from "../lib/sessions";
-import {
-  dateFormat,
-  formatDateTime,
-  localInputToIso,
-  ownerTimeZone,
-} from "../lib/utils";
+import { formatDateTime, localInputToIso, ownerTimeZone } from "../lib/utils";
 import type { PageProps } from "./common";
 import i18n, { currentLocale, tx } from "../i18n";
 
@@ -57,86 +35,19 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: "routine:status.cancelled",
 };
 
-/** Monday-first weekday names in the interface language. */
-function weekdayNames(width: "narrow" | "short") {
-  const format = new Intl.DateTimeFormat(currentLocale(), {
-    weekday: width,
-    timeZone: "UTC",
-  });
-  // 1 January 2024 was a Monday.
-  return Array.from({ length: 7 }, (_, i) =>
-    format.format(Date.UTC(2024, 0, 1 + i)),
-  );
-}
-const DEFAULT_SESSION = "web:owner";
-const LEGACY_SCOPE = "owner";
-/** Guard against runaway multi-day events. */
-const MAX_SPAN_DAYS = 62;
-
-const dayKeyFormat = () =>
-  dateFormat({ year: "numeric", month: "2-digit", day: "2-digit" }, "en-CA");
-const clockFormat = () =>
-  dateFormat({ hour: "2-digit", minute: "2-digit", hour12: false });
-
-/** "YYYY-MM-DD" of the instant in the dashboard time zone. */
-function dayKey(value: string | Date): string | null {
-  const date = typeof value === "string" ? new Date(value) : value;
-  return Number.isNaN(date.getTime()) ? null : dayKeyFormat().format(date);
-}
-
-function clock(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : clockFormat().format(date);
-}
-
-/** Calendar arithmetic on date-only keys, done in UTC so DST never bites. */
-function keyToUtc(key: string): Date {
-  const [y, m, d] = key.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d));
-}
-
-function utcToKey(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-function addDays(key: string, days: number): string {
-  const date = keyToUtc(key);
-  date.setUTCDate(date.getUTCDate() + days);
-  return utcToKey(date);
-}
-
-function isDone(row: RoutineRecord): boolean {
-  return row.status === "completed" || row.status === "cancelled";
-}
-
-/** Every day key a routine occupies (events with an end span several days). */
-function routineDays(row: RoutineRecord): string[] {
-  if (!row.due) return [];
-  const start = dayKey(row.due);
-  if (!start) return [];
-  const end = row.end ? dayKey(row.end) : null;
-  const days = [start];
-  if (end && end > start) {
-    let cursor = start;
-    while (cursor < end && days.length < MAX_SPAN_DAYS) {
-      cursor = addDays(cursor, 1);
-      days.push(cursor);
-    }
-  }
-  return days;
-}
-
-/** 6×7 grid of day keys covering the month, weeks starting on Monday. */
-function monthGrid(year: number, month: number): string[] {
-  const first = new Date(Date.UTC(year, month, 1));
-  const offset = (first.getUTCDay() + 6) % 7;
-  const start = addDays(utcToKey(first), -offset);
-  return Array.from({ length: 42 }, (_, index) => addDays(start, index));
-}
-
-function sortByDue(a: RoutineRecord, b: RoutineRecord): number {
-  return (a.due ?? "").localeCompare(b.due ?? "");
-}
+import {
+  weekdayNames,
+  dayKey,
+  clock,
+  keyToUtc,
+  utcToKey,
+  isDone,
+  routineDays,
+  monthGrid,
+  sortByDue,
+  DEFAULT_SESSION,
+  LEGACY_SCOPE,
+} from "../lib/routineCalendar";
 
 function RoutineItem({
   row,
@@ -147,7 +58,6 @@ function RoutineItem({
   PageProps,
   "client" | "act"
 >) {
-  const modern = useModernWorkspace();
   const timeText = row.due
     ? row.end
       ? `${formatDateTime(row.due)} – ${formatDateTime(row.end)}`
@@ -176,57 +86,28 @@ function RoutineItem({
       </span>
       {!isDone(row) && (
         <div className="actions">
-          {modern ? (
-            <>
-              <IconButton
-                label={i18n.t("routine:done")}
-                onClick={() =>
-                  void act(
-                    () => client.setRoutineStatus(row.id, "completed"),
-                    i18n.t("routine:markedDone"),
-                  )
-                }
-              >
-                <Check size={16} />
-              </IconButton>
-              <IconButton
-                label={i18n.t("routine:cancel")}
-                onClick={() =>
-                  void act(
-                    () => client.setRoutineStatus(row.id, "cancelled"),
-                    i18n.t("routine:cancelled"),
-                  )
-                }
-              >
-                <X size={16} />
-              </IconButton>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() =>
-                  void act(
-                    () => client.setRoutineStatus(row.id, "completed"),
-                    i18n.t("routine:markedDone"),
-                  )
-                }
-              >
-                {i18n.t("routine:done")}
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  void act(
-                    () => client.setRoutineStatus(row.id, "cancelled"),
-                    i18n.t("routine:cancelled"),
-                  )
-                }
-              >
-                {i18n.t("routine:cancel")}
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            onClick={() =>
+              void act(
+                () => client.setRoutineStatus(row.id, "completed"),
+                i18n.t("routine:markedDone"),
+              )
+            }
+          >
+            {i18n.t("routine:done")}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              void act(
+                () => client.setRoutineStatus(row.id, "cancelled"),
+                i18n.t("routine:cancelled"),
+              )
+            }
+          >
+            {i18n.t("routine:cancel")}
+          </button>
         </div>
       )}
     </article>
@@ -576,9 +457,6 @@ function RoutineDayPopover({
 }
 
 export function RoutinePage({ client, act }: PageProps) {
-  const modern = useModernWorkspace();
-  const [list, setList] = useState(false);
-  const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState("");
   const [session, setSession] = useState(DEFAULT_SESSION);
   const [kind, setKind] = useState<RoutineKind>("todo");
@@ -630,7 +508,6 @@ export function RoutinePage({ client, act }: PageProps) {
         cron: kind === "job" ? cron : "",
         timezone: ownerTimeZone(),
       });
-      setCreating(false);
       setTitle("");
       setDue("");
       setFilter((current) =>
@@ -639,83 +516,9 @@ export function RoutinePage({ client, act }: PageProps) {
     }, i18n.t("routine:created"));
   }
 
-  const form = (
-    <form onSubmit={create}>
-      <div className="field-grid">
-        <label className="field">
-          <span className="field-name">{i18n.t("routine:new.session")}</span>
-          <select
-            value={session}
-            onChange={(event) => setSession(event.target.value)}
-          >
-            <SessionOptions ids={destinations} titles={names} />
-          </select>
-        </label>
-        <div className="field">
-          <span className="field-name">{i18n.t("routine:new.kind")}</span>
-          <select
-            aria-label={i18n.t("routine:new.kind")}
-            value={kind}
-            onChange={(event) => setKind(event.target.value as RoutineKind)}
-          >
-            {KINDS.map((item) => (
-              <option key={item.value} value={item.value}>
-                {tx(item.label)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <span className="field-name">{i18n.t("routine:new.content")}</span>
-          <input
-            aria-label={i18n.t("routine:new.content")}
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            required
-          />
-        </div>
-        {kind === "job" ? (
-          <div className="field">
-            <span className="field-name">
-              {i18n.t("withDetail", {
-                label: "Cron",
-                detail: ownerTimeZone(),
-              })}
-            </span>
-            <input
-              aria-label="Cron"
-              value={cron}
-              onChange={(event) => setCron(event.target.value)}
-            />
-          </div>
-        ) : (
-          <div className="field">
-            <span className="field-name">{i18n.t("routine:new.time")}</span>
-            <input
-              aria-label={i18n.t("routine:new.timeLabel")}
-              type="datetime-local"
-              value={due}
-              onChange={(event) => setDue(event.target.value)}
-              required={
-                kind === "event" || kind === "course" || kind === "reminder"
-              }
-            />
-            {kind === "course" && (
-              <span className="muted">{i18n.t("routine:courseHint")}</span>
-            )}
-          </div>
-        )}
-      </div>
-      <button type="submit" className="primary">
-        <Plus size={16} />
-        {i18n.t("routine:create")}
-      </button>
-    </form>
-  );
-  const actions = useContext(WorkspaceActionsHost);
   return (
     <>
-      <section className={modern ? "work-toolbar" : "panel"}>
+      <section className="panel">
         <label className="inline">
           <span className="field-name">{i18n.t("routine:viewSession")}</span>
           <select
@@ -735,51 +538,84 @@ export function RoutinePage({ client, act }: PageProps) {
           </select>
         </label>
       </section>
-      {modern ? (
-        actions &&
-        createPortal(
-          <>
-            <IconButton
-              label={i18n.t("routine:calendar")}
-              aria-pressed={!list}
-              onClick={() => setList(false)}
-            >
-              <CalendarDays size={16} />
-            </IconButton>
-            <IconButton
-              label={i18n.t("routine:list")}
-              aria-pressed={list}
-              onClick={() => setList(true)}
-            >
-              <List size={16} />
-            </IconButton>
-            <ActionDialog
-              title={i18n.t("routine:new.title")}
-              closeLabel={i18n.t("common:close")}
-              open={creating}
-              onOpenChange={setCreating}
-              trigger={
-                <button
-                  className="work-icon"
-                  title={i18n.t("routine:create")}
-                  aria-label={i18n.t("routine:create")}
-                >
-                  <Plus size={17} />
-                </button>
-              }
-            >
-              {form}
-            </ActionDialog>
-          </>,
-          actions,
-        )
-      ) : (
-        <section className="panel">
-          <h2>{i18n.t("routine:new.title")}</h2>
-          {form}
-        </section>
-      )}
-
+      <section className="panel">
+        <h2>{i18n.t("routine:new.title")}</h2>
+        <form onSubmit={create}>
+          <div className="field-grid">
+            <label className="field">
+              <span className="field-name">
+                {i18n.t("routine:new.session")}
+              </span>
+              <select
+                value={session}
+                onChange={(event) => setSession(event.target.value)}
+              >
+                <SessionOptions ids={destinations} titles={names} />
+              </select>
+            </label>
+            <div className="field">
+              <span className="field-name">{i18n.t("routine:new.kind")}</span>
+              <select
+                aria-label={i18n.t("routine:new.kind")}
+                value={kind}
+                onChange={(event) => setKind(event.target.value as RoutineKind)}
+              >
+                {KINDS.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {tx(item.label)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <span className="field-name">
+                {i18n.t("routine:new.content")}
+              </span>
+              <input
+                aria-label={i18n.t("routine:new.content")}
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                required
+              />
+            </div>
+            {kind === "job" ? (
+              <div className="field">
+                <span className="field-name">
+                  {i18n.t("withDetail", {
+                    label: "Cron",
+                    detail: ownerTimeZone(),
+                  })}
+                </span>
+                <input
+                  aria-label="Cron"
+                  value={cron}
+                  onChange={(event) => setCron(event.target.value)}
+                />
+              </div>
+            ) : (
+              <div className="field">
+                <span className="field-name">{i18n.t("routine:new.time")}</span>
+                <input
+                  aria-label={i18n.t("routine:new.timeLabel")}
+                  type="datetime-local"
+                  value={due}
+                  onChange={(event) => setDue(event.target.value)}
+                  required={
+                    kind === "event" || kind === "course" || kind === "reminder"
+                  }
+                />
+                {kind === "course" && (
+                  <span className="muted">{i18n.t("routine:courseHint")}</span>
+                )}
+              </div>
+            )}
+          </div>
+          <button type="submit" className="primary">
+            <Plus size={16} />
+            {i18n.t("routine:create")}
+          </button>
+        </form>
+      </section>
       {routines.error && (
         <section className="panel">
           <QueryErrorNotice
@@ -789,24 +625,7 @@ export function RoutinePage({ client, act }: PageProps) {
           />
         </section>
       )}
-      {modern && list ? (
-        <div className="routine-list">
-          {rows.map((row) => (
-            <RoutineItem
-              key={row.id}
-              row={row}
-              names={names}
-              client={client}
-              act={act}
-            />
-          ))}
-          {!rows.length && !filter && routines.isSuccess && (
-            <EmptyState text={i18n.t("routine:empty")} />
-          )}
-        </div>
-      ) : (
-        <RoutineCalendar rows={rows} names={names} client={client} act={act} />
-      )}
+      <RoutineCalendar rows={rows} names={names} client={client} act={act} />
       {filter && routines.isSuccess && rows.length === 0 && (
         <EmptyState text={i18n.t("routine:empty")} />
       )}

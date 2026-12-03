@@ -7,10 +7,13 @@ import { useTranslation } from "react-i18next";
 import { ApiError } from "../api/client";
 import { AppShell } from "../components/AppShell";
 import { UnifiedWorkspace } from "../components/UnifiedWorkspace";
-import { WorkspaceWelcome } from "../components/WorkspaceWelcome";
 import { useWorkspaceAppearance } from "../providers/ThemeProvider";
 import type { Edition } from "../hooks/useAppearance";
-import { chatPath, workspaceRoute, pathForPage } from "../workspaceNavigation";
+import {
+  chatPath,
+  workspaceRoute,
+  pathForPage,
+} from "../router/workspaceNavigation";
 import type { ChatWorkspaceProps } from "../components/ChatWorkspace";
 import { PageTabs } from "../components/PageTabs";
 import { CAPABILITY_TABS, type PageId } from "../navigation";
@@ -49,12 +52,25 @@ export function WorkspaceShell() {
   const [restartInstance, setRestartInstance] = useState<string | null>(null);
   const [updateOpen, setUpdateOpen] = useState(false);
   const [mode, setMode] = useState<"console" | "chat">(() =>
-    desktop || localStorage.getItem(MODE_KEY) === "chat" ? "chat" : "console",
+    localStorage.getItem(MODE_KEY) === "console"
+      ? "console"
+      : desktop || localStorage.getItem(MODE_KEY) === "chat"
+        ? "chat"
+        : "console",
   );
   const [selectedSession, setSession] = useState(
     () => sessionStorage.getItem("shiritaibot-chat-session") || "web:owner",
   );
   const session = (modern && route.session) || selectedSession;
+  useEffect(() => {
+    if (!modern || location.hash !== hash) return;
+    const canonical =
+      "#/" + (route.path === "chat" ? chatPath(session) : route.path);
+    if (hash !== canonical) {
+      history.replaceState(history.state, "", canonical);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    }
+  }, [modern, hash, route.path, session]);
   const selectSession = useCallback(
     (id: string) => {
       setSession(id);
@@ -368,9 +384,6 @@ export function WorkspaceShell() {
           )}
         </UnifiedWorkspace>
         {overlays}
-        {prefs.webUi === "welcome" && (
-          <WorkspaceWelcome choose={chooseEdition} />
-        )}
       </>
     );
   return (

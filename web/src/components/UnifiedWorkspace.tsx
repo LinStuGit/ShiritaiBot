@@ -20,7 +20,7 @@ import {
   features,
   settingsGroups,
   workspaceRoute,
-} from "../workspaceNavigation";
+} from "../router/workspaceNavigation";
 import type { Theme } from "../hooks/useAppearance";
 import { useQueryClient } from "@tanstack/react-query";
 import type { WebChat } from "../api/types";

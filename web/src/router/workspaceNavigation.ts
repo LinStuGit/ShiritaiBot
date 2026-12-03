@@ -10,7 +10,7 @@ import {
   Settings,
   ShieldCheck,
 } from "lucide-react";
-import { pageFromHash, type PageId } from "./navigation";
+import { pageFromHash, type PageId } from "../navigation";
 import type { LucideIcon } from "lucide-react";
 
 export function chatPath(session: string) {
@@ -99,9 +99,10 @@ export function workspaceRoute(hash: string) {
   const [pathname, query] = hash.replace(/^#\/?/, "").split("?", 2);
   const tab = new URLSearchParams(query).get("tab");
   const path =
-    pathname === "settings/agents" && tab === "plugins"
+    ["subagents", "settings", "settings/agents"].includes(pathname) &&
+    tab === "plugins"
       ? "settings/plugins"
-      : pathname === "settings/capabilities" &&
+      : ["approvals", "settings", "settings/capabilities"].includes(pathname) &&
           (tab === "skills" || tab === "mcp")
         ? "settings/" + tab
         : pathname;
