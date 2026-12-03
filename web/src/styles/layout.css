@@ -11,7 +11,7 @@
   min-height: 100vh;
 }
 
-aside {
+:where(.layout) > aside {
   position: fixed;
   inset: 0 auto 0 0;
   width: var(--sidebar-width);
@@ -80,7 +80,7 @@ aside {
   object-position: center top;
 }
 
-aside nav {
+:where(.layout) > aside nav {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -108,7 +108,7 @@ aside nav {
   font-weight: 600;
 }
 
-aside nav button {
+:where(.layout) > aside nav button {
   justify-content: flex-start;
   /* Long labels (English) wrap left-aligned, like the rest of the sidebar. */
   text-align: left;
@@ -120,21 +120,21 @@ aside nav button {
   font-size: 13px;
 }
 
-aside nav button:hover:not(:disabled) {
+:where(.layout) > aside nav button:hover:not(:disabled) {
   background: #f0f4fb;
 }
 
-aside nav button:active:not(:disabled),
-aside nav button.active,
-aside nav button.active:hover:not(:disabled) {
+:where(.layout) > aside nav button:active:not(:disabled),
+:where(.layout) > aside nav button.active,
+:where(.layout) > aside nav button.active:hover:not(:disabled) {
   background: #e3ebf8;
 }
 
-aside nav button.active {
+:where(.layout) > aside nav button.active {
   color: var(--accent);
 }
 
-aside nav button b {
+:where(.layout) > aside nav button b {
   margin-left: auto;
   padding: 1px 6px;
   border-radius: 4px;
@@ -184,7 +184,7 @@ aside nav button b {
   background: var(--success);
 }
 
-main {
+:where(.layout, .chat-workspace) > main {
   flex: 1;
   min-width: 0;
   margin-left: var(--sidebar-width);
@@ -192,7 +192,7 @@ main {
   flex-direction: column;
 }
 
-header {
+:where(.layout, .chat-workspace) header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -203,20 +203,20 @@ header {
   font-size: 12px;
 }
 
-header > div {
+:where(.layout, .chat-workspace) header > div {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-header button {
+:where(.layout, .chat-workspace) header button {
   padding: 6px 12px;
   font-size: 11px;
   background: transparent;
 }
 
 /* Interface language picker: sized to its content like the header buttons. */
-header select.console-language,
+:where(.layout) header select.console-language,
 .login select.console-language {
   width: auto;
   flex: none;
@@ -266,7 +266,7 @@ header select.console-language,
   color: var(--muted);
 }
 
-footer {
+:where(.layout) footer {
   display: flex;
   gap: 8px;
   padding: 0 32px 22px;
@@ -274,7 +274,7 @@ footer {
   color: var(--muted);
 }
 
-footer .muted {
+:where(.layout) footer .muted {
   margin-left: auto;
   color: var(--muted);
 }
@@ -283,15 +283,15 @@ footer .muted {
   .content {
     padding: 24px 22px;
   }
-  header,
-  footer {
+  :where(.layout, .chat-workspace) header,
+  :where(.layout) footer {
     padding-left: 22px;
     padding-right: 22px;
   }
 }
 
 @media (max-width: 760px) {
-  aside {
+  :where(.layout) > aside {
     width: 60px;
     padding: 18px 6px 12px;
   }
@@ -303,24 +303,24 @@ footer .muted {
   .nav-group-title,
   .sidebar-status,
   .restart-button > span:not(.loading-bar),
-  aside nav button span,
-  aside nav button b {
+  :where(.layout) > aside nav button span,
+  :where(.layout) > aside nav button b {
     display: none;
   }
   .sidebar-bottom {
     padding: 12px 0 0;
   }
-  aside nav {
+  :where(.layout) > aside nav {
     margin-top: 18px;
   }
-  aside nav button {
+  :where(.layout) > aside nav button {
     justify-content: center;
     padding: 11px;
   }
-  main {
+  :where(.layout, .chat-workspace) > main {
     margin-left: 60px;
   }
-  header {
+  :where(.layout, .chat-workspace) header {
     height: 54px;
   }
   .local-badge {
@@ -333,13 +333,13 @@ footer .muted {
     flex-direction: column;
     gap: 10px;
   }
-  h1 {
+  :where(.layout, .chat-workspace) h1 {
     font-size: 23px;
   }
-  footer {
+  :where(.layout) footer {
     padding: 0 14px 18px;
   }
-  footer > .muted {
+  :where(.layout) footer > .muted {
     display: none;
   }
 }

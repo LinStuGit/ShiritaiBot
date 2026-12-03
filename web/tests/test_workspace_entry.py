@@ -25,9 +25,9 @@ class WorkspaceEntryTest(unittest.TestCase):
             Thread(target=server.serve_forever, daemon=True).start()
             try:
                 browser = playwright.chromium.launch()
-                for width in (390, 960, 1440):
+                for width in (1340, 390, 960, 1440):
                     with self.subTest(width=width):
-                        page = browser.new_page(viewport={"width": width, "height": 844})
+                        page = browser.new_page(viewport={"width": width, "height": 880 if width == 1340 else 844})
                         requests = []
                         errors = []
                         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -36,7 +36,14 @@ class WorkspaceEntryTest(unittest.TestCase):
                             path = urlsplit(route.request.url).path
                             requests.append(path)
                             payload = {
-                                "/api/config": {"proactive": {"timezone": "UTC"}},
+                                "/api/config": {
+                                    "proactive": {"timezone": "UTC"},
+                                    "context": {"strategy": "discard"},
+                                    "group_context": {"interject_mode": "off"},
+                                    "policy": {}, "memory": {}, "emotion": {},
+                                    "web_search": {"provider": "tavily", "tavily": {}},
+                                    "models": [], "providers": [], "personas": [],
+                                },
                                 "/api/web-chats": [{"id": "web:owner", "title": "Owner"}],
                                 "/api/health": {"instance_id": "test", "version": "1"},
                                 "/api/update/status": {"mode": "git", "available": False},
@@ -47,6 +54,7 @@ class WorkspaceEntryTest(unittest.TestCase):
                         page.add_init_script(
                             'sessionStorage.setItem("shiritaibot-token","fixture");'
                             'localStorage.setItem("shiritaibot-web-ui","modern");'
+                            'localStorage.setItem("shiritaibot-theme","dark");'
                             'localStorage.setItem("shiritaibot.ui-language","en");'
                         )
                         page.goto(f"http://127.0.0.1:{server.server_port}/#/routine")
@@ -57,8 +65,24 @@ class WorkspaceEntryTest(unittest.TestCase):
                         if width < 860:
                             page.locator(".studio-heading > button").click()
                             page.locator(".studio-drawer-close:focus").wait_for()
+                            sidebar = page.locator(".studio-drawer .studio-sidebar")
+                            self.assertTrue(sidebar.locator(".studio-pages button span").first.is_visible())
+                            self.assertEqual(sidebar.bounding_box()["width"], 280)
                             page.keyboard.press("Escape")
                             page.locator(".studio-drawer").wait_for(state="hidden")
+                        else:
+                            sidebar = page.locator(".studio-docked .studio-sidebar")
+                            rows = sidebar.locator(".studio-pages > button")
+                            self.assertLessEqual(rows.nth(1).bounding_box()["y"] - rows.first.bounding_box()["y"], 36)
+                            self.assertEqual(sidebar.bounding_box()["width"], 248)
+                            self.assertLessEqual(
+                                rows.first.locator("svg").bounding_box()["x"] - rows.first.bounding_box()["x"], 12
+                            )
+                            thread = sidebar.locator(".studio-thread > button").first
+                            self.assertLessEqual(thread.locator("span").first.bounding_box()["x"] - thread.bounding_box()["x"], 12)
+                            page.locator(".studio-heading > button").click()
+                            self.assertEqual(sidebar.bounding_box()["width"], 52)
+                            page.locator(".studio-heading > button").click()
                         page.keyboard.press("Control+k")
                         page.get_by_role("dialog").get_by_role("combobox").fill("Owner")
                         page.get_by_role("option", name="Owner").click()
@@ -66,6 +90,18 @@ class WorkspaceEntryTest(unittest.TestCase):
                         self.assertIn("/api/history", requests)
                         self.assertIn("/api/task-plan", requests)
                         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                        page.evaluate('location.hash = "/settings/persona"')
+                        fields = page.locator(".settings-group:visible .field-grid").first
+                        rows = fields.locator(".setting-row")
+                        rows.first.wait_for()
+                        right_edges = []
+                        for row in rows.all():
+                            control = row.locator("input, select, textarea, [role=switch]").first
+                            rect = control.bounding_box()
+                            self.assertIsNotNone(rect)
+                            right_edges.append(rect["x"] + rect["width"])
+                        self.assertGreaterEqual(len(right_edges), 6)
+                        self.assertLess(max(right_edges) - min(right_edges), 2)
                         self.assertEqual(errors, [])
                         page.close()
                 browser.close()

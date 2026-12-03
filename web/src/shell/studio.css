@@ -97,6 +97,7 @@
 .studio-palette [role="option"] {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   border: 0;
   min-height: 30px;
@@ -113,7 +114,7 @@
 .studio-palette [aria-selected="true"] {
   background: var(--panel-strong);
 }
-.studio-sidebar [aria-current="page"],
+.studio-sidebar button:not(.work-icon)[aria-current="page"],
 .studio-thread[data-current="true"],
 .studio-tabs [aria-current="page"] {
   background: var(--sidebar-active);
@@ -125,6 +126,7 @@
 }
 .studio-pages {
   display: grid;
+  flex: none;
   gap: 2px;
 }
 .studio-brand svg,
@@ -297,10 +299,17 @@
   display: grid;
   justify-items: center;
   align-content: center;
-  min-height: 40dvh;
+  flex: 1;
+  gap: 8px;
+}
+.thread-messages:has(.thread-empty) {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 .thread-empty h2 {
   font-size: 18px;
+  margin: 0;
 }
 .thread-plan li {
   display: flex;
@@ -369,9 +378,45 @@
   text-align: center;
 }
 .studio-page .field-grid:has(> .setting-row) {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  justify-items: stretch;
   gap: 0;
+}
+.studio-page[data-settings="true"] .settings-card,
+.studio-page[data-settings="true"] .settings-card:hover {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  translate: none;
+}
+.studio-page .settings-card > .settings-group,
+.studio-page .settings-card > .panel {
+  margin: 16px 0 0;
+  padding: 0;
+  border-top: 0;
+}
+.studio-page .settings-group > h2 {
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+.studio-page .settings-group > .field-grid:has(> .setting-row) {
+  padding: 0 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.studio-page
+  .setting-value
+  > :is(select, textarea, input:not([type="checkbox"])) {
+  width: 100%;
+}
+.studio-page .setting-row:last-child {
+  border-bottom: 0;
 }
 [data-desktop="win32"] body:has(.studio) {
   padding-top: 0;
