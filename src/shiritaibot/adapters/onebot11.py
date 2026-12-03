@@ -787,6 +787,7 @@ class AdapterHub:
                     owner,
                     group,
                     group_wake=wake,
+                    actor_name=str(sender.get("card") or sender.get("nickname") or ""),
                 ),
                 text,
             )

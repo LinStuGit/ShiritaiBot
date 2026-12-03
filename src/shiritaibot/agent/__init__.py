@@ -773,6 +773,8 @@ class AgentRuntime:
         system = cfg.system_prompt(
             selected_persona.get("persona", "") if selected_persona else "",
             owner=ctx.owner,
+            guest=not ctx.owner and not ctx.group and not ctx.background,
+            guest_name=ctx.actor_name,
             locale=locale,
             forced=forced,
         )
@@ -918,7 +920,7 @@ class AgentRuntime:
                     "role": "user",
                     "content": prefix + prompt_text("STEER_TAG") + steering,
                     "_original_content": steering,
-                    "_speaker": cfg.owner_name if ctx.owner else name or ctx.actor,
+                    "_speaker": cfg.owner_name if ctx.owner else name or ctx.actor_name or ctx.actor,
                 }
                 if origin.web_message_ids:
                     item["_client_ids"] = list(origin.web_message_ids)
@@ -998,7 +1000,7 @@ class AgentRuntime:
                     "role": "user",
                     "_turn_input": True,
                     **({"_goal_continuation": True} if attempt and attempt.synthetic else {}),
-                    "_speaker": cfg.owner_name if ctx.owner else name or ctx.actor,
+                    "_speaker": cfg.owner_name if ctx.owner else name or ctx.actor_name or ctx.actor,
                     "_original_content": text,
                     "content": text
                     + f"\n<context local_time='{local_clock(zone)}' timezone='{cfg.proactive.timezone}'>\n"

@@ -1024,6 +1024,8 @@ class Settings(Model):
         selected: str = "",
         *,
         owner: bool = False,
+        guest: bool = False,
+        guest_name: str = "",
         locale: Locale | None = None,
         forced: bool = False,
     ) -> str:
@@ -1032,6 +1034,9 @@ class Settings(Model):
         Replies use ``locale`` even when the user writes in another language. A persona may
         ask for another language, unless ``forced``: the session chose its language with /lang,
         which wins over the persona too.
+
+        ``guest`` marks a private chat with someone other than the owner: they are addressed
+        by ``guest_name`` (their nickname) when known, never by ``owner_name``.
         """
         lang = locale or self.locale
         persona = self.selected_persona(selected) or self.selected_persona()
@@ -1047,6 +1052,18 @@ class Settings(Model):
                 prompt += prompt_text("OWNER_IS_USER", lang)
             else:
                 prompt += prompt_text("OWNER_NAME", lang, name=self.owner_name)
+        elif guest:
+            # The nickname is user-controlled: keep it to one short line.
+            name = " ".join(guest_name.split())[:32]
+            prompt += (
+                prompt_text("GUEST_NAME", lang, name=name)
+                if name
+                else prompt_text("GUEST_IS_USER", lang)
+            )
+            if self.owner_name == zh_prompts.DEFAULT_OWNER_NAME and lang != DEFAULT_LOCALE:
+                prompt += prompt_text("GUEST_NOT_OWNER", lang)
+            else:
+                prompt += prompt_text("GUEST_NOT_OWNER_NAME", lang, owner_name=self.owner_name)
         prompt += prompt_text("REPLY_FORCED" if forced else "REPLY_DEFAULT", lang)
         return prompt
 

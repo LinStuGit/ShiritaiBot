@@ -11,6 +11,11 @@ DEFAULT_OWNER_NAME = "主人"
 ASSISTANT_NAME = "\n助手的称呼是 {name}。在对话、记忆和摘要中使用此称呼指代助手。"
 OWNER_NAME = "\n当前用户是主人，请称呼对方为 {name}。"
 OWNER_IS_USER = "\n当前用户是主人。"
+# A private chat with someone other than the owner: never borrow the owner's form of address.
+GUEST_NAME = "\n当前用户不是主人，而是另一位用户，昵称是 {name}。请用昵称 {name} 称呼对方。"
+GUEST_IS_USER = "\n当前用户不是主人，而是另一位用户。"
+GUEST_NOT_OWNER_NAME = "不要用对主人的称呼 {owner_name} 称呼对方。"
+GUEST_NOT_OWNER = "不要用对主人的称呼来称呼对方。"
 
 # No /lang override: the global default language, unless the persona asks for another.
 REPLY_DEFAULT = "\n除非上文另有要求，用简体中文回复。"
