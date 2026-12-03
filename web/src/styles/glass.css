@@ -502,61 +502,9 @@ select:active:not(:disabled) {
   z-index: -1;
 }
 
-.loading-bar {
-  display: block;
-  position: relative;
-  width: 100%;
-  height: 4px;
-  margin: 16px 0;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgba(129, 155, 240, 0.13);
-  flex-shrink: 0;
-}
-
-.loading-bar::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 35%;
-  border-radius: inherit;
-  background: #91a8ee;
-  animation: loading-bar-travel 1.3s ease-in-out infinite;
-}
-
-.loading-bar--compact {
-  display: inline-block;
-  width: 64px;
-  max-width: 100%;
-  margin: 0;
-  vertical-align: middle;
-}
-
-.pagination > .loading-bar {
-  flex-basis: 100%;
-  margin: 0;
-}
-
-@keyframes loading-bar-travel {
-  from {
-    transform: translateX(-110%);
-  }
-  to {
-    transform: translateX(390%);
-  }
-}
-
 @media (max-width: 700px) {
   .metric .metric-icon {
     width: 76px;
     height: 76px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .loading-bar::after {
-    animation: none;
-    left: 25%;
-    width: 50%;
   }
 }

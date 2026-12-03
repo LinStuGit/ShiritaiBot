@@ -1,11 +1,6 @@
 @import "./tokens.css";
 @import "./base.css";
-@import "./layout.css";
-@import "./components.css";
-@import "./pages.css";
-@import "./chat.css";
-@import "./glass.css";
+@import "./shared.css";
 @import "./desktop.css";
-@import "./workspace.css";
 @import "./controls.css";
 @import "./motion.css";

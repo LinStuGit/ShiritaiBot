@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { BookOpen, Plus, Trash2 } from "lucide-react";
-import { SplitPane } from "../../ui/SplitPane";
+import { SettingsCollection } from "../../ui/SettingsCollection";
 import {
   SettingRow,
   ActionDialog,
@@ -102,12 +102,22 @@ export function SkillSettings({
       {listing.isPending ? (
         <LoadingBar label={t("loading")} />
       ) : (
-        <SplitPane
+        <SettingsCollection
           title={t("list.title")}
           icon={BookOpen}
           empty={t("empty")}
           index={index}
           onSelect={(i) => select(items[i].name)}
+          rowActions={(i) => (
+            <Switch
+              label={items[i].name}
+              value={!skills.disabled.includes(items[i].name)}
+              onChange={(enabled) => {
+                const rest = skills.disabled.filter((n) => n !== items[i].name);
+                patch({ disabled: enabled ? rest : [...rest, items[i].name] });
+              }}
+            />
+          )}
           add={launch}
           items={items.map((row) => {
             const enabled =
@@ -185,7 +195,7 @@ export function SkillSettings({
               {detail.error && <p role="alert">{detail.error.message}</p>}
             </>
           )}
-        </SplitPane>
+        </SettingsCollection>
       )}
       <ActionDialog
         title={t("install.title")}

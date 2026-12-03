@@ -710,54 +710,6 @@
 
 /* Login */
 
-.login {
-  max-width: 400px;
-  margin: 12vh auto;
-  padding: 28px;
-}
-
-.login > .brand-mark {
-  margin-bottom: 20px;
-  width: 50px;
-  height: 54px;
-}
-
-.login h1 {
-  font-size: 34px;
-  letter-spacing: -1.2px;
-}
-
-.login > p {
-  font-size: 13px;
-}
-
-.login form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 26px 0 18px;
-}
-
-.login label {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.login form > button {
-  width: 100%;
-}
-
-.login code {
-  font-size: 11px;
-  color: var(--accent);
-}
-
-.login-language {
-  display: flex;
-  justify-content: flex-end;
-}
-
 @media (max-width: 700px) {
   .chart-panel {
     padding-left: 42px;

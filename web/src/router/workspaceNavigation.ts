@@ -1,4 +1,10 @@
 import {
+  Sun,
+  Globe,
+  Smile,
+  Lock,
+  Brain,
+  Network,
   Activity,
   BookOpen,
   Bot,
@@ -46,19 +52,39 @@ export const features: WorkspaceGroup[] = [
     ],
   },
 ];
+export const settingsSections = [
+  { id: "application", pages: ["general", "appearance", "persona"] },
+  {
+    id: "abilities",
+    pages: [
+      "models",
+      "channels",
+      "capabilities",
+      "agents",
+      "plugins",
+      "search",
+    ],
+  },
+  { id: "data", pages: ["memory", "knowledge", "memes", "security"] },
+];
 export const settingsGroups: WorkspaceGroup[] = [
   {
     id: "general",
     icon: Settings,
     entries: [["settings/general", "settings"]],
   },
-  { id: "models", icon: Bot, entries: [["settings/models", "models"]] },
-  { id: "channels", icon: Cable, entries: [["settings/channels", "adapters"]] },
+  {
+    id: "appearance",
+    icon: Sun,
+    entries: [["settings/appearance", "settings"]],
+  },
   {
     id: "persona",
     icon: MessagesSquare,
     entries: [["settings/persona", "settings"]],
   },
+  { id: "models", icon: Bot, entries: [["settings/models", "models"]] },
+  { id: "channels", icon: Cable, entries: [["settings/channels", "adapters"]] },
   {
     id: "capabilities",
     icon: ShieldCheck,
@@ -66,29 +92,33 @@ export const settingsGroups: WorkspaceGroup[] = [
       ["settings/capabilities", "approvals"],
       ["settings/mcp", "mcp"],
       ["settings/skills", "skills"],
-      ["settings/search", "settings", "search"],
     ],
   },
+  { id: "agents", icon: Network, entries: [["settings/agents", "subagents"]] },
+  { id: "plugins", icon: Puzzle, entries: [["settings/plugins", "plugins"]] },
+  { id: "search", icon: Globe, entries: [["settings/search", "settings"]] },
   {
-    id: "agents",
-    icon: Puzzle,
-    entries: [
-      ["settings/agents", "subagents"],
-      ["settings/plugins", "plugins"],
-    ],
+    id: "memory",
+    icon: Brain,
+    entries: [["settings/storage/memory", "memory"]],
   },
   {
-    id: "storage",
+    id: "knowledge",
     icon: Database,
-    entries: [
-      ["settings/storage", "memory"],
-      ["settings/knowledge", "knowledge"],
-      ["settings/memes", "memes"],
-    ],
+    entries: [["settings/storage/knowledge", "knowledge"]],
   },
+  { id: "memes", icon: Smile, entries: [["settings/storage/memes", "memes"]] },
+  { id: "security", icon: Lock, entries: [["settings/security", "settings"]] },
 ];
+const aliases: Record<string, string> = {
+  subagents: "settings/agents",
+  "settings/storage": "settings/storage/memory",
+  "settings/knowledge": "settings/storage/knowledge",
+  "settings/memes": "settings/storage/memes",
+};
 const groups = [...features, ...settingsGroups];
 export function pathForPage(page: PageId) {
+  if (page === "subagents") return "settings/agents";
   return (
     groups
       .flatMap((group) => group.entries)
@@ -105,7 +135,7 @@ export function workspaceRoute(hash: string) {
       : ["approvals", "settings", "settings/capabilities"].includes(pathname) &&
           (tab === "skills" || tab === "mcp")
         ? "settings/" + tab
-        : pathname;
+        : (aliases[pathname] ?? pathname);
   const sessionPart = /^chat\/([^/]+)$/.exec(path)?.[1];
   let session: string | undefined;
   if (sessionPart) {
@@ -125,6 +155,8 @@ export function workspaceRoute(hash: string) {
   const entry = group?.entries.find((e) => e[0] === canonical);
   return {
     path: canonical,
+    field: new URLSearchParams(query).get("field"),
+    view: new URLSearchParams(query).get("view"),
     session,
     page: entry?.[1] ?? ("chat" as PageId),
     group,

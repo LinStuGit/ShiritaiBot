@@ -1,3 +1,8 @@
+import {
+  SettingsFields,
+  SettingSection,
+} from "../features/settings/SettingsFields";
+import { SettingRow, Switch, useModernWorkspace } from "../ui/workspace";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Folder } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -5,7 +10,8 @@ import type { Action } from "../pages/common";
 import { desktop, type DesktopPreferences } from "./DesktopTitleBar";
 
 export function DesktopSettings({ act }: { act: Action }) {
-  const { t } = useTranslation("settings");
+  const { t } = useTranslation(["settings", "shell"]);
+  const modern = useModernWorkspace();
   const cache = useQueryClient();
   const key = ["desktop-preferences"];
   const query = useQuery({
@@ -16,7 +22,7 @@ export function DesktopSettings({ act }: { act: Action }) {
   const preferences = query.data;
   if (!desktop || !preferences) return null;
 
-  function save<K extends "closeBehavior" | "notifications">(
+  function save<K extends "closeBehavior" | "notifications" | "launchAtLogin">(
     keyName: K,
     value: DesktopPreferences[K],
   ) {
@@ -24,6 +30,77 @@ export function DesktopSettings({ act }: { act: Action }) {
       cache.setQueryData(key, await desktop!.savePreference(keyName, value));
     }, "");
   }
+  if (modern)
+    return (
+      <SettingSection title={t("desktop.title")}>
+        <SettingsFields
+          value={preferences}
+          fields={[
+            {
+              key: "closeBehavior",
+              label: t("desktop.closeBehavior"),
+              kind: "select",
+              options: ["ask", "quit", "tray"],
+              optionLabels: {
+                ask: t("desktop.ask"),
+                quit: t("desktop.quit"),
+                tray: t("desktop.tray"),
+              },
+            },
+          ]}
+          onChange={(next) => save("closeBehavior", next.closeBehavior)}
+        />
+        <SettingRow label={t("desktop.notifications")}>
+          <Switch
+            label={t("desktop.notifications")}
+            value={preferences.notifications}
+            onChange={(v) => save("notifications", v)}
+          />
+        </SettingRow>
+        {typeof preferences.launchAtLogin === "boolean" && (
+          <SettingRow label={t("desktop.launchAtLogin")}>
+            <Switch
+              label={t("desktop.launchAtLogin")}
+              value={preferences.launchAtLogin}
+              onChange={(v) => save("launchAtLogin", v)}
+            />
+          </SettingRow>
+        )}
+        {desktop.platform === "win32" && (
+          <SettingRow label={t("desktop.windowsNotifications")}>
+            <button onClick={() => desktop?.action("notification-settings")}>
+              <Bell size={14} />
+              {t("shell:workspace.open")}
+            </button>
+          </SettingRow>
+        )}
+        <SettingRow
+          label={t("desktop.dataDirectory")}
+          help={preferences.dataDirectory}
+        >
+          <button
+            onClick={() =>
+              void act(async () => {
+                const selected = await desktop?.selectDataFolder(
+                  preferences.dataDirectory,
+                );
+                if (selected) cache.setQueryData(key, selected);
+              }, "")
+            }
+          >
+            <Folder size={14} />
+            {t("desktop.chooseFolder")}
+          </button>
+        </SettingRow>
+        {preferences.activeDirectory !== preferences.dataDirectory && (
+          <SettingRow label={t("desktop.restartHint")}>
+            <button onClick={() => desktop?.action("relaunch")}>
+              {t("desktop.relaunch")}
+            </button>
+          </SettingRow>
+        )}
+      </SettingSection>
+    );
   return (
     <section className="settings-group">
       <h2>{t("desktop.title")}</h2>

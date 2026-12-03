@@ -15,14 +15,15 @@ export function TextFieldList({
   placeholder?: string;
 }) {
   const [text, setText] = useState(value.join("\n"));
-  const lastValue = useRef(value);
+  const lastValue = useRef(JSON.stringify(value));
 
+  const serialized = JSON.stringify(value);
   useEffect(() => {
-    if (value !== lastValue.current) {
-      lastValue.current = value;
-      setText(value.join("\n"));
+    if (serialized !== lastValue.current) {
+      lastValue.current = serialized;
+      setText((JSON.parse(serialized) as string[]).join("\n"));
     }
-  }, [value]);
+  }, [serialized]);
 
   return (
     <textarea
@@ -34,7 +35,7 @@ export function TextFieldList({
         setText(event.target.value);
         const next = splitLines(event.target.value);
         // Keep trailing newlines while typing; only external values reset text.
-        lastValue.current = next;
+        lastValue.current = JSON.stringify(next);
         onChange(next);
       }}
     />

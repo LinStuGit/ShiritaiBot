@@ -1,3 +1,4 @@
+import { SettingRow, useModernWorkspace } from "../ui/workspace";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import type { ApiClient } from "../api/client";
@@ -45,6 +46,7 @@ export function SessionPicker({
   titles?: ReadonlyMap<string, string>;
 }) {
   const id = useId();
+  const modern = useModernWorkspace();
   const observed = useQuery({
     queryKey: ["records", "session"],
     queryFn: () => client.records("session"),
@@ -68,25 +70,33 @@ export function SessionPicker({
       .map((row) => row.id),
   ].filter(isMainSession);
 
-  return (
+  const controls = (
+    <div className="inline">
+      <select
+        id={id}
+        aria-label={i18n.t("common:sessionPicker.session")}
+        value={session}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <SessionOptions ids={sessions} titles={titles} />
+      </select>
+      {onReset && (
+        <button type="button" onClick={onReset}>
+          {i18n.t("common:sessionPicker.reset")}
+        </button>
+      )}
+    </div>
+  );
+  return modern ? (
+    <SettingRow label={i18n.t("common:sessionPicker.session")}>
+      {controls}
+    </SettingRow>
+  ) : (
     <div className="field">
       <label className="field-name" htmlFor={id}>
         {i18n.t("common:sessionPicker.session")}
       </label>
-      <div className="inline">
-        <select
-          id={id}
-          value={session}
-          onChange={(event) => onChange(event.target.value)}
-        >
-          <SessionOptions ids={sessions} titles={titles} />
-        </select>
-        {onReset && (
-          <button type="button" onClick={onReset}>
-            {i18n.t("common:sessionPicker.reset")}
-          </button>
-        )}
-      </div>
+      {controls}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -11,6 +12,7 @@ import { Menu, Settings, X } from "lucide-react";
 import type { PageProps } from "../pages/common";
 import { ThreadView } from "../features/chat/ThreadView";
 import { useThreadDirectory } from "../features/chat/threadDirectory";
+import { settingsIndex } from "../features/settings/settingsSearch";
 import { tx } from "../i18n";
 import { sessionTitle } from "../lib/sessions";
 import {
@@ -25,6 +27,7 @@ import { CommandPalette } from "../ui/CommandPalette";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 import { SystemRail, type SystemRailProps } from "./SystemRail";
 import "./studio.css";
+import "../features/settings/settings.css";
 
 interface ThreadProps extends PageProps {
   session: string;
@@ -60,7 +63,7 @@ export function ModernWorkspace({
   onSave,
   ...system
 }: Props) {
-  const { t } = useTranslation(["shell", "chat", "common"]);
+  const { t, i18n } = useTranslation(["shell", "chat", "common"]);
   const { session, client, act, onSelectSession, draftSessions } = chat;
   const directory = useThreadDirectory(client, draftSessions, session);
   const threads = directory.chats.data;
@@ -73,6 +76,43 @@ export function ModernWorkspace({
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = 0;
   }, [route.path]);
+  useEffect(() => {
+    const root = scroll.current;
+    if (!root || !route.field) return;
+    const label = tx(route.field);
+    const reveal = () => {
+      const row = Array.from(
+        root.querySelectorAll<HTMLElement>(".setting-row"),
+      ).find(
+        (el) =>
+          el.querySelector(".setting-label")?.textContent?.trim() === label,
+      );
+      const destination =
+        row ??
+        Array.from(
+          root.querySelectorAll<HTMLElement>("h2,h3,button[aria-label]"),
+        ).find(
+          (el) =>
+            (el.getAttribute("aria-label") ?? el.textContent)?.trim() === label,
+        );
+      if (!destination) return;
+      for (
+        let parent = destination.parentElement;
+        parent;
+        parent = parent.parentElement
+      )
+        if (parent instanceof HTMLDetailsElement) parent.open = true;
+      destination.scrollIntoView({ block: "center" });
+      destination.dataset.searchHit = "true";
+      return true;
+    };
+    if (reveal()) return;
+    const observer = new MutationObserver(() => {
+      if (reveal()) observer.disconnect();
+    });
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [route.field, route.path, route.view]);
   const last = useRef(chatPath(session));
   useEffect(() => {
     if (!route.settings)
@@ -146,6 +186,7 @@ export function ModernWorkspace({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
+  const fields = useMemo(settingsIndex, [i18n.language]);
   const commands = [
     ...[...features, ...settingsGroups].flatMap((group) =>
       group.entries.map(([path, page, alias]) => ({
@@ -156,6 +197,19 @@ export function ModernWorkspace({
         keywords: path + " " + entryLabel(page, alias),
       })),
     ),
+    ...fields
+      .filter((row) => row.field)
+      .map((row) => ({
+        path:
+          row.path +
+          "?" +
+          new URLSearchParams({
+            field: row.field!,
+            ...(row.tab ? { view: row.tab } : {}),
+          }),
+        label: tx("shell:workspace." + row.id) + " · " + row.label,
+        keywords: row.keywords,
+      })),
     ...directory.groups.flatMap((group) =>
       group.items.map((item) => ({
         path: chatPath(item.id),
@@ -207,9 +261,12 @@ export function ModernWorkspace({
               <Menu size={17} />
             </button>
             <h1>
-              {route.group
-                ? tx("shell:workspace." + route.group.id)
-                : directory.titles.get(session)?.title || sessionTitle(session)}
+              {route.settings
+                ? t("pages.settings.label")
+                : route.group
+                  ? tx("shell:workspace." + route.group.id)
+                  : directory.titles.get(session)?.title ||
+                    sessionTitle(session)}
             </h1>
             {route.group?.id === "library" && (
               <IconButton
@@ -240,7 +297,24 @@ export function ModernWorkspace({
           ) : (
             <div className="studio-scroll" ref={scroll}>
               <div className="studio-page" data-settings={route.settings}>
-                {entries.length > 1 && (
+                {route.settings && route.group && (
+                  <header className="settings-page-title">
+                    <h2>{tx("shell:workspace." + route.group.id)}</h2>
+                    <p>{tx("shell:workspace.intro." + route.group.id)}</p>
+                  </header>
+                )}
+                {["settings/mcp", "settings/skills"].includes(route.path) && (
+                  <button
+                    className="collection-back"
+                    onClick={() => go("settings/capabilities")}
+                  >
+                    ←{" "}
+                    {t("workspace.backList", {
+                      title: t("workspace.capabilities"),
+                    })}
+                  </button>
+                )}
+                {!route.settings && entries.length > 1 && (
                   <nav className="studio-section-tabs">
                     <SegmentedControl
                       label={tx("shell:workspace." + route.group!.id)}
@@ -253,7 +327,10 @@ export function ModernWorkspace({
                     />
                   </nav>
                 )}
-                <WorkspaceActionsHost.Provider key={route.path} value={host}>
+                <WorkspaceActionsHost.Provider
+                  key={[route.path, route.field, route.view].join(":")}
+                  value={host}
+                >
                   {children}
                 </WorkspaceActionsHost.Provider>
               </div>

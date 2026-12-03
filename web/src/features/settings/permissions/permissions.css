@@ -1,0 +1,80 @@
+.policy-tools h2 {
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+.policy-filter,
+.policy-filter label,
+.policy-tool-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.policy-filter {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.policy-filter label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.policy-search {
+  flex: 1 1 180px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 8px;
+}
+.policy-search:focus-within {
+  outline: 2px solid var(--focus);
+}
+.policy-search input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  padding-inline: 0;
+}
+.policy-tool-list {
+  margin: 0;
+  padding: 0 12px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.policy-tool-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(48%, 260px));
+  gap: 8px;
+  align-items: center;
+  padding: 10px 0;
+}
+.policy-tool-list li + li {
+  border-top: 1px solid var(--border);
+}
+.policy-tool-list strong {
+  font:
+    600 13px ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.policy-tool-list small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.policy-tool-choice select {
+  min-width: 0;
+  flex: 1;
+}
+.policy-tools nav {
+  margin-top: 8px;
+}
+@media (max-width: 520px) {
+  .policy-tool-list li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

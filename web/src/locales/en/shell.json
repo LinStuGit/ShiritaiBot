@@ -129,7 +129,7 @@
     "channels": "Channels",
     "persona": "Persona and interaction",
     "capabilities": "Tools and permissions",
-    "agents": "Agents and plugins",
+    "agents": "Subagents",
     "storage": "Storage and indexing",
     "reviews": "Approvals",
     "search": "Web search",
@@ -161,6 +161,36 @@
       "3": "Switch interfaces any time in settings. The legacy UI may be removed in the next major release."
     },
     "events": "Events",
-    "logs": "Logs"
+    "logs": "Logs",
+    "toolPolicy": "Tool permissions",
+    "application": "Application",
+    "abilities": "Capabilities",
+    "data": "Data and storage",
+    "findSettings": "Search settings",
+    "appearance": "Appearance",
+    "plugins": "Plugins and extensions",
+    "memory": "Long-term memory",
+    "knowledge": "Knowledge base",
+    "memes": "Sticker rules",
+    "security": "Security and backup",
+    "open": "Open",
+    "backList": "Back to {title}",
+    "advanced": "Advanced",
+    "intro": {
+      "general": "Choose languages, desktop behavior and runtime options.",
+      "appearance": "Choose a color scheme and interface edition.",
+      "persona": "Adjust identity, conversations and proactive behavior.",
+      "models": "Configure providers, models and task routing.",
+      "channels": "Connect QQ, Feishu and other messaging platforms.",
+      "capabilities": "Manage tool access, MCP servers and skills.",
+      "agents": "Configure external coding agents and built-in agents.",
+      "plugins": "Install extensions and manage plugin settings.",
+      "search": "Choose search engines, credentials and result limits.",
+      "memory": "Configure memory profiles, bindings and retrieval.",
+      "knowledge": "Manage collections, session bindings and indexing.",
+      "memes": "Manage categories, collection and storage limits.",
+      "security": "Review access tokens and import or export settings."
+    },
+    "colorMode": "Color mode"
   }
 }

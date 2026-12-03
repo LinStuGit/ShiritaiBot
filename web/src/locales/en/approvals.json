@@ -86,5 +86,6 @@
   },
   "denied": "Denied.",
   "allowed": "Allowed.",
-  "unavailable": "Unavailable"
+  "unavailable": "Unavailable",
+  "resetTool": "Restore inherited permission for {name}"
 }

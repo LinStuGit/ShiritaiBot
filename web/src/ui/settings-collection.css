@@ -1,0 +1,22 @@
+.instance-dot {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.instance-dot[data-tone="online"] {
+  background: var(--success);
+}
+.instance-dot[data-tone="warning"] {
+  background: light-dark(#916312, #e8b34c);
+}
+.instance-dot[data-tone="error"] {
+  background: var(--danger);
+}
+.channel-registration-code {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}

@@ -34,3 +34,33 @@ export function SegmentedControl<T extends string>({
     </Tabs.Root>
   );
 }
+
+/** Use tabs for short pairs and a compact select for longer configuration values. */
+export function EnumControl<T extends string>(
+  props: Parameters<typeof SegmentedControl<T>>[0],
+) {
+  if (
+    props.options.length === 2 &&
+    props.options.every(
+      (o) => o.label.length <= 6 && !/[()]/.test(o.label.normalize("NFKC")),
+    )
+  )
+    return <SegmentedControl {...props} />;
+  return (
+    <select
+      aria-label={props.label}
+      disabled={props.disabled}
+      value={props.value}
+      onChange={(e) => {
+        const o = props.options.find((o) => o.value === e.target.value);
+        if (o) props.onChange(o.value);
+      }}
+    >
+      {props.options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}

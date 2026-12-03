@@ -1,3 +1,5 @@
+import { SettingSection } from "../features/settings/SettingsFields";
+import { SettingRow, useModernWorkspace } from "../ui/workspace";
 import { Download, TriangleAlert, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +12,7 @@ export function ConfigTransfer({
   revision,
 }: PageProps & { dirty: boolean; revision?: string }) {
   const { t } = useTranslation(["settings", "shell", "common"]);
+  const modern = useModernWorkspace();
   const input = useRef<HTMLInputElement>(null);
   const [working, setWorking] = useState(false);
   const [selected, setSelected] = useState<{
@@ -60,41 +63,76 @@ export function ConfigTransfer({
   }
 
   return (
-    <section className="settings-group">
-      <h2>{t("settings:transfer.title")}</h2>
-      <p className="subscription-warning" role="note">
-        <TriangleAlert size={16} aria-hidden="true" />
-        {t("settings:transfer.sensitive")}
-      </p>
-      <div className="inline">
-        <button
-          type="button"
-          disabled={working}
-          onClick={() => void download()}
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept=".toml"
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) setSelected({ file, revision });
+        }}
+      />
+      {modern ? (
+        <SettingSection
+          title={t("settings:transfer.title")}
+          help={t("settings:transfer.sensitive")}
         >
-          <Download size={16} />
-          {t("settings:transfer.export")}
-        </button>
-        <button
-          type="button"
-          disabled={working || dirty}
-          onClick={() => input.current?.click()}
-        >
-          <Upload size={16} />
-          {t("settings:transfer.import")}
-        </button>
-        <input
-          ref={input}
-          type="file"
-          accept=".toml"
-          hidden
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
-            if (file) setSelected({ file, revision });
-          }}
-        />
-      </div>
+          <SettingRow label={t("settings:transfer.export")}>
+            <button
+              type="button"
+              className="collection-open"
+              disabled={working}
+              onClick={() => void download()}
+            >
+              <Download size={14} />
+              {t("settings:transfer.export")}
+            </button>
+          </SettingRow>
+          <SettingRow label={t("settings:transfer.import")}>
+            <button
+              type="button"
+              className="collection-open"
+              disabled={working || dirty}
+              onClick={() => input.current?.click()}
+            >
+              <Upload size={14} />
+              {t("settings:transfer.import")}
+            </button>
+          </SettingRow>
+        </SettingSection>
+      ) : (
+        <>
+          {" "}
+          <section className="settings-group">
+            <h2>{t("settings:transfer.title")}</h2>
+            <p className="subscription-warning" role="note">
+              <TriangleAlert size={16} aria-hidden="true" />
+              {t("settings:transfer.sensitive")}
+            </p>
+            <div className="inline">
+              <button
+                type="button"
+                disabled={working}
+                onClick={() => void download()}
+              >
+                <Download size={16} />
+                {t("settings:transfer.export")}
+              </button>
+              <button
+                type="button"
+                disabled={working || dirty}
+                onClick={() => input.current?.click()}
+              >
+                <Upload size={16} />
+                {t("settings:transfer.import")}
+              </button>
+            </div>
+          </section>
+        </>
+      )}
       {dirty && <small className="muted">{t("settings:transfer.dirty")}</small>}
       {selected && (
         <div>
@@ -113,6 +151,6 @@ export function ConfigTransfer({
           </div>
         </div>
       )}
-    </section>
+    </>
   );
 }

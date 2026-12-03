@@ -1,0 +1,137 @@
+import i18n, { LOCALES, tx } from "../../i18n";
+import { settingsGroups } from "../../router/workspaceNavigation";
+
+const domains: Record<string, string[]> = {
+  general: ["basicSettings"],
+  models: ["provider", "model", "embeddingModel", "price", "vision"],
+  channels: ["adapterCommon", "onebot", "adapter"],
+  agents: ["subagentCommon", "codex", "claude", "dsh", "subagent", "addDirs"],
+  persona: [
+    "identity",
+    "persona",
+    "messageMerge",
+    "outboundMessage",
+    "context",
+    "groupContext",
+    "simpleInterject",
+    "interjectLimit",
+    "heartflow",
+    "heartflowAdvanced",
+    "emotion",
+    "proactive",
+  ],
+  capabilities: ["policy", "mcpCommon", "mcpStdio", "mcpHttp", "mcpPolicy"],
+  memory: ["memory"],
+  knowledge: ["knowledge"],
+  memes: ["meme"],
+  search: ["webSearch", "webSearchProvider"],
+};
+const extraFields: Record<string, string[]> = {
+  general: [
+    "common:language.label",
+    "settings:language.botLabel",
+    "settings:language.overridesTitle",
+    "settings:desktop.closeBehavior",
+    "settings:desktop.notifications",
+    "settings:desktop.launchAtLogin",
+    "settings:desktop.dataDirectory",
+  ],
+  appearance: ["shell:workspace.colorMode", "shell:workspace.edition"],
+  persona: [
+    "fields:basicSettings.persona.label",
+    "settings:persona.default",
+    "settings:context.strategy",
+    "settings:context.model",
+    "settings:context.maxChars",
+  ],
+  security: [
+    "settings:tokens.title",
+    "settings:transfer.export",
+    "settings:transfer.import",
+  ],
+  capabilities: [
+    "approvals:scope",
+    "approvals:session",
+    "approvals:mode.label",
+    "approvals:sandbox.label",
+    "approvals:preset.label",
+    "shell:workspace.toolPolicy",
+    "shell:capabilities.mcp",
+    "shell:capabilities.skills",
+  ],
+  plugins: ["plugins:install.title", "plugins:reloadOne"],
+  memory: ["memory:bindings.store", "memory:custom.title"],
+  knowledge: ["knowledge:bindings.library", "knowledge:libraries.settings"],
+  memes: ["memes:categories.title"],
+};
+export interface SettingResult {
+  id: string;
+  path: string;
+  label: string;
+  keywords: string;
+  field?: string;
+  tab?: string;
+}
+export function settingsIndex(): SettingResult[] {
+  return settingsGroups.flatMap(({ id, entries }) => {
+    const path = entries[0][0];
+    const words = (key: string) =>
+      LOCALES.map((lng) => i18n.t(key as never, { lng })).join(" ");
+    const results: SettingResult[] = [
+      {
+        id,
+        path,
+        label: tx("shell:workspace." + id),
+        keywords:
+          path +
+          " " +
+          words("shell:workspace." + id) +
+          " " +
+          words("shell:workspace.intro." + id),
+      },
+    ];
+    for (const field of extraFields[id] ?? []) {
+      results.push({
+        id,
+        path,
+        field,
+        label: tx(field),
+        keywords: words(field),
+        tab:
+          id === "persona"
+            ? field.includes("context.")
+              ? "context"
+              : "identity"
+            : undefined,
+      });
+    }
+    for (const domain of domains[id] ?? []) {
+      const fields = i18n.getResource(i18n.language, "fields", domain) as
+        Record<string, { label?: string }> | undefined;
+      for (const [name, field] of Object.entries(fields ?? {})) {
+        if (!field.label || (domain === "basicSettings" && name === "persona"))
+          continue;
+        const key = "fields:" + domain + "." + name + ".label";
+        const tab =
+          id === "persona"
+            ? ["identity", "persona"].includes(domain)
+              ? "identity"
+              : ["context", "messageMerge", "outboundMessage"].includes(domain)
+                ? "context"
+                : ["proactive", "emotion"].includes(domain)
+                  ? "proactive"
+                  : "groups"
+            : undefined;
+        results.push({
+          id,
+          path: domain.startsWith("mcp") ? "settings/mcp" : path,
+          label: tx(key),
+          field: key,
+          tab,
+          keywords: [name, domain, words(key)].join(" "),
+        });
+      }
+    }
+    return results;
+  });
+}

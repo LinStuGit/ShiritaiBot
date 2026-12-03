@@ -77,5 +77,7 @@
   "sessionPicker": {
     "reset": "Restore defaults",
     "session": "Session"
-  }
+  },
+  "commandArgs": "Command arguments",
+  "commandHelp": "Executable name or path. Enter each argument on its own line below."
 }

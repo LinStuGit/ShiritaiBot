@@ -12,6 +12,11 @@ import { WorkspaceWelcome } from "./components/WorkspaceWelcome";
 import { LoadingBar } from "./components/LoadingBar";
 import { useTranslation } from "react-i18next";
 
+const LegacyStyles = lazy(async () => {
+  const { default: css } = await import("./styles/legacy.css?inline");
+  return { default: () => <style>{css}</style> };
+});
+
 const WorkspaceShell = lazy(async () => ({
   default: (await import("./shell/WorkspaceShell")).WorkspaceShell,
 }));
@@ -33,6 +38,7 @@ function EditionEntry() {
   }
   return (
     <Suspense fallback={loading}>
+      {prefs.webUi === "legacy" && <LegacyStyles />}
       <ConfigDraftProvider>
         <RealtimeProvider>
           <WorkspaceShell />

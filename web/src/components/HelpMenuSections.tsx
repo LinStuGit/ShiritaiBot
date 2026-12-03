@@ -1,5 +1,12 @@
+import {
+  SettingRow,
+  Switch,
+  IconButton,
+  useModernWorkspace,
+} from "../ui/workspace";
+import { SettingSection } from "../features/settings/SettingsFields";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { RotateCcw, ArrowDown, ArrowUp } from "lucide-react";
 import type { ApiClient } from "../api/client";
 import type { HelpMenuSectionSetting } from "../api/types";
 import i18n from "../i18n";
@@ -34,6 +41,64 @@ export function HelpMenuSections({
     onChange(next);
   }
 
+  const modern = useModernWorkspace();
+  if (modern)
+    return (
+      <SettingSection
+        title={i18n.t("settings:helpMenu.title")}
+        help={i18n.t("settings:helpMenu.hint")}
+      >
+        {catalog.isPending && (
+          <p role="status">{i18n.t("settings:helpMenu.loading")}</p>
+        )}
+        {catalog.isError && (
+          <p role="alert">
+            {i18n.t("settings:helpMenu.loadFailed", {
+              error: catalog.error.message,
+            })}
+          </p>
+        )}
+        {rows.map(({ id, title, visible, index }, position) => (
+          <SettingRow key={id} label={title}>
+            <div className="flex items-center justify-end gap-1">
+              <IconButton
+                label={i18n.t("settings:helpMenu.moveUp", { title })}
+                disabled={!position}
+                onClick={() => move(index, rows[position - 1].index)}
+              >
+                <ArrowUp size={14} />
+              </IconButton>
+              <IconButton
+                label={i18n.t("settings:helpMenu.moveDown", { title })}
+                disabled={position === rows.length - 1}
+                onClick={() => move(index, rows[position + 1].index)}
+              >
+                <ArrowDown size={14} />
+              </IconButton>
+              <Switch
+                label={i18n.t("settings:helpMenu.show", { title })}
+                value={visible}
+                onChange={(next) =>
+                  onChange(
+                    order.map((s) => (s.id === id ? { id, visible: next } : s)),
+                  )
+                }
+              />
+            </div>
+          </SettingRow>
+        ))}
+        {value.length > 0 && (
+          <SettingRow label={i18n.t("settings:helpMenu.reset")}>
+            <IconButton
+              label={i18n.t("settings:helpMenu.reset")}
+              onClick={() => onChange([])}
+            >
+              <RotateCcw size={14} />
+            </IconButton>
+          </SettingRow>
+        )}
+      </SettingSection>
+    );
   return (
     <section
       className="settings-group help-menu-sections"

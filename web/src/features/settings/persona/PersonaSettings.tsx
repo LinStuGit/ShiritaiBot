@@ -19,7 +19,13 @@ const tabs = ["identity", "context", "groups", "proactive"] as const;
 export function PersonaSettings(props: ConfigPageProps) {
   const { config, setConfig } = props;
   const { t } = useTranslation("settings");
-  const [tab, setTab] = useState<(typeof tabs)[number]>("identity");
+  const [tab, setTab] = useState<(typeof tabs)[number]>(
+    () =>
+      tabs.find(
+        (tab) =>
+          tab === new URLSearchParams(location.hash.split("?")[1]).get("view"),
+      ) ?? "identity",
+  );
   const group = config.group_context;
   const updateGroup = (group_context: typeof group) =>
     setConfig({ ...config, group_context });

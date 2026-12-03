@@ -20,7 +20,8 @@
     "dataDirectory": "数据存储目录",
     "chooseFolder": "选择文件夹",
     "relaunch": "重启 ShiritaiBot",
-    "restartHint": "重启后使用新目录。现有数据保留在原目录。"
+    "restartHint": "重启后使用新目录。现有数据保留在原目录。",
+    "launchAtLogin": "开机自启"
   },
   "language": {
     "title": "语言",
@@ -43,10 +44,10 @@
     "title": "令牌使用说明"
   },
   "personaTabs": {
-    "identity": "身份与人设",
-    "context": "对话与上下文",
-    "groups": "群聊与心流",
-    "proactive": "情绪与主动性"
+    "identity": "身份",
+    "context": "对话",
+    "groups": "群聊心流",
+    "proactive": "情绪主动"
   },
   "sections": {
     "emotion": "情绪（开发者选项）",

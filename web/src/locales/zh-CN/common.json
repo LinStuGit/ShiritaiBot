@@ -76,5 +76,7 @@
   "sessionPicker": {
     "reset": "恢复默认配置",
     "session": "会话"
-  }
+  },
+  "commandArgs": "启动参数",
+  "commandHelp": "填写可执行程序名或路径。在下方的启动参数中每行填写一个参数。"
 }

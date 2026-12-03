@@ -3,8 +3,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Cable, Plus, QrCode } from "lucide-react";
-import { SplitPane, useInstanceDraft } from "../../../ui/SplitPane";
-import { SettingRow } from "../../../ui/workspace";
+import {
+  SettingsCollection,
+  useInstanceDraft,
+} from "../../../ui/SettingsCollection";
+import { SettingRow, Switch } from "../../../ui/workspace";
 import { SettingsFields } from "../SettingsFields";
 import { createAdapter, adapterFields } from "../../../config/schema";
 import { ChannelRegistration } from "./ChannelRegistration";
@@ -137,13 +140,29 @@ export function ChannelSettings({
   }
   return (
     <>
-      <SplitPane
+      <SettingsCollection
         title={t("instances")}
         icon={Cable}
         empty={t("empty")}
         items={rows}
         index={index}
         onSelect={selection.selectIndex}
+        open={selection.open}
+        onOpenChange={selection.setOpen}
+        rowActions={(i) => (
+          <Switch
+            label={items[i].id}
+            value={items[i].enabled}
+            onChange={(enabled) =>
+              setConfig({
+                ...config,
+                adapters: items.map((row, j) =>
+                  j === i ? { ...row, enabled } : row,
+                ),
+              })
+            }
+          />
+        )}
         add={menu}
         onRemove={selection.remove}
       >
@@ -168,7 +187,7 @@ export function ChannelSettings({
             {diagnostic && <p role="status">{diagnostic}</p>}
           </>
         )}
-      </SplitPane>
+      </SettingsCollection>
       {qr && (
         <ChannelRegistration
           client={client}

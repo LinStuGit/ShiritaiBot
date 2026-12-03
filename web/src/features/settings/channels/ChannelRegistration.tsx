@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { QRCodeSVG } from "qrcode.react";
 import { ActionDialog, SettingRow, Switch } from "../../../ui/workspace";
-import { SegmentedControl } from "../../../ui/SegmentedControl";
+import { EnumControl } from "../../../ui/SegmentedControl";
 import { LoadingBar } from "../../../components/LoadingBar";
 import {
   useFeishuRegistration,
@@ -46,7 +46,7 @@ export function ChannelRegistration(
                 {domain === "lark" ? "Lark" : t("platform.feishu")}
               </strong>
             ) : (
-              <SegmentedControl
+              <EnumControl
                 value={domain}
                 label={t("platformLabel")}
                 onChange={setDomain}
@@ -100,7 +100,7 @@ export function ChannelRegistration(
                 />
               </SettingRow>
               <SettingRow label={t("memoryProfile")}>
-                <SegmentedControl
+                <EnumControl
                   label={t("memoryProfile")}
                   disabled={busy}
                   value={adapter.memory_profile}

@@ -13,7 +13,6 @@ import {
 import type {
   DiscoveredModel,
   ModelConfig,
-  Protocol,
   ProviderConfig,
 } from "../api/types";
 import { Field, FieldForm, jsonObjectError } from "../components/FieldForm";
@@ -33,124 +32,19 @@ import {
   VISION_FIELDS,
   createProvider,
 } from "../config/schema";
-import { uniqueId } from "../lib/utils";
+import {
+  CATEGORIES,
+  GLOBAL_ONLY_ROUTES,
+  INTRO,
+  ROUTES,
+  mapRouteModels,
+  modelFits,
+  newModel,
+  routeAccepts,
+  type Category,
+} from "../lib/modelConfig";
 import type { ConfigPageProps } from "./common";
 import i18n, { tx } from "../i18n";
-
-type Category = "text" | "decision" | "embedding";
-
-const ROUTES: { key: string; label: string; help: string }[] = [
-  {
-    key: "chat",
-    label: "models:routes.chat.label",
-    help: "models:routes.chat.help",
-  },
-  {
-    key: "agent",
-    label: "models:routes.agent.label",
-    help: "models:routes.agent.help",
-  },
-  {
-    key: "agent_chat",
-    label: "models:routes.agent_chat.label",
-    help: "models:routes.agent_chat.help",
-  },
-  {
-    key: "router",
-    label: "models:routes.router.label",
-    help: "models:routes.router.help",
-  },
-  {
-    key: "light",
-    label: "models:routes.light.label",
-    help: "models:routes.light.help",
-  },
-  {
-    key: "memory",
-    label: "models:routes.memory.label",
-    help: "models:routes.memory.help",
-  },
-  {
-    key: "approval",
-    label: "models:routes.approval.label",
-    help: "models:routes.approval.help",
-  },
-  {
-    key: "vision",
-    label: "models:routes.vision.label",
-    help: "models:routes.vision.help",
-  },
-  {
-    key: "meme",
-    label: "models:routes.meme.label",
-    help: "models:routes.meme.help",
-  },
-  {
-    key: "embedding",
-    label: "models:routes.embedding.label",
-    help: "models:routes.embedding.help",
-  },
-];
-
-// Decision models (systemone) classify only, so they fit just these routes.
-const DECISION_ROUTES = ["router", "light", "memory", "approval", "meme"];
-const GLOBAL_ONLY_ROUTES = ["embedding", "meme"];
-const EMBEDDING_PROTOCOLS: Protocol[] = [
-  "chat_completions",
-  "responses",
-  "gemini",
-];
-const TEXT_PROTOCOLS: Protocol[] = [
-  "chat_completions",
-  "responses",
-  "openai_subscription",
-  "anthropic",
-  "gemini",
-];
-const CATEGORIES: {
-  key: Category;
-  label: string;
-  routes: string[];
-  protocols: Protocol[];
-}[] = [
-  {
-    key: "text",
-    label: "models:categories.text",
-    routes: [
-      "chat",
-      "agent",
-      "agent_chat",
-      "router",
-      "light",
-      "memory",
-      "approval",
-      "vision",
-      "meme",
-    ],
-    protocols: TEXT_PROTOCOLS,
-  },
-  {
-    key: "decision",
-    label: "models:categories.decision",
-    routes: DECISION_ROUTES,
-    protocols: ["systemone"],
-  },
-  {
-    key: "embedding",
-    label: "Embedding",
-    routes: ["embedding"],
-    protocols: EMBEDDING_PROTOCOLS,
-  },
-];
-const INTRO: Record<Category, string> = {
-  text: "models:intro.text",
-  decision: "models:intro.decision",
-  embedding: "models:intro.embedding",
-};
-
-function modelFits(model: ModelConfig, category: Category) {
-  return (model.kind === "embedding") === (category === "embedding");
-}
 
 export function ModelsPage({
   client,
@@ -209,20 +103,6 @@ export function ModelsPage({
     enabled: tab === "routes" && perSession,
   });
 
-  function routeAccepts(key: string, model: ModelConfig) {
-    if (model.kind === "embedding") return key === "embedding";
-    if (key === "embedding") return false;
-    const protocol = config.providers.find(
-      (item) => item.id === model.provider,
-    )?.protocol;
-    if (protocol === "systemone") return DECISION_ROUTES.includes(key);
-    if (
-      (key === "vision" || key === "meme") &&
-      !model.modalities.includes("image")
-    )
-      return false;
-    return true;
-  }
   const source = provider ? JSON.stringify(provider) : "";
   const results = remote?.source === source ? remote.rows : null;
 
@@ -240,22 +120,6 @@ export function ModelsPage({
           : model,
       ),
     });
-  }
-
-  function mapRouteModels(mapModels: (models: string[]) => string[]) {
-    const mapRoutes = (routes: Record<string, string[]>) =>
-      Object.entries(routes).map(
-        ([route, models]) => [route, mapModels(models)] as const,
-      );
-    const sessions: typeof sessionRoutes = {};
-    for (const [id, routes] of Object.entries(sessionRoutes)) {
-      const kept = mapRoutes(routes).filter(([, models]) => models.length);
-      if (kept.length) sessions[id] = Object.fromEntries(kept);
-    }
-    return {
-      routes: Object.fromEntries(mapRoutes(config.routes)),
-      session_routes: sessions,
-    };
   }
 
   function updateSessionRoutes(next: Record<string, string[]>) {
@@ -278,35 +142,7 @@ export function ModelsPage({
 
   function addModel(row?: DiscoveredModel) {
     if (!provider) return;
-    const id = uniqueId(row?.id || "model-new", config.models);
-    const model: ModelConfig = {
-      id,
-      provider: provider.id,
-      model: row?.id || "",
-      enabled: true,
-      max_output: Math.min(128000, Math.max(64, row?.max_output || 4096)),
-      reasoning_effort: "",
-      max_context: 0,
-      cache_ttl: "",
-      modalities: ["text"],
-      extra_body: {},
-      kind: category === "embedding" ? "embedding" : "text",
-      dims: 0,
-      currency: "USD",
-      price_input: 0,
-      price_cached: 0,
-      price_output: 0,
-      ...(row?.pricing ?? {}),
-    };
-    const routes = { ...config.routes };
-    const defaults = {
-      text: ["agent", "chat", "light"],
-      decision: ["light"],
-      embedding: ["embedding"],
-    }[category];
-    for (const key of defaults) {
-      if (!routes[key]?.length) routes[key] = [id];
-    }
+    const { model, routes } = newModel(config, provider, category, row);
     setConfig({ ...config, models: [...config.models, model], routes });
   }
 
@@ -314,7 +150,7 @@ export function ModelsPage({
     const old = config.models[position];
     const routeChanges =
       patch.id !== undefined
-        ? mapRouteModels((ids) =>
+        ? mapRouteModels(config, (ids) =>
             ids.map((id) => (id === old.id ? String(patch.id) : id)),
           )
         : {};
@@ -748,7 +584,7 @@ export function ModelsPage({
                               models={config.models.filter(
                                 (model) =>
                                   !route.includes(model.id) &&
-                                  routeAccepts(key, model),
+                                  routeAccepts(config, key, model),
                               )}
                             />
                           </select>
@@ -793,7 +629,7 @@ export function ModelsPage({
                           models: config.models.filter(
                             (model) => !ids.includes(model.id),
                           ),
-                          ...mapRouteModels((refs) =>
+                          ...mapRouteModels(config, (refs) =>
                             refs.filter((id) => !ids.includes(id)),
                           ),
                         });
@@ -981,7 +817,7 @@ export function ModelsPage({
                                     models: config.models.filter(
                                       (_, itemIndex) => itemIndex !== position,
                                     ),
-                                    ...mapRouteModels((ids) =>
+                                    ...mapRouteModels(config, (ids) =>
                                       ids.filter((id) => id !== model.id),
                                     ),
                                   })

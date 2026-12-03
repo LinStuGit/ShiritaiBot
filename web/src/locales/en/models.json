@@ -69,8 +69,8 @@
   "unnamed": "Unnamed",
   "views": {
     "providers": "Providers",
-    "catalog": "Model catalog",
-    "matrix": "Routing matrix",
+    "catalog": "Models",
+    "matrix": "Routes",
     "auth": "Subscriptions"
   },
   "noSubscription": "No subscription accounts configured",

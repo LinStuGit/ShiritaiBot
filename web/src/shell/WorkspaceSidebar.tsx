@@ -9,10 +9,10 @@ import { Collapse } from "../ui/Collapse";
 import { IconButton } from "../ui/workspace";
 import {
   features,
-  settingsGroups,
   chatPath,
   type workspaceRoute,
 } from "../router/workspaceNavigation";
+import { SettingsNavigation } from "./SettingsNavigation";
 import { tx } from "../i18n";
 
 export function WorkspaceSidebar({
@@ -73,9 +73,11 @@ export function WorkspaceSidebar({
           <span>{t("sidebar.new")}</span>
         </button>
       )}
-      <nav className="studio-pages">
-        {(route.settings ? settingsGroups : features).map(
-          ({ id, entries, icon: Icon }) => {
+      {route.settings ? (
+        <SettingsNavigation active={route.group?.id} dirty={dirty} go={go} />
+      ) : (
+        <nav className="studio-pages">
+          {features.map(({ id, entries, icon: Icon }) => {
             const label = tx("shell:workspace." + id);
             return (
               <button
@@ -96,9 +98,9 @@ export function WorkspaceSidebar({
                 {id === "monitor" && pending > 0 && <small>{pending}</small>}
               </button>
             );
-          },
-        )}
-      </nav>
+          })}
+        </nav>
+      )}
       {!route.settings && (
         <nav className="studio-threads" aria-label={t("sidebar.list")}>
           {directory.groups.map((group) => {

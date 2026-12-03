@@ -1,0 +1,285 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  ArrowLeft,
+  Bot,
+  LockKeyhole,
+  RotateCcw,
+  ShieldCheck,
+  ShieldOff,
+} from "lucide-react";
+import type { ConfigPageProps } from "../../../pages/common";
+import type {
+  ConfigSnapshot,
+  SessionPolicy,
+  ToolPermission,
+} from "../../../api/types";
+import { usePolicyTarget, type Target } from "../../../hooks/usePolicyTarget";
+import {
+  PERMISSION_PRESETS,
+  RISK_META,
+  RISK_ORDER,
+  matchPreset,
+  normalizeRisks,
+  presetRisks,
+} from "../../../lib/permissions";
+import { POLICY_FIELDS } from "../../../config/schema";
+import { SessionOptions } from "../../../components/SessionPicker";
+import { SettingRow, IconButton, Switch } from "../../../ui/workspace";
+import { SegmentedControl } from "../../../ui/SegmentedControl";
+import { SettingsFields, SettingSection } from "../SettingsFields";
+import { ToolPermissions } from "./ToolPermissions";
+import "./permissions.css";
+const scopes = {
+  session: "scopeSession",
+  owner_default: "scopeOwner",
+  private_default: "scopePrivate",
+  group_default: "scopeGroup",
+  proactive_default: "scopeProactive",
+} as const;
+const presetIcons = {
+  strict: LockKeyhole,
+  balanced: ShieldCheck,
+  autonomous: Bot,
+  full_access: ShieldOff,
+};
+export function PermissionSettings(
+  props: ConfigPageProps & { saved?: ConfigSnapshot; initialSession: string },
+) {
+  const { t } = useTranslation(["approvals", "permissions", "shell"]);
+  const [detail, setDetail] = useState(false);
+  const state = usePolicyTarget(props);
+  const {
+    target,
+    setTarget,
+    profile,
+    policy,
+    session,
+    setSession,
+    mode,
+    forcedChat,
+    update,
+    knownSessions,
+  } = state;
+  const risks = normalizeRisks(profile.risks),
+    preset = matchPreset(risks);
+  if (detail)
+    return (
+      <div className="settings-stack">
+        <button className="collection-back" onClick={() => setDetail(false)}>
+          <ArrowLeft size={14} />
+          {t("shell:workspace.backList", {
+            title: t("shell:workspace.capabilities"),
+          })}
+        </button>
+        <SettingSection title={t("riskMatrix")}>
+          <SettingRow label={t("preset.label")} help={t("preset.help")}>
+            <select
+              aria-label={t("preset.label")}
+              value={preset}
+              onChange={(e) => {
+                const p = PERMISSION_PRESETS.find(
+                  (item) => item.value === e.target.value,
+                );
+                if (p)
+                  update({
+                    ...profile,
+                    risks: presetRisks(p.value),
+                    tools: {},
+                  });
+              }}
+            >
+              {preset === "custom" && (
+                <option value="custom">{t("preset.custom")}</option>
+              )}
+              {PERMISSION_PRESETS.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.shortLabel}
+                </option>
+              ))}
+            </select>
+          </SettingRow>
+          {RISK_ORDER.map((level) => (
+            <SettingRow
+              key={level}
+              label={RISK_META[level].label}
+              help={RISK_META[level].description}
+            >
+              <select
+                aria-label={t("riskDefault", { risk: RISK_META[level].label })}
+                value={risks[level]}
+                onChange={(e) =>
+                  update({
+                    ...profile,
+                    risks: {
+                      ...risks,
+                      [level]: e.target.value as ToolPermission,
+                    },
+                  })
+                }
+              >
+                {(["deny", "manual", "auto", "allow"] as const).map((v) => (
+                  <option key={v} value={v}>
+                    {t(`permissions:short.${v}`)}
+                  </option>
+                ))}
+              </select>
+            </SettingRow>
+          ))}
+        </SettingSection>
+        <ToolPermissions key={target + session} state={state} />
+      </div>
+    );
+  return (
+    <div className="settings-stack">
+      <SettingSection title={t("availability.title")}>
+        <SettingRow
+          label={t("scope")}
+          help={t(
+            target === "proactive_default"
+              ? "proactiveHint"
+              : "availability.hint",
+          )}
+        >
+          <select
+            aria-label={t("scope")}
+            value={target}
+            onChange={(e) => setTarget(e.target.value as Target)}
+          >
+            {Object.entries(scopes).map(([v, k]) => (
+              <option key={v} value={v}>
+                {t(k)}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
+        {target === "session" && (
+          <SettingRow label={t("session")}>
+            <div className="flex min-w-0 items-center gap-1">
+              <select
+                className="min-w-0 flex-1"
+                value={session}
+                aria-label={t("session")}
+                onChange={(e) => setSession(e.target.value)}
+              >
+                <SessionOptions ids={knownSessions} />
+              </select>
+              {policy.sessions[session] && (
+                <IconButton
+                  label={t("resetDefault")}
+                  onClick={state.restoreSessionDefaults}
+                >
+                  <RotateCcw size={15} />
+                </IconButton>
+              )}
+            </div>
+          </SettingRow>
+        )}
+        {target !== "proactive_default" && (
+          <>
+            <SettingRow
+              label={t("mode.label")}
+              help={t(forcedChat ? "mode.feishuGroup" : "chatHint")}
+            >
+              <SegmentedControl
+                label={t("mode.label")}
+                disabled={forcedChat}
+                value={mode === "chat" ? "chat" : "agent"}
+                onChange={(v) =>
+                  update({ ...profile, mode: v } as SessionPolicy)
+                }
+                options={[
+                  { value: "chat", label: "Chat" },
+                  { value: "agent", label: "Agent" },
+                ]}
+              />
+            </SettingRow>
+            <SettingRow label={t("sandbox.label")} help={t("sandbox.help")}>
+              <Switch
+                label={t("sandbox.label")}
+                value={!!(profile as SessionPolicy).shell_workspace_isolation}
+                onChange={(v) =>
+                  update({
+                    ...profile,
+                    shell_workspace_isolation: v,
+                  } as SessionPolicy)
+                }
+              />
+            </SettingRow>
+          </>
+        )}
+      </SettingSection>
+      {state.sessions.error && (
+        <p role="alert">
+          {t("sessionsFailed", { error: state.sessions.error.message })}
+        </p>
+      )}
+      <section className="settings-group">
+        <h2>{t("preset.label")}</h2>
+        <div className="setting-options">
+          {PERMISSION_PRESETS.filter((p) => p.value !== "autonomous").map(
+            (p) => {
+              const Icon = presetIcons[p.value];
+              return (
+                <button
+                  type="button"
+                  key={p.value}
+                  aria-pressed={preset === p.value}
+                  title={p.hint}
+                  onClick={() =>
+                    update({
+                      ...profile,
+                      risks: presetRisks(p.value),
+                      tools: {},
+                    })
+                  }
+                >
+                  <Icon size={18} />
+                  {p.shortLabel}
+                </button>
+              );
+            },
+          )}
+        </div>
+      </section>
+      <div className="settings-rows">
+        {[
+          {
+            name: t("shell:workspace.toolPolicy"),
+            open: () => setDetail(true),
+          },
+          {
+            name: t("shell:capabilities.mcp"),
+            open: () => {
+              location.hash = "/settings/mcp";
+            },
+          },
+          {
+            name: t("shell:capabilities.skills"),
+            open: () => {
+              location.hash = "/settings/skills";
+            },
+          },
+        ].map(({ name, open }) => (
+          <SettingRow key={name} label={name}>
+            <button type="button" className="collection-open" onClick={open}>
+              {t("shell:workspace.open")}
+            </button>
+          </SettingRow>
+        ))}
+      </div>
+      <SettingSection
+        title={t("approvalSettings")}
+        help={t("approvalSettingsHint")}
+      >
+        <SettingsFields
+          value={policy}
+          fields={POLICY_FIELDS}
+          onChange={(next) =>
+            props.setConfig({ ...props.config, policy: next })
+          }
+        />
+      </SettingSection>
+    </div>
+  );
+}

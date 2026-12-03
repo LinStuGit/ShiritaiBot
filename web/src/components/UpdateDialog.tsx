@@ -1,3 +1,4 @@
+import "./update-dialog.css";
 import { LoadingBar } from "./LoadingBar";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";

@@ -5,7 +5,7 @@ import { Plus, Puzzle, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import type { ConfigPageProps } from "../../../pages/common";
 import type { PluginConfig, PluginInfo } from "../../../api/types";
 import { useWorkspaceDraft } from "../../../providers/ConfigDraftProvider";
-import { SplitPane } from "../../../ui/SplitPane";
+import { SettingsCollection } from "../../../ui/SettingsCollection";
 import {
   ActionDialog,
   IconButton,
@@ -42,21 +42,21 @@ export function PluginSettings({
       items.findIndex((row) => row.id === selected),
     ),
     item = items[index];
-  const plugin =
-    item &&
-    (config.plugins.find((p) => p.id === item.id) ?? {
+  const configFor = (item: PluginInfo) =>
+    config.plugins.find((p) => p.id === item.id) ?? {
       id: item.id,
       enabled: item.enabled,
       settings: item.defaults ?? {},
-    });
+    };
+  const plugin = item && configFor(item);
   const values = { ...item?.defaults, ...plugin?.settings };
-  function update(patch: Partial<PluginConfig>) {
-    if (!plugin) return;
-    const next = { ...plugin, ...patch };
+  function update(patch: Partial<PluginConfig>, target = plugin) {
+    if (!target) return;
+    const next = { ...target, ...patch };
     setConfig({
       ...config,
-      plugins: config.plugins.some((p) => p.id === plugin.id)
-        ? config.plugins.map((p) => (p.id === plugin.id ? next : p))
+      plugins: config.plugins.some((p) => p.id === target.id)
+        ? config.plugins.map((p) => (p.id === target.id ? next : p))
         : [...config.plugins, next],
     });
   }
@@ -103,12 +103,44 @@ export function PluginSettings({
       {feed.isPending ? (
         <LoadingBar label={t("scanning")} />
       ) : (
-        <SplitPane
+        <SettingsCollection
           title={t("list")}
           index={index}
           onSelect={(i) => select(items[i].id)}
           icon={Puzzle}
           empty={t("empty")}
+          rowActions={(i) => {
+            const row = items[i],
+              entry = configFor(row);
+            return (
+              <>
+                <Switch
+                  label={row.name || row.id}
+                  value={entry.enabled}
+                  onChange={(enabled) => update({ enabled }, entry)}
+                />
+                <IconButton
+                  disabled={busy}
+                  label={t("reloadOne")}
+                  onClick={() =>
+                    void mutate(
+                      () => client.reloadPlugin(row.id),
+                      t("reloadedOne"),
+                    )
+                  }
+                >
+                  <RefreshCw size={14} />
+                </IconButton>
+                <IconButton
+                  disabled={busy}
+                  label={t("remove.button")}
+                  onClick={() => setRemove(row.id)}
+                >
+                  <Trash2 size={14} />
+                </IconButton>
+              </>
+            );
+          }}
           add={toolbar}
           items={items.map((row) => ({
             id: row.id,
@@ -228,7 +260,7 @@ export function PluginSettings({
               </details>
             </div>
           )}
-        </SplitPane>
+        </SettingsCollection>
       )}
       <PluginInstallDialog
         key={String(install)}

@@ -8,9 +8,12 @@ import {
   subagentFields,
   subagentSummary,
 } from "../../config/schema";
-import { IconButton } from "../../ui/workspace";
-import { SplitPane, useInstanceDraft } from "../../ui/SplitPane";
-import { SettingsFields } from "./SettingsFields";
+import { IconButton, Switch } from "../../ui/workspace";
+import {
+  SettingsCollection,
+  useInstanceDraft,
+} from "../../ui/SettingsCollection";
+import { InstanceFields } from "./SettingsFields";
 import { updatedSubagent } from "../../lib/subagents";
 
 export function SubagentSettings({
@@ -59,7 +62,7 @@ export function SubagentSettings({
       )
     : [];
   return (
-    <SplitPane
+    <SettingsCollection
       title={t("instances")}
       items={items.map((row) => ({
         id: row.id,
@@ -71,6 +74,8 @@ export function SubagentSettings({
       }))}
       index={index}
       onSelect={selection.selectIndex}
+      open={selection.open}
+      onOpenChange={selection.setOpen}
       empty={t("empty")}
       icon={Bot}
       add={
@@ -81,6 +86,35 @@ export function SubagentSettings({
           <Plus size={16} />
         </IconButton>
       }
+      rowActions={(i) => (
+        <>
+          <Switch
+            label={items[i].id}
+            value={items[i].enabled}
+            onChange={(enabled) =>
+              setConfig({
+                ...config,
+                subagents: items.map((row, j) =>
+                  j === i ? { ...row, enabled } : row,
+                ),
+              })
+            }
+          />
+          {items[i].kind !== "shiritaibot" && (
+            <IconButton
+              label={t("detect")}
+              onClick={() =>
+                void act(
+                  () => client.detectSubagent(items[i].id),
+                  t("detected"),
+                )
+              }
+            >
+              <ScanLine size={15} />
+            </IconButton>
+          )}
+        </>
+      )}
       onRemove={selection.remove}
       actions={
         item &&
@@ -97,15 +131,13 @@ export function SubagentSettings({
       }
     >
       {item && (
-        <div className="settings-rows">
-          <SettingsFields
-            value={item}
-            fields={fields}
-            onChange={(next: SubagentConfig) =>
-              selection.edit(updatedSubagent(item, next))
-            }
-          />
-        </div>
+        <InstanceFields
+          value={item}
+          fields={fields}
+          onChange={(next: SubagentConfig) =>
+            selection.edit(updatedSubagent(item, next))
+          }
+        />
       )}
       {native && tools.error && (
         <p role="alert">{t("toolsFailed", { error: tools.error.message })}</p>
@@ -113,6 +145,6 @@ export function SubagentSettings({
       {native && skills.error && (
         <p role="alert">{t("skillsFailed", { error: skills.error.message })}</p>
       )}
-    </SplitPane>
+    </SettingsCollection>
   );
 }

@@ -1,6 +1,7 @@
+import { SettingsCollection } from "../../../ui/SettingsCollection";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, MessagesSquare } from "lucide-react";
 import {
   BASIC_SETTINGS_FIELDS,
   IDENTITY_FIELDS,
@@ -16,62 +17,71 @@ export function Identity({
   setConfig,
 }: Pick<ConfigPageProps, "config" | "setConfig">) {
   const { t } = useTranslation(["settings", "common"]);
+  const [open, show] = useState(
+    new URLSearchParams(location.hash.split("?")[1])
+      .get("field")
+      ?.startsWith("fields:persona.") ?? false,
+  );
   const [selected, setSelected] = useState(0);
   const { personas, default_persona } = config;
   const index = Math.min(selected, Math.max(0, personas.length - 1));
   const item = personas[index];
   return (
     <>
-      <SettingSection title={t("sections.identity")}>
-        <SettingsFields
-          fields={IDENTITY_FIELDS}
-          value={config}
-          onChange={setConfig}
-        />
-      </SettingSection>
-      <SettingSection title={t("sections.basePersona")}>
-        <SettingsFields
-          fields={BASIC_SETTINGS_FIELDS.filter((f) => f.key === "persona")}
-          value={config}
-          onChange={setConfig}
-        />
-        <SettingRow
-          label={t("persona.default")}
-          help={t("persona.defaultHint")}
-        >
-          <select
-            aria-label={t("persona.default")}
-            value={default_persona}
-            onChange={(e) =>
-              setConfig({ ...config, default_persona: e.target.value })
-            }
-          >
-            <option value="">{t("sections.basePersona")}</option>
-            {personas
-              .filter((row) => row.enabled)
-              .map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.name} · {row.id}
-                </option>
-              ))}
-          </select>
-        </SettingRow>
-      </SettingSection>
-      <SettingSection title={t("persona.collection")}>
-        <div className="profile-toolbar">
-          {item && (
-            <select
-              aria-label={t("persona.collection")}
-              value={index}
-              onChange={(e) => setSelected(Number(e.target.value))}
+      {!open && (
+        <>
+          <SettingSection title={t("sections.identity")}>
+            <SettingsFields
+              fields={IDENTITY_FIELDS}
+              value={config}
+              onChange={setConfig}
+            />
+          </SettingSection>
+          <SettingSection title={t("sections.basePersona")}>
+            <SettingsFields
+              fields={BASIC_SETTINGS_FIELDS.filter((f) => f.key === "persona")}
+              value={config}
+              onChange={setConfig}
+            />
+            <SettingRow
+              label={t("persona.default")}
+              help={t("persona.defaultHint")}
             >
-              {personas.map((row, i) => (
-                <option value={i} key={i}>
-                  {row.name} · {row.id}
-                </option>
-              ))}
-            </select>
-          )}
+              <select
+                aria-label={t("persona.default")}
+                value={default_persona}
+                onChange={(e) =>
+                  setConfig({ ...config, default_persona: e.target.value })
+                }
+              >
+                <option value="">{t("sections.basePersona")}</option>
+                {personas
+                  .filter((row) => row.enabled)
+                  .map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.name} · {row.id}
+                    </option>
+                  ))}
+              </select>
+            </SettingRow>
+          </SettingSection>
+        </>
+      )}
+      <SettingsCollection
+        title={t("persona.collection")}
+        icon={MessagesSquare}
+        empty={t("persona.collectionHint")}
+        index={index}
+        onSelect={setSelected}
+        open={open}
+        onOpenChange={show}
+        items={personas.map((p) => ({
+          id: p.id,
+          name: p.name,
+          subtitle: p.id,
+          status: { tone: p.enabled ? "online" : "neutral", label: p.id },
+        }))}
+        add={
           <IconButton
             label={t("common:collection.add")}
             onClick={() => {
@@ -80,48 +90,46 @@ export function Identity({
                 ...config,
                 personas: [...personas, createPersona(personas)],
               });
+              show(true);
             }}
           >
             <Plus size={16} />
           </IconButton>
-          {item && (
-            <IconButton
-              label={t("common:collection.remove")}
-              onClick={() => {
-                setSelected(Math.max(0, index - 1));
+        }
+        onRemove={() => {
+          setSelected(0);
+          setConfig({
+            ...config,
+            personas: personas.filter((_, i) => i !== index),
+            default_persona: item.id === default_persona ? "" : default_persona,
+          });
+        }}
+      >
+        <div className="settings-rows">
+          {item ? (
+            <SettingsFields
+              fields={PERSONA_FIELDS}
+              value={item}
+              onChange={(next) =>
                 setConfig({
                   ...config,
-                  personas: personas.filter((_, i) => i !== index),
+                  personas: personas.map((row, i) =>
+                    i === index ? next : row,
+                  ),
                   default_persona:
-                    item.id === default_persona ? "" : default_persona,
-                });
-              }}
-            >
-              <Trash2 size={16} />
-            </IconButton>
+                    default_persona === item.id
+                      ? next.enabled
+                        ? next.id
+                        : ""
+                      : default_persona,
+                })
+              }
+            />
+          ) : (
+            <p>{t("persona.collectionHint")}</p>
           )}
         </div>
-        {item ? (
-          <SettingsFields
-            fields={PERSONA_FIELDS}
-            value={item}
-            onChange={(next) =>
-              setConfig({
-                ...config,
-                personas: personas.map((row, i) => (i === index ? next : row)),
-                default_persona:
-                  default_persona === item.id
-                    ? next.enabled
-                      ? next.id
-                      : ""
-                    : default_persona,
-              })
-            }
-          />
-        ) : (
-          <p>{t("persona.collectionHint")}</p>
-        )}
-      </SettingSection>
+      </SettingsCollection>
     </>
   );
 }

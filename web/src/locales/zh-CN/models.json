@@ -67,9 +67,9 @@
   "unnamed": "未命名",
   "views": {
     "providers": "提供商",
-    "catalog": "模型清单",
-    "matrix": "路由矩阵",
-    "auth": "订阅认证"
+    "catalog": "模型",
+    "matrix": "路由",
+    "auth": "订阅"
   },
   "noSubscription": "尚未添加订阅账户",
   "providers": "提供商",

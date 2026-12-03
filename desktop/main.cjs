@@ -402,12 +402,18 @@ if (!app.requestSingleInstanceLock()) {
       return event.sender === window?.webContents && event.senderFrame === event.sender.mainFrame
         && trusted(event.senderFrame.url);
     }
-    const settings = () => ({ ...preferences, activeDirectory });
+    const supportsLoginItem = app.isPackaged && (windows || process.platform === "darwin");
+    const settings = () => ({ ...preferences, activeDirectory,
+      ...(supportsLoginItem ? { launchAtLogin: app.getLoginItemSettings().openAtLogin } : {}),
+    });
     ipcMain.handle("desktop:preferences", (event) => {
       if (validSender(event)) return settings();
     });
     ipcMain.handle("desktop:save-preferences", async (event, key, value) => {
       if (!validSender(event)) return;
+      if (key === "launchAtLogin" && supportsLoginItem && typeof value === "boolean") {
+        app.setLoginItemSettings({ openAtLogin: value });
+      }
       if ((key === "closeBehavior" && closeBehaviors.has(value)) ||
         (key === "notifications" && typeof value === "boolean") ||
         (key === "webUi" && ["modern", "legacy"].includes(value)) ||

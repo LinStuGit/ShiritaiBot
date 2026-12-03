@@ -1,6 +1,7 @@
+import { SettingsCollection } from "../../../ui/SettingsCollection";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Plus, Trash2 } from "lucide-react";
+import { Database, Plus, Trash2 } from "lucide-react";
 import type { SessionConfigPageProps } from "../../../pages/common";
 import type { MemoryProfileConfig } from "../../../api/types";
 import {
@@ -12,7 +13,7 @@ import { SessionPicker } from "../../../components/SessionPicker";
 import { MEMORY_FIELDS } from "../../../config/schema";
 import { SettingsFields, SettingSection } from "../SettingsFields";
 import { IconButton, SettingRow, ActionDialog } from "../../../ui/workspace";
-import { SegmentedControl } from "../../../ui/SegmentedControl";
+import { EnumControl } from "../../../ui/SegmentedControl";
 
 export function MemoryStorage({
   config,
@@ -51,186 +52,225 @@ export function MemoryStorage({
   function update(next: typeof memory) {
     setConfig({ ...config, memory: next });
   }
+  const [view, setView] = useState<"list" | "profile" | "binding">("list");
+  const [selected, select] = useState(0);
+  const rows = Object.entries(custom);
+  const sessionIds = Array.from(new Set([...Object.keys(bindings), session]));
   return (
     <div className="settings-stack">
-      <SettingSection title={t("custom.title")}>
-        <ActionDialog
-          title={t("custom.add")}
-          closeLabel={t("common:close")}
-          open={creating}
-          onOpenChange={setCreating}
-          trigger={
-            <button
-              className="work-icon"
-              aria-label={t("custom.add")}
+      {view === "list" && (
+        <SettingSection title={t("settings:sections.memory")}>
+          <SettingsFields
+            value={memory}
+            fields={MEMORY_FIELDS}
+            onChange={update}
+          />
+        </SettingSection>
+      )}
+      {view !== "binding" && (
+        <SettingsCollection
+          title={t("custom.title")}
+          icon={Database}
+          index={selected}
+          onSelect={select}
+          open={view === "profile"}
+          onOpenChange={(open) => setView(open ? "profile" : "list")}
+          empty={t("common:empty")}
+          items={rows.map(([id, row]) => ({
+            id,
+            name: row.name,
+            subtitle: id,
+            status: { tone: "neutral", label: id },
+          }))}
+          add={
+            <ActionDialog
               title={t("custom.add")}
+              closeLabel={t("common:close")}
+              open={creating}
+              onOpenChange={setCreating}
+              trigger={
+                <button
+                  className="work-icon"
+                  aria-label={t("custom.add")}
+                  title={t("custom.add")}
+                >
+                  <Plus size={16} />
+                </button>
+              }
             >
-              <Plus size={16} />
-            </button>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!name.trim() || Object.hasOwn(profiles, id)) return;
+                  update({
+                    ...memory,
+                    profiles: {
+                      ...custom,
+                      [id]: { name: name.trim(), audience },
+                    },
+                  });
+                  setCreating(false);
+                  setId("");
+                  setName("");
+                }}
+              >
+                <label>
+                  {t("custom.id")}
+                  <input
+                    required
+                    pattern="[a-z][a-z0-9_\-]{0,63}"
+                    placeholder={t("custom.idPlaceholder")}
+                    value={id}
+                    onChange={(e) => setId(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("custom.name")}
+                  <input
+                    required
+                    maxLength={80}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </label>
+                <SettingRow label={t("custom.audience")}>
+                  <EnumControl
+                    label={t("custom.audience")}
+                    value={audience}
+                    onChange={setAudience}
+                    options={[
+                      { value: "personal", label: t("audience.personal") },
+                      { value: "shared", label: t("audience.session") },
+                    ]}
+                  />
+                </SettingRow>
+                <button
+                  className="primary"
+                  disabled={!id || !name.trim() || Object.hasOwn(profiles, id)}
+                >
+                  {t("custom.add")}
+                </button>
+              </form>
+            </ActionDialog>
           }
         >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!name.trim() || Object.hasOwn(profiles, id)) return;
-              update({
-                ...memory,
-                profiles: { ...custom, [id]: { name: name.trim(), audience } },
-              });
-              setCreating(false);
-              setId("");
-              setName("");
-            }}
-          >
-            <label>
-              {t("custom.id")}
-              <input
-                required
-                pattern="[a-z][a-z0-9_\-]{0,63}"
-                placeholder={t("custom.idPlaceholder")}
-                value={id}
-                onChange={(e) => setId(e.target.value)}
-              />
-            </label>
-            <label>
-              {t("custom.name")}
-              <input
-                required
-                maxLength={80}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <SettingRow label={t("custom.audience")}>
-              <SegmentedControl
-                label={t("custom.audience")}
-                value={audience}
-                onChange={setAudience}
-                options={[
-                  { value: "personal", label: t("audience.personal") },
-                  { value: "shared", label: t("audience.session") },
-                ]}
-              />
-            </SettingRow>
-            <button
-              className="primary"
-              disabled={!id || !name.trim() || Object.hasOwn(profiles, id)}
-            >
-              {t("custom.add")}
-            </button>
-          </form>
-        </ActionDialog>
-        {Object.entries(custom).map(([key, profile]) => {
-          const count = Object.values(bindings).filter(
-            (value) => value === key,
-          ).length;
-          return (
-            <SettingRow
-              key={key}
-              label={key}
-              help={[
-                t(
-                  profile.audience === "shared"
-                    ? "audience.session"
-                    : "audience.personal",
-                ),
-                t("sessionCount", { count }),
-                t("custom.removeHint"),
-              ].join(" · ")}
-            >
-              <div className="profile-toolbar">
-                <input
-                  aria-label={t("custom.displayNameOf", { key })}
-                  maxLength={80}
-                  value={profile.name}
-                  onChange={(e) =>
-                    update({
-                      ...memory,
-                      profiles: {
-                        ...custom,
-                        [key]: { ...profile, name: e.target.value },
-                      },
-                    })
-                  }
-                />
-                <IconButton
-                  label={t("custom.remove")}
-                  disabled={
-                    count > 0 ||
-                    config.adapters.some(
-                      (a) => a.type === "feishu" && a.memory_profile === key,
-                    )
-                  }
-                  onClick={() => {
-                    const next = { ...custom };
-                    delete next[key];
-                    update({ ...memory, profiles: next });
-                  }}
+          <div className="settings-rows">
+            {rows.slice(selected, selected + 1).map(([key, profile]) => {
+              const count = Object.values(bindings).filter(
+                (value) => value === key,
+              ).length;
+              return (
+                <SettingRow
+                  key={key}
+                  label={key}
+                  help={[
+                    t(
+                      profile.audience === "shared"
+                        ? "audience.session"
+                        : "audience.personal",
+                    ),
+                    t("sessionCount", { count }),
+                    t("custom.removeHint"),
+                  ].join(" · ")}
                 >
-                  <Trash2 size={16} />
-                </IconButton>
-              </div>
+                  <div className="profile-toolbar">
+                    <input
+                      aria-label={t("custom.displayNameOf", { key })}
+                      maxLength={80}
+                      value={profile.name}
+                      onChange={(e) =>
+                        update({
+                          ...memory,
+                          profiles: {
+                            ...custom,
+                            [key]: { ...profile, name: e.target.value },
+                          },
+                        })
+                      }
+                    />
+                    <IconButton
+                      label={t("custom.remove")}
+                      disabled={
+                        count > 0 ||
+                        config.adapters.some(
+                          (a) =>
+                            a.type === "feishu" && a.memory_profile === key,
+                        )
+                      }
+                      onClick={() => {
+                        const next = { ...custom };
+                        delete next[key];
+                        setView("list");
+                        update({ ...memory, profiles: next });
+                      }}
+                    >
+                      <Trash2 size={16} />
+                    </IconButton>
+                  </div>
+                </SettingRow>
+              );
+            })}
+          </div>
+        </SettingsCollection>
+      )}
+      {view !== "profile" && (
+        <SettingsCollection
+          title={t("bindings.title")}
+          index={sessionIds.indexOf(session)}
+          onSelect={(i) => setSession(sessionIds[i])}
+          open={view === "binding"}
+          onOpenChange={(open) => setView(open ? "binding" : "list")}
+          empty={t("common:empty")}
+          icon={Database}
+          items={sessionIds.map((key) => ({
+            id: key,
+            name: sessionTitle(key),
+            subtitle: profiles[bindings[key]]?.name ?? bindings[key] ?? key,
+            status: { tone: "neutral", label: key },
+          }))}
+        >
+          <div className="settings-rows">
+            <SessionPicker
+              client={client}
+              adapters={config.adapters}
+              suggestions={[
+                currentSession,
+                ...draftSessions,
+                ...Object.keys(bindings),
+              ]}
+              session={session}
+              onChange={setSession}
+            />
+            <SettingRow label={t("bindings.store")}>
+              <select
+                aria-label={t("bindings.store")}
+                value={bound}
+                disabled={!isMainSession(session)}
+                onChange={(e) => {
+                  const sessions = { ...bindings };
+                  if (e.target.value) sessions[session] = e.target.value;
+                  else delete sessions[session];
+                  update({ ...memory, sessions });
+                }}
+              >
+                <option value="">
+                  {t(personal ? "bindings.useDefault" : "bindings.none")}
+                </option>
+                {bound && !eligible.some(([key]) => key === bound) && (
+                  <option disabled value={bound}>
+                    {t("bindings.invalid", { store: bound })}
+                  </option>
+                )}
+                {eligible.map(([key, p]) => (
+                  <option key={key} value={key}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
             </SettingRow>
-          );
-        })}
-      </SettingSection>
-      <SettingSection title={t("bindings.title")}>
-        <SessionPicker
-          client={client}
-          adapters={config.adapters}
-          suggestions={[
-            currentSession,
-            ...draftSessions,
-            ...Object.keys(bindings),
-          ]}
-          session={session}
-          onChange={setSession}
-        />
-        <SettingRow label={t("bindings.store")}>
-          <select
-            aria-label={t("bindings.store")}
-            value={bound}
-            disabled={!isMainSession(session)}
-            onChange={(e) => {
-              const sessions = { ...bindings };
-              if (e.target.value) sessions[session] = e.target.value;
-              else delete sessions[session];
-              update({ ...memory, sessions });
-            }}
-          >
-            <option value="">
-              {t(personal ? "bindings.useDefault" : "bindings.none")}
-            </option>
-            {bound && !eligible.some(([key]) => key === bound) && (
-              <option disabled value={bound}>
-                {t("bindings.invalid", { store: bound })}
-              </option>
-            )}
-            {eligible.map(([key, p]) => (
-              <option key={key} value={key}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </SettingRow>
-        {Object.entries(bindings).map(([key, value]) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={key === session}
-            onClick={() => setSession(key)}
-          >
-            {sessionTitle(key)} · {profiles[value]?.name ?? value}
-          </button>
-        ))}
-      </SettingSection>
-      <SettingSection title={t("settings:sections.memory")}>
-        <SettingsFields
-          value={memory}
-          fields={MEMORY_FIELDS}
-          onChange={update}
-        />
-      </SettingSection>
+          </div>
+        </SettingsCollection>
+      )}
     </div>
   );
 }

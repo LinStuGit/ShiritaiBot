@@ -1,12 +1,11 @@
 import { AppearanceSettings } from "../features/settings/AppearanceSettings";
 import { dirtySettings } from "../providers/dirtySettings";
 import { LoadingBar } from "../components/LoadingBar";
-import { useCallback, useEffect, useState } from "react";
+import { lazy, useCallback, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../api/client";
-import { AppShell } from "../components/AppShell";
-import { ModernWorkspace } from "./ModernWorkspace";
+
 import { useWorkspaceAppearance } from "../providers/ThemeProvider";
 import type { Edition } from "../hooks/useAppearance";
 import {
@@ -18,19 +17,36 @@ import type { ChatWorkspaceProps } from "../components/ChatWorkspace";
 import { PageTabs } from "../components/PageTabs";
 import { CAPABILITY_TABS, type PageId } from "../navigation";
 import { FirstRunChecklist } from "../components/FirstRunChecklist";
-import { ChatWorkspace } from "../components/ChatWorkspace";
+
 import { desktop } from "../components/DesktopTitleBar";
 import { SaveBar } from "../components/SaveBar";
 import { SaveBar as ModernSaveBar } from "./SaveBar";
-import { UpdateDialog } from "../components/UpdateDialog";
+const UpdateDialog = lazy(async () => ({
+  default: (await import("../components/UpdateDialog")).UpdateDialog,
+}));
 import { isNewer } from "../lib/version";
 import { useHashRoute } from "../hooks/useHashRoute";
 import { useNotice } from "../hooks/useNotice";
-import { WorkspacePage } from "../router/WorkspacePage";
+
 import { useAuth } from "../providers/AuthProvider";
 import { useWorkspaceDraft } from "../providers/ConfigDraftProvider";
 import type { Action } from "../pages/common";
 
+const WorkspacePage = lazy(async () => ({
+  default: (await import("../router/WorkspacePage")).WorkspacePage,
+}));
+const ModernWorkspace = lazy(async () => ({
+  default: (await import("./ModernWorkspace")).ModernWorkspace,
+}));
+const ChatWorkspace = lazy(async () => ({
+  default: (await import("../components/ChatWorkspace")).ChatWorkspace,
+}));
+const AppShell = lazy(async () => ({
+  default: (await import("../components/AppShell")).AppShell,
+}));
+const LegacyPage = lazy(async () => ({
+  default: (await import("../router/LegacyPage")).LegacyPage,
+}));
 const MODE_KEY = "shiritaibot-mode";
 
 export function WorkspaceShell() {
@@ -65,7 +81,11 @@ export function WorkspaceShell() {
   useEffect(() => {
     if (!modern || location.hash !== hash) return;
     const canonical =
-      "#/" + (route.path === "chat" ? chatPath(session) : route.path);
+      "#/" +
+      (route.path === "chat" ? chatPath(session) : route.path) +
+      (route.settings && (route.field || route.view)
+        ? "?" + hash.split("?")[1]
+        : "");
     if (hash !== canonical) {
       history.replaceState(history.state, "", canonical);
       window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -303,17 +323,11 @@ export function WorkspaceShell() {
       <p className="muted">{t("workspace.retirement")}</p>
     </section>
   );
-  const content = (
-    <WorkspacePage
-      page={page}
-      modern={modern}
-      route={route}
-      session={session}
-      drafts={drafts}
-      navigate={navigate}
-      setSession={setSession}
-      act={act}
-    />
+  const pageProps = { page, session, drafts, navigate, act };
+  const content = modern ? (
+    <WorkspacePage {...pageProps} route={route} />
+  ) : (
+    <LegacyPage {...pageProps} setSession={setSession} />
   );
   const overlays = (
     <>
@@ -380,8 +394,9 @@ export function WorkspaceShell() {
           onSave={draft.dirty && !saving ? () => void save() : undefined}
         >
           {busy && <LoadingBar label={t("busy.working")} />}
-          {route.path === "settings/general" && appearance}
-          {page !== "chat" && content}
+          {route.path === "settings/appearance"
+            ? appearance
+            : page !== "chat" && content}
         </ModernWorkspace>
         {overlays}
       </>

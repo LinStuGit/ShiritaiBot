@@ -44,5 +44,11 @@
       "shortLabel": "Full access",
       "hint": "Tools at every risk level run without approval"
     }
+  },
+  "short": {
+    "deny": "Block",
+    "manual": "Manual",
+    "auto": "Auto",
+    "allow": "Allow"
   }
 }

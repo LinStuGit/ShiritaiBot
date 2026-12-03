@@ -20,7 +20,8 @@
     "dataDirectory": "Data directory",
     "chooseFolder": "Choose folder",
     "relaunch": "Restart ShiritaiBot",
-    "restartHint": "The new directory takes effect after restart. Existing data stays in its original folder."
+    "restartHint": "The new directory takes effect after restart. Existing data stays in its original folder.",
+    "launchAtLogin": "Launch at login"
   },
   "language": {
     "title": "Language",
@@ -43,10 +44,10 @@
     "title": "About tokens"
   },
   "personaTabs": {
-    "identity": "Identity and persona",
-    "context": "Conversation",
-    "groups": "Group chat",
-    "proactive": "Emotion and initiative"
+    "identity": "Identity",
+    "context": "Chat",
+    "groups": "Groups",
+    "proactive": "Initiative"
   },
   "sections": {
     "emotion": "Emotion (developer option)",

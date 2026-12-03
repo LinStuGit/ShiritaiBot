@@ -1,3 +1,4 @@
+import { Switch } from "../../ui/workspace";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -6,12 +7,12 @@ import type { ConfigPageProps } from "../../pages/common";
 import type { McpServerStatus } from "../../api/types";
 import { mcpFields, mcpSummary, createMcpServer } from "../../config/schema";
 import {
-  SplitPane,
+  SettingsCollection,
   useInstanceDraft,
   type InstanceStatus,
-} from "../../ui/SplitPane";
+} from "../../ui/SettingsCollection";
 import { HelpPopover, IconButton } from "../../ui/workspace";
-import { SettingsFields } from "./SettingsFields";
+import { InstanceFields } from "./SettingsFields";
 import { useWorkspaceDraft } from "../../providers/ConfigDraftProvider";
 
 function ServerDetails({ row }: { row: McpServerStatus }) {
@@ -108,11 +109,13 @@ export function McpSettings({
   }
   return (
     <>
-      <SplitPane
+      <SettingsCollection
         title={t("servers")}
         items={rows}
         index={index}
         onSelect={selection.selectIndex}
+        open={selection.open}
+        onOpenChange={selection.setOpen}
         empty={t("hint")}
         icon={Cable}
         add={
@@ -123,6 +126,20 @@ export function McpSettings({
             <Plus size={16} />
           </IconButton>
         }
+        rowActions={(i) => (
+          <Switch
+            label={items[i].id}
+            value={items[i].enabled}
+            onChange={(enabled) =>
+              setConfig({
+                ...config,
+                mcp_servers: items.map((row, j) =>
+                  j === i ? { ...row, enabled } : row,
+                ),
+              })
+            }
+          />
+        )}
         onRemove={selection.remove}
         actions={
           item && (
@@ -142,16 +159,14 @@ export function McpSettings({
         }
       >
         {item && (
-          <div className="settings-rows">
-            <SettingsFields
-              value={item}
-              fields={mcpFields(item)}
-              onChange={selection.edit}
-            />
-          </div>
+          <InstanceFields
+            value={item}
+            fields={mcpFields(item)}
+            onChange={selection.edit}
+          />
         )}
         {live && <ServerDetails row={live} />}
-      </SplitPane>
+      </SettingsCollection>
       {feed.error && (
         <p role="alert">{t("loadFailed", { error: feed.error.message })}</p>
       )}

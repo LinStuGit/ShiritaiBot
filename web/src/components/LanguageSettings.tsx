@@ -1,3 +1,6 @@
+import { IconButton, SettingRow, useModernWorkspace } from "../ui/workspace";
+import { SettingSection } from "../features/settings/SettingsFields";
+import { RotateCcw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
@@ -49,7 +52,44 @@ export function SessionLocaleList({
     queryKey: ["session-locales"],
     queryFn: () => client.sessionLocales(),
   });
+  const modern = useModernWorkspace();
   const rows = query.data ?? [];
+  if (modern)
+    return (
+      <SettingSection
+        title={t("language.overridesTitle")}
+        help={t("language.overridesHelp")}
+      >
+        {query.error ? (
+          <p role="alert">{t("language.loadFailed")}</p>
+        ) : rows.length ? (
+          rows.map((row) => (
+            <SettingRow
+              key={row.session}
+              label={sessionTitle(row.session)}
+              help={row.session}
+            >
+              <span>{LOCALE_NAMES[row.locale]}</span>
+              <IconButton
+                label={t("language.useDefault")}
+                onClick={() =>
+                  void act(
+                    () => client.clearSessionLocale(row.session),
+                    t("language.cleared", {
+                      session: sessionTitle(row.session),
+                    }),
+                  )
+                }
+              >
+                <RotateCcw size={14} />
+              </IconButton>
+            </SettingRow>
+          ))
+        ) : (
+          <p className="token-note">{t("language.overridesEmpty")}</p>
+        )}
+      </SettingSection>
+    );
   return (
     <div className="field full">
       <span className="field-name">{t("language.overridesTitle")}</span>

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionDialog, SettingRow } from "../../../ui/workspace";
-import { SegmentedControl } from "../../../ui/SegmentedControl";
+import { EnumControl } from "../../../ui/SegmentedControl";
 import type { ApiClient } from "../../../api/client";
 import type { PluginInfo } from "../../../api/types";
 
@@ -51,7 +51,7 @@ export function PluginInstallDialog({
           />
         </SettingRow>
         <SettingRow label={t("install.source")}>
-          <SegmentedControl
+          <EnumControl
             label={t("install.source")}
             value={source}
             onChange={setSource}
@@ -62,7 +62,7 @@ export function PluginInstallDialog({
           />
         </SettingRow>
         {source === "github" ? (
-          <SettingRow label={t("install.repo")} wide>
+          <SettingRow label={t("install.repo")}>
             <input
               aria-label={t("install.repo")}
               type="url"

@@ -1,9 +1,12 @@
-import { Monitor, Moon, Sun } from "lucide-react";
+import {
+  Monitor,
+  Moon,
+  Sun,
+  LayoutPanelLeft,
+  PanelsTopLeft,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { SettingRow } from "../../ui/workspace";
-import { SegmentedControl } from "../../ui/SegmentedControl";
 import type { Edition, Theme } from "../../hooks/useAppearance";
-
 export function AppearanceSettings({
   theme,
   onTheme,
@@ -15,38 +18,57 @@ export function AppearanceSettings({
 }) {
   const { t } = useTranslation("shell");
   return (
-    <section className="appearance-settings">
-      <h2>{t("workspace.theme")}</h2>
-      <SettingRow label={t("workspace.theme")}>
-        <SegmentedControl
-          label={t("workspace.theme")}
-          value={theme}
-          onChange={onTheme}
-          options={(
+    <div className="settings-stack">
+      <section className="settings-group">
+        <h2>{t("workspace.colorMode")}</h2>
+        <div className="setting-options">
+          {(
             [
-              { value: "light", icon: Sun },
-              { value: "dark", icon: Moon },
-              { value: "system", icon: Monitor },
+              { value: "system", Icon: Monitor },
+              { value: "light", Icon: Sun },
+              { value: "dark", Icon: Moon },
             ] as const
-          ).map(({ value, icon: Icon }) => ({
-            value,
-            icon: <Icon size={14} />,
-            label: t(`workspace.${value}`),
-          }))}
-        />
-      </SettingRow>
-      <SettingRow label={t("workspace.edition")}>
-        <SegmentedControl
-          label={t("workspace.edition")}
-          value="modern"
-          onChange={onEdition}
-          options={[
-            { value: "modern", label: t("workspace.modern") },
-            { value: "legacy", label: t("workspace.legacy") },
-          ]}
-        />
-      </SettingRow>
-      <small>{t("workspace.retirement")}</small>
-    </section>
+          ).map(({ value, Icon }) => (
+            <button
+              type="button"
+              key={value}
+              aria-pressed={theme === value}
+              onClick={() => onTheme(value)}
+            >
+              <span aria-hidden className={"theme-preview theme-" + value}>
+                <i />
+                <b />
+              </span>
+              <span>
+                <Icon size={15} />
+                {t(`workspace.${value}`)}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+      <section className="settings-group">
+        <h2>{t("workspace.edition")}</h2>
+        <div className="setting-options">
+          {(
+            [
+              { value: "modern", Icon: LayoutPanelLeft },
+              { value: "legacy", Icon: PanelsTopLeft },
+            ] as const
+          ).map(({ value, Icon }) => (
+            <button
+              type="button"
+              key={value}
+              aria-pressed={value === "modern"}
+              onClick={() => onEdition(value)}
+            >
+              <Icon size={18} />
+              {t(`workspace.${value}`)}
+            </button>
+          ))}
+        </div>
+        <small>{t("workspace.retirement")}</small>
+      </section>
+    </div>
   );
 }

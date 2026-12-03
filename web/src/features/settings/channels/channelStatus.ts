@@ -1,6 +1,6 @@
 import type { AdapterConfig, Health } from "../../../api/types";
 import i18n from "../../../i18n";
-import type { InstanceStatus } from "../../../ui/SplitPane";
+import type { InstanceStatus } from "../../../ui/SettingsCollection";
 
 export function sameApp(a: AdapterConfig, b?: AdapterConfig) {
   return (
