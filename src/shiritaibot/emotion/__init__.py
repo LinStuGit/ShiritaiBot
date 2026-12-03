@@ -174,31 +174,36 @@ class EmotionManager:
         await self.store.put(CARE_KIND, "owner", {"at": at})
 
     async def context(self, ctx: Context, cfg) -> str:
+        return (await self.context_entry(ctx, cfg))[0]
+
+    async def context_entry(self, ctx: Context, cfg) -> tuple[str, str]:
+        """(<emotion> block, key); the key ignores the "how long ago" wording.
+
+        Equal keys mean the model would read the same mood, tone and situation, so a
+        block already visible in the conversation need not be injected again.
+        """
         if not cfg.emotion.enabled:
-            return ""
+            return "", ""
         try:
             row = await self.store.get(state.KIND, state.read_key(ctx))
         except Exception as exc:
             log.debug("emotion.log.stateFailed", exc=exc)
-            return ""
+            return "", ""
         if not row:
-            return ""
+            return "", ""
         at = now().timestamp()
-        value = state.decay(
-            float(row.get("value", 0.0)),
-            float(row.get("updated", 0.0)),
-            cfg.emotion.persistence,
-            at,
-        )
-        return render(
-            group=ctx.group,
-            value=value,
-            affect=row.get("affect", ""),
-            situation=row.get("situation", ""),
-            updated=float(row.get("updated", 0.0)),
-            tone=cfg.emotion.tone,
-            at=at,
-        )
+        updated = float(row.get("updated", 0.0))
+        value = state.decay(float(row.get("value", 0.0)), updated, cfg.emotion.persistence, at)
+        fields = {
+            "group": ctx.group,
+            "value": value,
+            "affect": row.get("affect", ""),
+            "situation": row.get("situation", ""),
+            "updated": updated,
+            "tone": cfg.emotion.tone,
+        }
+        text = render(**fields, at=at)
+        return text, render(**fields, at=updated) if text else ""
 
     async def close(self) -> None:
         tasks, self.tasks = list(self.tasks), set()

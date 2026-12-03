@@ -23,6 +23,24 @@ def context_chars(messages: list[dict]) -> int:
     )
 
 
+async def visible_turns(store, session: str, memory_profile: str, turns) -> set[str]:
+    """Turns of the session whose messages are still inside the model-facing window."""
+    turns = [turn for turn in dict.fromkeys(turns) if turn]
+    if not turns:
+        return set()
+    key = memory_context_key(session, memory_profile)
+    epoch = await store.get("session_epoch", key)
+    state = await store.get("context_state", key) or {}
+    cutoff = max(epoch["seq"] if epoch else 0, state.get("seq", 0))
+    marks = ",".join("?" * len(turns))
+    rows = await store.query(
+        f"SELECT turn, MIN(seq) AS seq FROM messages WHERE session=? AND turn IN ({marks}) "
+        f"AND {MEMORY_PROFILE_FILTER} GROUP BY turn",
+        (session, *turns, memory_profile),
+    )
+    return {row["turn"] for row in rows if row["seq"] is not None and row["seq"] > cutoff}
+
+
 def dialogue_message(message: dict) -> dict:
     role, content = message["role"], message["content"]
     original = message.get("_original_content")

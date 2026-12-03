@@ -281,3 +281,87 @@ def test_rejected_prompt_cache_key_is_dropped_and_retried():
         assert "prompt_cache_key" in sent[0] and "prompt_cache_key" not in sent[1]
 
     asyncio.run(run())
+
+
+def test_short_term_and_emotion_blocks_are_not_repeated_while_visible(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from shiritaibot.agent import AgentRuntime
+    from shiritaibot.auth import Permissions
+    from shiritaibot.config import Settings
+    from shiritaibot.core import Context, EventBus, Reply
+    from shiritaibot.store import Store
+    from shiritaibot.tools import ToolRegistry
+
+    async def run():
+        config = SimpleNamespace(value=Settings.model_validate({
+            "policy": {"owner_default": {"mode": "agent"}},
+            "memory": {"inject": False},
+        }))
+        store = Store(tmp_path, EventBus())
+        await store.open()
+        registry = ToolRegistry(Permissions(config, store), store)
+        rows = [{
+            "id": "elsewhere", "session": "private:qq:9", "summary": "SUMMARY-ELSEWHERE",
+            "created": "2026-12-01T10:00:00+00:00",
+        }]
+
+        async def recent(**_):
+            return list(rows)
+
+        short_term = SimpleNamespace(recent=recent, enqueue=AsyncMock())
+        moods = iter([("<emotion>MOOD-A</emotion>", "a"), ("<emotion>MOOD-A</emotion>", "a"),
+                      ("<emotion>MOOD-B</emotion>", "b")])
+
+        async def context_entry(ctx, cfg):
+            return next(moods)
+
+        emotion = SimpleNamespace(
+            context_entry=context_entry, observe=AsyncMock(), close=AsyncMock()
+        )
+        inputs = []
+
+        async def complete(route, system, messages, tools, **kwargs):
+            inputs.append(messages[-1]["content"])
+            return Reply("ok", [])
+
+        runtime = AgentRuntime(
+            config, store, SimpleNamespace(complete=complete), registry, None, AsyncMock(),
+            short_term=short_term, emotion=emotion,
+        )
+        ctx = Context("web:owner", "owner", mode="agent", owner=True)
+
+        async def turn(text):
+            count = len(inputs)
+            await runtime.submit(ctx, text)
+            async with asyncio.timeout(5):
+                while True:
+                    turns = await store.list("turn")
+                    if len(inputs) > count and all(row.get("finished") for row in turns):
+                        return
+                    await asyncio.sleep(0.005)
+
+        try:
+            await turn("first")
+            first_turn = (await store.list("turn"))[0]["id"]
+            # The first turn's own summary is now available as well.
+            rows.append({
+                "id": first_turn, "session": "web:owner", "summary": "SUMMARY-OWN",
+                "created": "2026-12-01T11:00:00+00:00",
+            })
+            await turn("second")
+            await turn("third")
+        finally:
+            await runtime.close()
+            await store.close()
+
+        first, second, third = inputs
+        assert "SUMMARY-ELSEWHERE" in first and "MOOD-A" in first
+        # Already visible in the first turn's message, or the session's own visible turn.
+        assert "SUMMARY-ELSEWHERE" not in second and "SUMMARY-OWN" not in second
+        assert "MOOD-A" not in second
+        assert "MOOD-B" in third
+
+    asyncio.run(run())

@@ -14,7 +14,12 @@ from typing import Any, Awaitable, Callable
 from zoneinfo import ZoneInfo
 
 from shiritaibot.agent.commands import command
-from shiritaibot.agent.context import ContextManager, context_chars, dialogue_message
+from shiritaibot.agent.context import (
+    ContextManager,
+    context_chars,
+    dialogue_message,
+    visible_turns,
+)
 from shiritaibot.agent.execution import TurnExecution, TurnLimit, TurnState
 from shiritaibot.agent.goals import GOAL_USAGE, Goals, remaining
 from shiritaibot.agent.plan import attach_notes, plan_anchor, read_plan
@@ -28,6 +33,7 @@ from shiritaibot.core import (
     canonical,
     current_reply,
     delegated_workspace,
+    fingerprint,
     now,
     record_usage_for,
     uid,
@@ -46,7 +52,7 @@ from shiritaibot.proactive import (
     report_spec,
 )
 from shiritaibot.prompts import prompt as prompt_text
-from shiritaibot.store import owner_memory_scope
+from shiritaibot.store import memory_context_key, owner_memory_scope
 
 # Minimum Jev probability for Chat; the LLM router is likewise told to prefer Work.
 ROUTER_CHAT_THRESHOLD = 0.6
@@ -742,9 +748,9 @@ class AgentRuntime:
             system += (
                 prompt_text("INTERJECT")
             )
-        emotion_block = ""
+        emotion_block = emotion_key = ""
         if self.emotion and ctx.memory_profile == "default":
-            emotion_block = await self.emotion.context(ctx, cfg)
+            emotion_block, emotion_key = await self.emotion.context_entry(ctx, cfg)
             if not ctx.interject and not ctx.routine_event:
                 await self.emotion.observe(ctx, text)
         route = "agent" if attempt else await self.route(ctx, cfg, text)
@@ -879,8 +885,44 @@ class AgentRuntime:
         try:
             async with asyncio.timeout_at(execution.deadline):
                 zone = ZoneInfo(cfg.proactive.timezone)
-                blocks = [emotion_block] if emotion_block else []
                 private_memory = ctx.owner and ctx.mode == "agent" and not ctx.group
+                summaries = []
+                if private_memory and self.short_term:
+                    summaries = await self.short_term.recent(
+                        limit=5, memory_profile=ctx.memory_profile
+                    )
+                # Skip context the conversation window already shows: this session's own
+                # turns, summaries injected by a visible turn and an unchanged mood.
+                # Background and routine turns read a different slice of history.
+                injected_key = memory_context_key(ctx.session, ctx.memory_profile)
+                injected: dict = {}
+                if actor is not None and not ctx.background and not ctx.routine_event:
+                    injected = await self.store.get("context_injected", injected_key) or {}
+                    shown_summaries = injected.get("short_term", {})
+                    shown_emotion = injected.get("emotion") or {}
+                    visible = await visible_turns(
+                        self.store,
+                        ctx.session,
+                        ctx.memory_profile,
+                        [
+                            *shown_summaries.values(),
+                            shown_emotion.get("turn"),
+                            *(row["id"] for row in summaries if row.get("session") == ctx.session),
+                        ],
+                    )
+                    summaries = [
+                        row
+                        for row in summaries
+                        if not (row.get("session") == ctx.session and row["id"] in visible)
+                        and shown_summaries.get(row["id"]) not in visible
+                    ]
+                    if (
+                        emotion_block
+                        and shown_emotion.get("hash") == fingerprint(emotion_key)
+                        and shown_emotion.get("turn") in visible
+                    ):
+                        emotion_block = ""
+                blocks = [emotion_block] if emotion_block else []
                 shared_memory = cfg.shared_memory(ctx.memory_profile)
                 if cfg.memory.inject and (private_memory or shared_memory):
                     recall = MemoryRecall(self.memory_for(ctx.memory_profile))
@@ -893,10 +935,7 @@ class AgentRuntime:
                             shared=shared_memory,
                         )
                     )
-                if private_memory and self.short_term:
-                    summaries = await self.short_term.recent(
-                        limit=5, memory_profile=ctx.memory_profile
-                    )
+                if summaries:
                     blocks.append(recent_lines(summaries, zone))
                 user = {
                     "role": "user",
@@ -915,6 +954,27 @@ class AgentRuntime:
                 # Interject turns carry a synthetic observation, not something anyone said.
                 if not ctx.interject:
                     await append(user)
+                    if actor is not None and not ctx.background and not ctx.routine_event:
+                        shown = dict(injected.get("short_term", {}))
+                        shown.update((row["id"], ctx.turn) for row in summaries)
+                        emotion_shown = injected.get("emotion")
+                        if emotion_block:
+                            emotion_shown = {"hash": fingerprint(emotion_key), "turn": ctx.turn}
+                        elif not emotion_key:
+                            # A calm mood is never stated, so a later mood must be shown again.
+                            emotion_shown = None
+                        record = {
+                            "short_term": dict(list(shown.items())[-200:]),
+                            "emotion": emotion_shown,
+                        }
+                        previous = {
+                            "short_term": injected.get("short_term", {}),
+                            "emotion": injected.get("emotion"),
+                        }
+                        if record != previous:
+                            await self.store.put(
+                                "context_injected", injected_key, record, ctx.session
+                            )
                 history = [user]
                 context = ContextManager(self.store, self.llm)
                 chat_reply = None
