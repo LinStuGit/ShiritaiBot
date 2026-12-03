@@ -720,7 +720,9 @@ def create_app(
                         raise HTTPException(422, t("web.workspaceUnavailable"))
                 except (OSError, RuntimeError) as exc:
                     raise HTTPException(422, t("web.workspaceUnavailable")) from exc
-            await runtime.store.update_web_chat(session, None, None)
+            # A composer can select a workspace before its first message.
+            if await runtime.store.query("SELECT 1 FROM web_chat WHERE id=? AND deleted=1", (session,)):
+                await runtime.store.update_web_chat(session, None, None)
             if value:
                 await runtime.store.put("web_workspace", session, {"path": str(path)}, session)
             else:
@@ -803,6 +805,8 @@ def create_app(
         locale, _ = await runtime.runtime.session_locale(body.session)
         with use_locale(locale):
             if await runtime.plugins.hooks.dispatch(event):
+                # Consumed messages bypass the runtime's session registration.
+                await runtime.store.update_web_chat(body.session, None, None)
                 return {"status": "plugin"}
         return {
             "status": await runtime.runtime.submit(

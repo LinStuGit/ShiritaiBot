@@ -32,23 +32,30 @@ export function useChatOutbox(
     );
   }, [history, session, cache]);
 
-  function send(text: string, attachments: ChatAttachment[] = []) {
+  async function send(
+    text: string,
+    attachments: ChatAttachment[] = [],
+    prepareDraft?: () => Promise<void>,
+  ) {
+    let accepted = false;
+    async function submit(id?: string) {
+      if (prepareDraft) await prepareDraft();
+      const result = await client.sendMessage(
+        text,
+        session,
+        id,
+        attachments.map((file) => file.id),
+      );
+      accepted = true;
+      return result.status;
+    }
     // Settings commands use the alert path instead of adding an optimistic bubble.
     if (
       /^\/(?:model|persona|lang|tools|permissions|mode)\s+\S/i.test(text) ||
       /^\/grants\s+(?:revoke|撤销)/i.test(text) // i18n: ok
     ) {
-      void act(
-        () =>
-          client.sendMessage(
-            text,
-            session,
-            undefined,
-            attachments.map((file) => file.id),
-          ),
-        "",
-      );
-      return;
+      await act(() => submit(), "");
+      return accepted;
     }
     const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), (x) =>
       x.toString(16).padStart(8, "0"),
@@ -66,21 +73,16 @@ export function useChatOutbox(
       },
     ]);
     let status = "";
-    void act(async () => {
+    await act(async () => {
       try {
-        status = (
-          await client.sendMessage(
-            text,
-            session,
-            id,
-            attachments.map((file) => file.id),
-          )
-        ).status;
+        status = await submit(id);
       } catch (error) {
         cache.setQueryData<Outgoing[]>(key, (rows) =>
-          rows?.map((row) =>
-            row.localId === id ? { ...row, sendFailed: true } : row,
-          ),
+          prepareDraft
+            ? rows?.filter((row) => row.localId !== id)
+            : rows?.map((row) =>
+                row.localId === id ? { ...row, sendFailed: true } : row,
+              ),
         );
         throw error;
       }
@@ -103,6 +105,7 @@ export function useChatOutbox(
           rows?.filter((row) => !discard.has(row.localId)),
         );
     });
+    return accepted;
   }
   return { pending, send };
 }

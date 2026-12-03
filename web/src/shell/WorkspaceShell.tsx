@@ -68,16 +68,11 @@ export function WorkspaceShell() {
   const [restartInstance, setRestartInstance] = useState<string | null>(null);
   const [updateOpen, setUpdateOpen] = useState(false);
   const [mode, setMode] = useState<"console" | "chat">(() =>
-    localStorage.getItem(MODE_KEY) === "console"
-      ? "console"
-      : desktop || localStorage.getItem(MODE_KEY) === "chat"
-        ? "chat"
-        : "console",
+    localStorage.getItem(MODE_KEY) === "console" ? "console" : "chat",
   );
-  const [selectedSession, setSession] = useState(
-    () => sessionStorage.getItem("shiritaibot-chat-session") || "web:owner",
-  );
-  const session = (modern && route.session) || selectedSession;
+  const [selectedSession, setSession] = useState("");
+  const session =
+    modern && route.path === "chat" ? (route.session ?? "") : selectedSession;
   useEffect(() => {
     if (!modern || location.hash !== hash) return;
     const canonical =
@@ -94,11 +89,11 @@ export function WorkspaceShell() {
   const selectSession = useCallback(
     (id: string) => {
       setSession(id);
-      if (modern && route.session && route.session !== id) {
+      if (modern && route.path === "chat") {
         location.hash = "/" + chatPath(id);
       }
     },
-    [modern, route.session],
+    [modern, route.path],
   );
   const [drafts, setDrafts] = useState<string[]>([]);
   const queryClient = useQueryClient();
@@ -108,12 +103,8 @@ export function WorkspaceShell() {
   }, [mode]);
 
   useEffect(() => {
-    if (modern && route.session) setSession(route.session);
-  }, [modern, route.session]);
-
-  useEffect(() => {
-    sessionStorage.setItem("shiritaibot-chat-session", session);
-  }, [session]);
+    if (modern && route.path === "chat") setSession(route.session ?? "");
+  }, [modern, route.path, route.session]);
 
   const startConversation = useCallback(
     (id: string) => {
@@ -292,7 +283,7 @@ export function WorkspaceShell() {
     draftSessions: drafts,
     onOpenSettings: () => openConsole("settings"),
     setup:
-      desktop && savedSettings && session.startsWith("web:") ? (
+      desktop && savedSettings && (!session || session.startsWith("web:")) ? (
         <FirstRunChecklist
           config={savedSettings}
           compact
@@ -322,7 +313,13 @@ export function WorkspaceShell() {
       <p className="muted">{t("workspace.retirement")}</p>
     </section>
   );
-  const pageProps = { page, session, drafts, navigate, act };
+  const pageProps = {
+    page,
+    session: session || "web:owner",
+    drafts,
+    navigate,
+    act,
+  };
   const content = modern ? (
     <WorkspacePage {...pageProps} route={route} />
   ) : (

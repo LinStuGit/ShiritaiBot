@@ -117,6 +117,7 @@ export function Composer(props: ComposerProps) {
   return (
     <form
       className="thread-composer"
+      inert={props.submitting}
       onSubmit={(event) => {
         event.preventDefault();
         state.send();

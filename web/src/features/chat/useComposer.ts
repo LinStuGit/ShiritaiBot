@@ -30,6 +30,8 @@ export interface ComposerProps {
   act: Action;
   session: string;
   running?: boolean;
+  submitting?: boolean;
+  onConfigure?: (command: string) => void;
   onSend: (text: string, attachments?: ChatAttachment[]) => void;
 }
 
@@ -44,6 +46,7 @@ export function useComposer({
   act,
   session,
   running = false,
+  onConfigure,
   onSend,
 }: ComposerProps) {
   const [text, setText] = useState(() => readValue(draftKey(session)));
@@ -53,6 +56,7 @@ export function useComposer({
   const [uploading, setUploading] = useState(false);
   const [sendMode, setSendMode] = useState<SendMode>(readSendMode);
   const [model, setModel] = useState(() => readValue(modelKey(session)));
+  const [draftPreset, setDraftPreset] = useState<Preset>();
   const [dismissed, setDismissed] = useState(false);
   const [index, setIndex] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -73,8 +77,8 @@ export function useComposer({
   });
 
   useEffect(() => {
-    writeValue(draftKey(session), text);
-  }, [session, text]);
+    if (!onConfigure) writeValue(draftKey(session), text);
+  }, [session, text, onConfigure]);
 
   useEffect(() => {
     const element = inputRef.current;
@@ -114,7 +118,7 @@ export function useComposer({
   const serverPreset = tools.data?.policy?.risks
     ? matchPreset(tools.data.policy.risks)
     : "balanced";
-  const currentPreset = serverPreset;
+  const currentPreset = draftPreset ?? serverPreset;
   const presetLabel =
     currentPreset === "custom"
       ? i18n.t("composer:custom")
@@ -157,6 +161,11 @@ export function useComposer({
   function send() {
     const message = text.trim();
     if (uploading || (!message && !attachments.length)) return;
+    if (onConfigure) {
+      writeValue(modelKey(session), model);
+      onSend(message, attachments);
+      return;
+    }
     setLastSent(message);
     setText("");
     setAttachments([]);
@@ -200,14 +209,17 @@ export function useComposer({
 
   function chooseModel(id: string) {
     setModel(id);
+    const command = id ? `/model ${id}` : "/model default";
+    if (onConfigure) return onConfigure(command);
     writeValue(modelKey(session), id);
-    void act(
-      () => client.sendMessage(id ? `/model ${id}` : "/model default", session),
-      "",
-    );
+    void act(() => client.sendMessage(command, session), "");
   }
 
   function choosePreset(value: Preset) {
+    if (onConfigure) {
+      setDraftPreset(value);
+      return onConfigure(`/tools preset ${value}`);
+    }
     void act(() => client.sendMessage(`/tools preset ${value}`, session), "");
   }
 

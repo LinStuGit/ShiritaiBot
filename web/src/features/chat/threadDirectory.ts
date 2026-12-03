@@ -39,7 +39,7 @@ export function useThreadDirectory(
   );
   const titles = new Map(chats.data?.map((row) => [row.id, row]));
   const ids = new Set([
-    selected,
+    ...(selected ? [selected] : []),
     ...drafts,
     ...titles.keys(),
     ...(sessions.data ?? [])

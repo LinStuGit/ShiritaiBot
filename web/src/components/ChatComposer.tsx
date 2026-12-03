@@ -11,9 +11,8 @@ import {
   ShieldCheck,
   ListOrdered,
 } from "lucide-react";
-import type { ApiClient } from "../api/client";
+import type { ComposerProps } from "../features/chat/useComposer";
 import type { ChatAttachment } from "../api/types";
-import type { Action } from "../pages/common";
 import { ComposerSelect } from "./ComposerSelect";
 import { ChatContextMeter, ChatWorkspacePicker } from "./ChatComposerTools";
 import { configuredModelName, groupModels, modelNameById } from "../lib/models";
@@ -34,13 +33,7 @@ import {
 import { matchPreset } from "../lib/permissions";
 import i18n from "../i18n";
 
-export interface ChatComposerProps {
-  client: ApiClient;
-  act: Action;
-  session: string;
-  running?: boolean;
-  onSend: (text: string, attachments?: ChatAttachment[]) => void;
-}
+export type ChatComposerProps = ComposerProps;
 
 interface Queued {
   id: number;
@@ -53,6 +46,8 @@ export function ChatComposer({
   act,
   session,
   running = false,
+  submitting,
+  onConfigure,
   onSend,
 }: ChatComposerProps) {
   const [text, setText] = useState(() => readValue(draftKey(session)));
@@ -84,8 +79,8 @@ export function ChatComposer({
   });
 
   useEffect(() => {
-    writeValue(draftKey(session), text);
-  }, [session, text]);
+    if (!onConfigure) writeValue(draftKey(session), text);
+  }, [session, text, onConfigure]);
 
   useEffect(() => {
     const element = inputRef.current;
@@ -168,6 +163,11 @@ export function ChatComposer({
   function send() {
     const message = text.trim();
     if (uploading || (!message && !attachments.length)) return;
+    if (onConfigure) {
+      writeValue(modelKey(session), model);
+      onSend(message, attachments);
+      return;
+    }
     setLastSent(message);
     setText("");
     setAttachments([]);
@@ -205,15 +205,15 @@ export function ChatComposer({
 
   function chooseModel(id: string) {
     setModel(id);
+    const command = id ? `/model ${id}` : "/model default";
+    if (onConfigure) return onConfigure(command);
     writeValue(modelKey(session), id);
-    void act(
-      () => client.sendMessage(id ? `/model ${id}` : "/model default", session),
-      "",
-    );
+    void act(() => client.sendMessage(command, session), "");
   }
 
   function choosePreset(value: Preset) {
     setPreset(value);
+    if (onConfigure) return onConfigure(`/tools preset ${value}`);
     void act(() => client.sendMessage(`/tools preset ${value}`, session), "");
   }
 
@@ -284,6 +284,7 @@ export function ChatComposer({
   return (
     <form
       className="composer"
+      inert={submitting}
       onSubmit={(event) => {
         event.preventDefault();
         send();

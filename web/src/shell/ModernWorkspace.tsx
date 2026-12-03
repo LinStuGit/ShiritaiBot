@@ -63,9 +63,10 @@ export function ModernWorkspace({
   ...system
 }: Props) {
   const { t, i18n } = useTranslation(["shell", "chat", "common"]);
-  const { session, client, act, onSelectSession, draftSessions } = chat;
+  const { session, client, onSelectSession, draftSessions } = chat;
   const directory = useThreadDirectory(client, draftSessions, session);
   const threads = directory.chats.data;
+  const [newChatKey, setNewChatKey] = useState(0);
   const [rail, setRail] = useState(false),
     [drawer, setDrawer] = useState(false),
     [palette, setPalette] = useState(false);
@@ -128,7 +129,7 @@ export function ModernWorkspace({
     )
       return;
     const fallback = threads.find((row) => row.pinned) ?? threads[0];
-    const next = fallback?.id ?? "web:owner";
+    const next = fallback?.id ?? "";
     if (session !== next) onSelectSession(next);
   }, [route.path, threads, session, draftSessions, onSelectSession]);
   const go = (path: string) => {
@@ -137,11 +138,8 @@ export function ModernWorkspace({
     location.hash = "/" + path;
   };
   function newThread() {
-    const id = "web:" + Date.now();
-    void act(async () => {
-      await directory.update(id, {});
-      go(chatPath(id));
-    }, "");
+    setNewChatKey((key) => key + 1);
+    go("chat");
   }
   useEffect(() => {
     function key(event: KeyboardEvent) {
@@ -265,7 +263,9 @@ export function ModernWorkspace({
                 : route.group
                   ? tx("shell:workspace." + route.group.id)
                   : directory.titles.get(session)?.title ||
-                    sessionTitle(session)}
+                    (session
+                      ? sessionTitle(session)
+                      : t("chat:workspace.newChat"))}
             </h1>
             {route.group?.id === "library" && (
               <IconButton
@@ -285,7 +285,7 @@ export function ModernWorkspace({
           </header>
           {route.path === "chat" ? (
             <ThreadView
-              key={session}
+              key={session || newChatKey}
               {...chat}
               running={directory.running.has(session)}
               approvals={directory.pending.filter(

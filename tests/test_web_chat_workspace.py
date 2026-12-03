@@ -17,7 +17,8 @@ def test_workspace_suggestions_and_attachments(tmp_path, monkeypatch):
     custom = tmp_path / "projet"
     app = create_app(tmp_path / "data", token="test")
     with TestClient(app, headers={"Authorization": "Bearer test"}) as client:
-        url = "/api/web-chats/web:owner"
+        session = "web:prepared"
+        url = f"/api/web-chats/{session}"
         response = client.put(url + "/workspace", json={"path": str(custom)})
         assert response.json() == {
             "path": str(custom), "missing": True, "suggestions": [str(existing)],
@@ -30,16 +31,18 @@ def test_workspace_suggestions_and_attachments(tmp_path, monkeypatch):
         assert attachment.status_code == 200, attachment.text
         info = attachment.json()
         assert next(custom.glob(".shiritaibot-uploads/*/测试.txt")).read_bytes() == b"test"
-        body = {"text": "", "attachments": [info["id"]]}
+        assert session not in {row["id"] for row in client.get("/api/web-chats").json()}
+        body = {"text": "", "attachments": [info["id"]], "session": session}
         assert client.post("/api/messages", json={**body, "session": "web:other"}).status_code == 422
         assert client.post("/api/messages", json=body).status_code == 200
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
-            history = client.get("/api/history").json()
+            history = client.get("/api/history", params={"session": session}).json()
             if history:
                 break
             time.sleep(0.05)
         assert "测试.txt" in history[0]["content"]
+        assert session in {row["id"] for row in client.get("/api/web-chats").json()}
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             reset = client.put(url + "/workspace", json={"path": ""})

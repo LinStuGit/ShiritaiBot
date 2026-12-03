@@ -8,6 +8,7 @@ import { BrandWordmark } from "../../components/BrandWordmark";
 import { WelcomeAvatar } from "./avatar/WelcomeAvatar";
 import { MessageTimeline } from "./MessageTimeline";
 import { Composer } from "./Composer";
+import { NewChatComposer } from "./NewChatComposer";
 import { ApprovalBanner } from "./ApprovalBanner";
 import { useChatOutbox } from "../../hooks/useChatOutbox";
 import { ThreadPlan } from "./ThreadPlan";
@@ -21,12 +22,14 @@ export function ThreadView({
   approvals,
   setup,
   loadError,
+  onCreateSession,
 }: PageProps & {
   session: string;
   running: boolean;
   approvals: ApprovalRecord[];
   setup?: ReactNode;
   loadError?: string;
+  onCreateSession: (id: string) => void;
 }) {
   const { t } = useTranslation("chat");
   const [reviewing, setReviewing] = useState(false);
@@ -36,6 +39,7 @@ export function ThreadView({
   const history = useQuery({
     queryKey: ["history", session],
     queryFn: () => client.history(session),
+    enabled: Boolean(session),
     refetchInterval: 2500,
   });
   const preview = useQuery<HistoryMessage | null>({
@@ -99,10 +103,10 @@ export function ThreadView({
               {t("workspace.historyFailed", { error: history.error.message })}
             </p>
           )}
-          {history.isPending && !pending.length && (
+          {session && history.isPending && !pending.length && (
             <LoadingBar label={t("workspace.loading")} />
           )}
-          {history.isSuccess &&
+          {(!session || history.isSuccess) &&
             !messages.length &&
             !waiting &&
             !approvals.length && (
@@ -127,7 +131,7 @@ export function ThreadView({
               />
             )}
           </AnimatedItems>
-          <ThreadPlan client={client} session={session} />
+          {session && <ThreadPlan client={client} session={session} />}
           {waiting && (
             <span role="status" className="thread-waiting">
               <i aria-hidden="true" />
@@ -136,7 +140,13 @@ export function ThreadView({
           )}
         </div>
       </div>
-      {session.startsWith("web:") ? (
+      {!session ? (
+        <NewChatComposer
+          client={client}
+          act={act}
+          onCreateSession={onCreateSession}
+        />
+      ) : session.startsWith("web:") ? (
         <Composer
           client={client}
           act={act}

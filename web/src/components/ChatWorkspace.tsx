@@ -16,6 +16,7 @@ import { AgentTimeline } from "./AgentTimeline";
 import { ApprovalCard } from "./ApprovalCard";
 import { BrandWordmark } from "./BrandWordmark";
 import { ChatComposer } from "./ChatComposer";
+import { NewChatComposer } from "../features/chat/NewChatComposer";
 import { ChatSidebar } from "./ChatSidebar";
 import { useChatOutbox } from "../hooks/useChatOutbox";
 import { QueryErrorNotice } from "./QueryErrorNotice";
@@ -60,6 +61,7 @@ export function ChatWorkspace({
   setup,
 }: ChatWorkspaceProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [newChatKey, setNewChatKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
@@ -84,11 +86,13 @@ export function ChatWorkspace({
   const history = useQuery({
     queryKey: ["history", session],
     queryFn: () => client.history(session),
+    enabled: Boolean(session),
     refetchInterval: 2500,
   });
   const { data: plan } = useQuery({
     queryKey: ["task-plan", session],
     queryFn: () => client.taskPlan(session),
+    enabled: Boolean(session),
     refetchInterval: 10000,
   });
   const { data: preview } = useQuery<HistoryMessage | null>({
@@ -113,7 +117,7 @@ export function ChatWorkspace({
       ...(sessions.data ?? [])
         .map((row) => row.id)
         .filter((id) => !id.startsWith("web:")),
-      session,
+      ...(session ? [session] : []),
     ]),
   );
   const activity = sessionActivity(turns.data ?? []);
@@ -129,9 +133,8 @@ export function ChatWorkspace({
       return;
     const fallback =
       webChats.data.find((row) => row.pinned) ?? webChats.data[0];
-    if (fallback) onSelectSession(fallback.id);
-    else onCreateSession("web:" + Date.now());
-  }, [webChats.data, session, draftSessions, onSelectSession, onCreateSession]);
+    onSelectSession(fallback?.id ?? "");
+  }, [webChats.data, session, draftSessions, onSelectSession]);
   const running = runningSessions(turns.data ?? []);
   const pending = new Set(
     (approvals.data ?? [])
@@ -153,7 +156,7 @@ export function ChatWorkspace({
   const waiting =
     outgoing.some((row) => !row.sendFailed) || running.has(session);
   const empty =
-    history.data?.length === 0 &&
+    (!session || history.data?.length === 0) &&
     !outgoing.length &&
     !current.length &&
     !liveReply &&
@@ -225,12 +228,8 @@ export function ChatWorkspace({
         onDelete={removeChat}
         onSettings={onOpenSettings}
         onNew={() => {
-          setDrawerOpen(false);
-          const id = "web:" + Date.now();
-          void act(async () => {
-            await updateChat(id, {});
-            onSelectSession(id);
-          }, "");
+          setNewChatKey((key) => key + 1);
+          select("");
         }}
       />
       <main className="chat-main">
@@ -245,7 +244,7 @@ export function ChatWorkspace({
           </button>
           <h1>
             {titles.get(session)?.title ??
-              (session.startsWith("web:")
+              (!session || session.startsWith("web:")
                 ? i18n.t("chat:workspace.newChat")
                 : sessionTitle(session))}
           </h1>
@@ -268,7 +267,7 @@ export function ChatWorkspace({
                 })}
               />
             )}
-            {history.isPending && !outgoing.length && (
+            {session && history.isPending && !outgoing.length && (
               <LoadingBar label={i18n.t("chat:workspace.loading")} />
             )}
             {history.error && (
@@ -353,7 +352,14 @@ export function ChatWorkspace({
             )}
           </div>
         </div>
-        {session.startsWith("web:") ? (
+        {!session ? (
+          <NewChatComposer
+            key={newChatKey}
+            client={client}
+            act={act}
+            onCreateSession={onCreateSession}
+          />
+        ) : session.startsWith("web:") ? (
           <ChatComposer
             key={session}
             onSend={(message, attachments) => {

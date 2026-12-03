@@ -20,7 +20,7 @@ import { pageFromHash, type PageId } from "../navigation";
 import type { LucideIcon } from "lucide-react";
 
 export function chatPath(session: string) {
-  return "chat/" + encodeURIComponent(session);
+  return session ? "chat/" + encodeURIComponent(session) : "chat";
 }
 
 type Destination = [path: string, page: PageId, label?: string];
