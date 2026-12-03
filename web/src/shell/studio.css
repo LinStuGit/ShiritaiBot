@@ -85,7 +85,7 @@
   background: var(--bg-raised);
   overflow-y: auto;
 }
-.studio-brand strong {
+.studio-brand > .brand-name {
   font-size: 14px;
   flex: 1;
 }
@@ -231,7 +231,7 @@
   .studio-docked
   :is(
     .studio-threads,
-    .studio-brand strong,
+    .studio-brand > .brand-name,
     .studio-status small,
     .studio-new span,
     .studio-pages span,
@@ -310,6 +310,11 @@
 .thread-empty h2 {
   font-size: 18px;
   margin: 0;
+}
+.thread-empty > p {
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
 }
 .thread-plan li {
   display: flex;

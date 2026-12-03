@@ -203,7 +203,7 @@ export function AppShell({
           {children}
         </div>
         <footer>
-          ShiritaiBot <span>·</span> {t("footer.localData")}
+          <BrandWordmark /> <span>·</span> {t("footer.localData")}
           <span className="muted">{t("footer.tagline")}</span>
         </footer>
       </main>

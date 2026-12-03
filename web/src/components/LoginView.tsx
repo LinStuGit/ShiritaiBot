@@ -1,4 +1,5 @@
 import { LoadingBar } from "./LoadingBar";
+import { BrandWordmark } from "./BrandWordmark";
 import { useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -39,7 +40,9 @@ export function LoginView({
       <div className="brand-mark">
         <img src="/icon.png" alt="" />
       </div>
-      <h1>ShiritaiBot</h1>
+      <h1>
+        <BrandWordmark />
+      </h1>
       <p className="muted">{t("login.hint")}</p>
       <form onSubmit={submit}>
         <label>

@@ -22,6 +22,10 @@ const icon = dev ? join(root, "web", "public", "icon.png") : app.isPackaged
   : join(__dirname, "build", "icons", "icon.png");
 const startupUrl = pathToFileURL(startup);
 startupUrl.searchParams.set("icon", pathToFileURL(icon).href);
+const startupAssets = dev
+  ? join(root, "web", "public")
+  : join(runtime, "core", "web", "dist");
+startupUrl.searchParams.set("brand", pathToFileURL(join(startupAssets, "brand.css")).href);
 const releases = "https://github.com/ShiritaiBot-Devs/ShiritaiBot/releases/latest";
 const chinese = () => app.getLocale().startsWith("zh");
 let window;

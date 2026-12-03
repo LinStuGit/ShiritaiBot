@@ -11,6 +11,7 @@ import {
 import type { SessionGroupKey } from "../lib/sessions";
 import type { useThreadDirectory } from "../features/chat/threadDirectory";
 import { ChatSessionActions } from "../components/ChatSessionActions";
+import { BrandWordmark } from "../components/BrandWordmark";
 import { IconButton } from "../ui/workspace";
 import {
   features,
@@ -65,7 +66,7 @@ export function WorkspaceSidebar({
         ) : (
           <>
             <img src="/icon.png" alt="" width="24" height="24" />
-            <strong>ShiritaiBot</strong>
+            <BrandWordmark />
             <IconButton label={t("shell:workspace.find")} onClick={onSearch}>
               <Search size={16} />
             </IconButton>

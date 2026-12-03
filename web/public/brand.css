@@ -1,0 +1,19 @@
+@font-face {
+  font-family: "Manrope Variable";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("./fonts/manrope-latin-wght-normal.woff2") format("woff2");
+}
+
+.brand-name {
+  font-family: "Manrope Variable", "Noto Sans SC Variable", sans-serif;
+  font-weight: 850;
+  letter-spacing: -0.045em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.brand-name > span {
+  font-weight: 450;
+}

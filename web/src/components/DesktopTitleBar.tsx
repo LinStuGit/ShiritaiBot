@@ -1,6 +1,7 @@
 import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { BrandWordmark } from "./BrandWordmark";
 
 declare global {
   interface Window {
@@ -53,7 +54,7 @@ export function DesktopTitleBar() {
     <div className="desktop-titlebar">
       <span className="desktop-titlebar-brand">
         <img src="/icon.png" alt="" width={19} height={19} />
-        ShiritaiBot
+        <BrandWordmark />
       </span>
       {!desktop.nativeCaption && (
         <div className="desktop-window-actions">

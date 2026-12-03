@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { ApprovalRecord, HistoryMessage } from "../../api/types";
 import type { PageProps } from "../../pages/common";
 import { LoadingBar } from "../../components/LoadingBar";
+import { BrandWordmark } from "../../components/BrandWordmark";
 import { AgentTimeline } from "../../components/AgentTimeline";
 import { ChatComposer } from "../../components/ChatComposer";
 import { ApprovalCard } from "../../components/ApprovalCard";
@@ -107,7 +108,14 @@ export function ThreadView({
             !approvals.length && (
               <div className="thread-empty">
                 <img src="/icon.png" alt="" width="40" height="40" />
-                <h2>{assistantName}</h2>
+                <h2>
+                  {assistantName === "ShiritaiBot" ? (
+                    <BrandWordmark />
+                  ) : (
+                    assistantName
+                  )}
+                </h2>
+                <p>{t("workspace.greeting")}</p>
                 {setup}
               </div>
             )}
