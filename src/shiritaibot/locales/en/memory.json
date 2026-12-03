@@ -31,7 +31,8 @@
   },
   "transcript": {
     "owner": "Owner",
-    "user": "User"
+    "user": "User",
+    "line": "{speaker}: {text}"
   },
   "summaryInvalid": "Invalid short-term memory summary",
   "maintenance": {

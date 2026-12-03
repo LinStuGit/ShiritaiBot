@@ -76,6 +76,23 @@ def transcript(messages: list[dict], assistant_name: str, owner_name: str) -> li
     ]
 
 
+def clip_tool_records(records: list[dict], limit: int) -> list[dict]:
+    """Keep the head and tail of long tool results in summarization material (0 = keep)."""
+    for record in records:
+        if record["role"] != "tool" or not limit:
+            continue
+        content = record["content"]
+        if not isinstance(content, str):
+            content = canonical(content)
+        if len(content) > limit:
+            marker = "…"
+            tail = (limit - len(marker)) // 2
+            record["content"] = (
+                content[: limit - tail - 1] + marker + (content[-tail:] if tail else "")
+            )
+    return records
+
+
 class ContextManager:
     """A durable model-facing projection; the messages table is an immutable archive."""
 
@@ -170,25 +187,14 @@ class ContextManager:
                 while split < len(groups) and size(groups[split:]) + summary_limit > budget:
                     split += 1
                 if split or len(summary) > summary_limit:
-                    records = transcript(
-                        [m for group in groups[:split] for m in group],
-                        cfg.assistant_name,
-                        cfg.owner_name if owner else prompt_text("CONTEXT_ROLE_USER"),
+                    records = clip_tool_records(
+                        transcript(
+                            [m for group in groups[:split] for m in group],
+                            cfg.assistant_name,
+                            cfg.owner_name if owner else prompt_text("CONTEXT_ROLE_USER"),
+                        ),
+                        cfg.context.compression_tool_chars,
                     )
-                    limit = cfg.context.compression_tool_chars
-                    for record in records:
-                        if record["role"] == "tool" and limit:
-                            content = record["content"]
-                            if not isinstance(content, str):
-                                content = canonical(content)
-                            if len(content) > limit:
-                                marker = "…"
-                                tail = (limit - len(marker)) // 2
-                                record["content"] = (
-                                    content[: limit - tail - 1]
-                                    + marker
-                                    + (content[-tail:] if tail else "")
-                                )
                     material = canonical({"previous_summary": summary, "messages": records})
                     settings = cfg.model_copy(deep=True)
                     candidates = list(

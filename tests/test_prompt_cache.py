@@ -406,3 +406,64 @@ def test_pruning_rewrites_history_in_batches_not_every_step():
         assert all(len(m["content"]) == 2400 for m in history[-6:] if m["role"] == "tool")
 
     asyncio.run(run())
+
+
+def test_short_term_summaries_skip_the_model_for_short_turns_and_clip_tool_output(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from shiritaibot.config import Settings
+    from shiritaibot.core import EventBus, Reply
+    from shiritaibot.memory import ShortTermMemory
+    from shiritaibot.store import Store
+
+    async def run():
+        store = Store(tmp_path, EventBus())
+        await store.open()
+        llm = SimpleNamespace(complete=AsyncMock(return_value=Reply("model summary", [])))
+        memory = ShortTermMemory(store, llm, config=SimpleNamespace(value=Settings()))
+
+        def row(turn, status="completed"):
+            return {
+                "id": turn, "session": "web:owner", "turn_status": status, "loop": "main",
+                "memory_scope": "owner", "memory_profile": "default",
+                "assistant_name": "Bot", "owner_name": "Owner",
+            }
+
+        try:
+            await store.append("web:owner", "short", {
+                "role": "user", "content": "What time is it?\n<context>long context</context>",
+                "_original_content": "What time is it?",
+            })
+            await store.append("web:owner", "short", {"role": "assistant", "content": "3 pm."})
+            await memory.compress(row("short"))
+            llm.complete.assert_not_awaited()
+            saved = await store.get("short_term", "short")
+            first, second = saved["summary"].split("\n")
+            assert first.startswith("Owner") and first.endswith("What time is it?")
+            assert second.startswith("Bot") and second.endswith("3 pm.")
+
+            call = {"id": "c", "type": "function", "function": {"name": "probe", "arguments": "{}"}}
+            await store.append("web:owner", "tool", {"role": "user", "content": "Read it"})
+            await store.append("web:owner", "tool", {
+                "role": "assistant", "content": "", "tool_calls": [call],
+            })
+            await store.append("web:owner", "tool", {
+                "role": "tool", "tool_call_id": "c", "content": "y" * 50000,
+            })
+            await store.append("web:owner", "tool", {"role": "assistant", "content": "Done"})
+            await memory.compress(row("tool"))
+            # One request: the 50k output is clipped instead of split into chunks.
+            assert llm.complete.await_count == 1
+            material = llm.complete.await_args.args[2][0]["content"]
+            assert len(material) < 6000
+            assert (await store.get("short_term", "tool"))["summary"] == "model summary"
+
+            await store.append("web:owner", "failed", {"role": "user", "content": "Hi"})
+            await memory.compress(row("failed", "failed"))
+            assert llm.complete.await_count == 2
+        finally:
+            await store.close()
+
+    asyncio.run(run())

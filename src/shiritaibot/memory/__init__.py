@@ -4,7 +4,7 @@ import asyncio
 import json
 from datetime import timedelta
 
-from shiritaibot.agent.context import transcript
+from shiritaibot.agent.context import clip_tool_records, transcript
 from shiritaibot.core import Context, PublicError, canonical, now, record_usage_for
 from shiritaibot.core.logs import brief, describe_session, get_logger
 from shiritaibot.i18n import Text, t
@@ -15,6 +15,28 @@ from shiritaibot.store import MEMORY_PROFILE_FILTER, owner_memory_scope
 
 __all__ = ["MemoryManager", "MemoryRecall", "ShortTermMemory"]
 log = get_logger("memory.log.source")
+# A completed plain exchange this short is stored verbatim instead of summarized.
+DIRECT_SUMMARY_CHARS = 250
+
+
+def direct_summary(status: str, records: list[dict]) -> str | None:
+    """The exchange itself as its summary, when a model call would not shorten it."""
+    if status != "completed" or not records:
+        return None
+    lines = []
+    for record in records:
+        content = record.get("content")
+        if (
+            record["role"] not in {"user", "assistant"}
+            or record.get("tool_calls")
+            or not isinstance(content, str)
+        ):
+            return None
+        if content.strip():
+            lines.append(t("memory.transcript.line", speaker=record["speaker"], text=content.strip()))
+    if not lines or sum(len(record["content"]) for record in records) > DIRECT_SUMMARY_CHARS:
+        return None
+    return "\n".join(lines)
 
 
 class ShortTermMemory:
@@ -109,15 +131,17 @@ class ShortTermMemory:
         # Provider-specific opaque reasoning is not part of an episode summary.
         assistant_name = row.get("assistant_name", "ShiritaiBot")
         owner_name = row.get("owner_name", t("memory.transcript.owner"))
-        material_data = {
-            "status": row["turn_status"],
-            "messages": transcript(
-                [json.loads(m["data"]) for m in messages],
-                assistant_name,
-                owner_name,
-            ),
-        }
-        if row["session"].startswith("background:proactive:"):
+        records = transcript([json.loads(m["data"]) for m in messages], assistant_name, owner_name)
+        background = row["session"].startswith("background:proactive:")
+        summary = None if background else direct_summary(row["turn_status"], records)
+        if summary is not None:
+            await self.save(row, summary, assistant_name)
+            return
+        # Long tool output would otherwise split one turn into several summary calls.
+        cfg = self.config.value.with_session_routes(row["session"]) if self.config else None
+        clip_tool_records(records, cfg.context.compression_tool_chars if cfg else 4000)
+        material_data = {"status": row["turn_status"], "messages": records}
+        if background:
             event = await self.store.get(
                 "event", row["session"].removeprefix("background:proactive:")
             )
@@ -130,7 +154,6 @@ class ShortTermMemory:
         system = (
             prompt_text("MEMORY_COMPRESS", assistant_name=assistant_name, owner_name=owner_name)
         )
-        cfg = self.config.value.with_session_routes(row["session"]) if self.config else None
 
         async def summarize(content: str) -> str:
             async with asyncio.timeout(60):
@@ -149,7 +172,9 @@ class ShortTermMemory:
                 for offset in range(0, len(material), 16000)
             ]
             material = "\n".join(summaries)
-        summary = await summarize(material)
+        await self.save(row, await summarize(material), assistant_name)
+
+    async def save(self, row: dict, summary: str, assistant_name: str) -> None:
         await self.store.put(
             "short_term",
             row["id"],

@@ -29,7 +29,8 @@
   },
   "transcript": {
     "owner": "主人",
-    "user": "用户"
+    "user": "用户",
+    "line": "{speaker}：{text}"
   },
   "summaryInvalid": "短期记忆摘要无效",
   "maintenance": {
