@@ -72,6 +72,9 @@ SUBAGENT_DENIED_SUMMARY = "运行中以下操作因权限不足被拒绝：{deni
 SUBAGENT_TRUNCATED = (
     "\n\n[输出截断] 子进程输出超过 {limit} 字节，超出部分已丢弃，以上结果可能不完整。"
 )
+SUBAGENT_STDERR_TAIL = (
+    "\n\n[CLI 进程失败，stderr 尾部]\n{stderr}"
+)
 
 # subagent/native.py
 SUBAGENT_SYSTEM = "你是 ShiritaiBot 的子代理 {id}。请完成委派的任务并向主 Agent 汇报结果。"

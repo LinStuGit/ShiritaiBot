@@ -29,6 +29,7 @@ OUTPUT_LIMIT = 256000
 OUTPUT_LIMITS = {"claude_code": 16 * 1024 * 1024}
 STREAMED = {"codex", "deepseek_harness", "antigravity"}
 RESULT_LIMIT = 16000
+STDERR_TAIL = 2000
 TEXT_LIMIT = 256000
 
 
@@ -602,7 +603,7 @@ class SubagentManager:
                     question = await self.run_cli(row, config, workspace, prompt, resume)
                 if row["status"] == "needs_input" and question:
                     row["question"] = question[:2000]
-                # Raw stderr is deliberately not written into the activity feed.
+                # Raw stderr reaches the result only when a CLI run fails (run_cli).
         except asyncio.CancelledError:
             row["status"] = "cancelled"
             log.log(Text("subagent.log.cancelled", id=config.id), key[:8])
@@ -692,6 +693,10 @@ class SubagentManager:
             summary += prompt_text("SUBAGENT_DENIED", denied=denied)
             # A denial the agent could not work around means it is stuck, not done.
             question = question or prompt_text("SUBAGENT_DENIED_SUMMARY", denied=denied)
+        stderr = result["stderr"].strip()
+        if failed and stderr:
+            # Only on failure: the root cause is often only on stderr; success stays quiet.
+            summary += prompt_text("SUBAGENT_STDERR_TAIL", stderr=stderr[-STDERR_TAIL:])
         row.update(
             status="needs_input"
             if question
