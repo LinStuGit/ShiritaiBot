@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../api/client";
 import { AppShell } from "../components/AppShell";
-import { UnifiedWorkspace } from "../components/UnifiedWorkspace";
+import { ModernWorkspace } from "./ModernWorkspace";
 import { useWorkspaceAppearance } from "../providers/ThemeProvider";
 import type { Edition } from "../hooks/useAppearance";
 import {
@@ -345,7 +345,7 @@ export function WorkspaceShell() {
   if (modern)
     return (
       <>
-        <UnifiedWorkspace
+        <ModernWorkspace
           chat={chat}
           route={route}
           dirtyGroups={dirtySettings(draft.config, savedSettings)}
@@ -354,6 +354,8 @@ export function WorkspaceShell() {
           online={health.isSuccess && !restarting}
           version={health.data?.version ? "v" + health.data.version : ""}
           pending={pending}
+          restarting={restarting}
+          updateAvailable={updateCheck.data === true}
           restartDisabled={
             busy ||
             saving ||
@@ -382,7 +384,7 @@ export function WorkspaceShell() {
               view={route.path}
             />
           )}
-        </UnifiedWorkspace>
+        </ModernWorkspace>
         {overlays}
       </>
     );

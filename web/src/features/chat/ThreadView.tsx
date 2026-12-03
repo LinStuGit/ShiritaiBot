@@ -1,0 +1,144 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import type { ApprovalRecord, HistoryMessage } from "../../api/types";
+import type { PageProps } from "../../pages/common";
+import { LoadingBar } from "../../components/LoadingBar";
+import { AgentTimeline } from "../../components/AgentTimeline";
+import { ChatComposer } from "../../components/ChatComposer";
+import { ApprovalCard } from "../../components/ApprovalCard";
+import { useChatOutbox } from "../../hooks/useChatOutbox";
+import { ThreadPlan } from "./ThreadPlan";
+
+export function ThreadView({
+  client,
+  act,
+  session,
+  running,
+  approvals,
+  assistantName,
+  setup,
+  loadError,
+}: PageProps & {
+  session: string;
+  running: boolean;
+  approvals: ApprovalRecord[];
+  assistantName: string;
+  setup?: ReactNode;
+  loadError?: string;
+}) {
+  const { t } = useTranslation("chat");
+  const [reviewing, setReviewing] = useState(false);
+  const viewport = useRef<HTMLDivElement>(null),
+    stream = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const history = useQuery({
+    queryKey: ["history", session],
+    queryFn: () => client.history(session),
+    refetchInterval: 2500,
+  });
+  const preview = useQuery<HistoryMessage | null>({
+    queryKey: ["chat-reply", session],
+    enabled: false,
+  }).data;
+  const live =
+    preview &&
+    !history.data?.some((row) => row._stream_id === preview._stream_id)
+      ? preview
+      : null;
+  const { pending, send } = useChatOutbox(client, act, session, history.data);
+  const messages = [
+    ...(history.data ?? []),
+    ...pending,
+    ...(live ? [live] : []),
+  ];
+  const waiting = !live && (running || pending.some((row) => !row.sendFailed));
+  useLayoutEffect(() => {
+    const el = viewport.current,
+      content = stream.current;
+    if (!el || !content) return;
+    const scroll = () => {
+      if (follow.current) el.scrollTop = el.scrollHeight;
+    };
+    const observer = new ResizeObserver(scroll);
+    observer.observe(content);
+    scroll();
+    return () => observer.disconnect();
+  }, []);
+  async function resolve(id: string, allow: boolean) {
+    setReviewing(true);
+    try {
+      await act(
+        () => client.resolveApproval(id, allow),
+        t(allow ? "workspace.allowed" : "workspace.denied"),
+      );
+    } finally {
+      setReviewing(false);
+    }
+  }
+  return (
+    <>
+      <div
+        className="thread-viewport"
+        ref={viewport}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          follow.current =
+            el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+      >
+        <div className="thread-messages" ref={stream}>
+          {loadError && (
+            <p role="alert">
+              {t("workspace.webChatsFailed", { error: loadError })}
+            </p>
+          )}
+          {history.error && (
+            <p role="alert">
+              {t("workspace.historyFailed", { error: history.error.message })}
+            </p>
+          )}
+          {history.isPending && !pending.length && (
+            <LoadingBar label={t("workspace.loading")} />
+          )}
+          {history.isSuccess &&
+            !messages.length &&
+            !waiting &&
+            !approvals.length && (
+              <div className="thread-empty">
+                <img src="/icon.png" alt="" width="40" height="40" />
+                <h2>{assistantName}</h2>
+                {setup}
+              </div>
+            )}
+          <AgentTimeline client={client} history={messages} />
+          {approvals.map((row) => (
+            <ApprovalCard
+              key={row.id}
+              approval={row}
+              busy={reviewing}
+              onResolve={(allow) => void resolve(row.id, allow)}
+            />
+          ))}
+          <ThreadPlan client={client} session={session} />
+          {waiting && <LoadingBar compact label={t("workspace.waiting")} />}
+        </div>
+      </div>
+      {session.startsWith("web:") ? (
+        <ChatComposer
+          client={client}
+          act={act}
+          session={session}
+          assistantName={assistantName}
+          running={running}
+          onSend={(message, attachments) => {
+            follow.current = true;
+            send(message, attachments);
+          }}
+        />
+      ) : (
+        <p className="thread-readonly">{t("webOnly")}</p>
+      )}
+    </>
+  );
+}

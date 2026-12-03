@@ -1,0 +1,302 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { useTranslation } from "react-i18next";
+import { Menu, Settings, X } from "lucide-react";
+import type { PageProps } from "../pages/common";
+import { ThreadView } from "../features/chat/ThreadView";
+import { useThreadDirectory } from "../features/chat/threadDirectory";
+import { tx } from "../i18n";
+import { sessionTitle } from "../lib/sessions";
+import {
+  chatPath,
+  features,
+  settingsGroups,
+  type workspaceRoute,
+} from "../router/workspaceNavigation";
+import { IconButton, WorkspaceActionsHost, WorkspaceUI } from "../ui/workspace";
+import { CommandPalette } from "../ui/CommandPalette";
+import { WorkspaceSidebar } from "./WorkspaceSidebar";
+import { SystemRail, type SystemRailProps } from "./SystemRail";
+import "./studio.css";
+
+interface ThreadProps extends PageProps {
+  session: string;
+  assistantName: string;
+  draftSessions: string[];
+  setup?: ReactNode;
+  onSelectSession: (id: string) => void;
+  onCreateSession: (id: string) => void;
+  onForgetSession: (id: string) => void;
+}
+interface Props extends Omit<SystemRailProps, "openSettings"> {
+  chat: ThreadProps;
+  route: ReturnType<typeof workspaceRoute>;
+  children: ReactNode;
+  dirtyGroups: ReadonlySet<string>;
+  pending: number;
+  onSave?: () => void;
+}
+function entryLabel(page: string, alias?: string) {
+  if (alias) return tx("shell:workspace." + alias);
+  if (page === "skills" || page === "mcp")
+    return tx("shell:capabilities." + page);
+  return tx("shell:pages." + page + ".label");
+}
+export function ModernWorkspace({
+  route,
+  children,
+  dirtyGroups,
+  pending,
+  chat,
+  onSave,
+  ...system
+}: Props) {
+  const { t } = useTranslation(["shell", "chat", "common"]);
+  const {
+    session,
+    client,
+    act,
+    onCreateSession,
+    onSelectSession,
+    draftSessions,
+  } = chat;
+  const directory = useThreadDirectory(client, draftSessions, session);
+  const threads = directory.chats.data;
+  const [rail, setRail] = useState(false),
+    [drawer, setDrawer] = useState(false),
+    [palette, setPalette] = useState(false);
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const menu = useRef<HTMLButtonElement>(null);
+  const last = useRef(chatPath(session));
+  useEffect(() => {
+    if (!route.settings)
+      last.current = route.path === "chat" ? chatPath(session) : route.path;
+    setDrawer(false);
+  }, [route.path, route.settings, session]);
+  useEffect(() => {
+    if (
+      route.path !== "chat" ||
+      !threads ||
+      !session.startsWith("web:") ||
+      draftSessions.includes(session) ||
+      threads.some((row) => row.id === session)
+    )
+      return;
+    const fallback = threads.find((row) => row.pinned) ?? threads[0];
+    if (fallback) onSelectSession(fallback.id);
+    else onCreateSession("web:" + Date.now());
+  }, [
+    route.path,
+    threads,
+    session,
+    draftSessions,
+    onSelectSession,
+    onCreateSession,
+  ]);
+  const go = (path: string) => {
+    setPalette(false);
+    setDrawer(false);
+    location.hash = "/" + path;
+  };
+  function newThread() {
+    const id = "web:" + Date.now();
+    void act(async () => {
+      await directory.update(id, {});
+      go(chatPath(id));
+    }, "");
+  }
+  useEffect(() => {
+    function key(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        event.shiftKey ||
+        event.altKey ||
+        (!event.metaKey && !event.ctrlKey) ||
+        document.querySelector(
+          'dialog[open],[role="dialog"][data-state="open"],[role="menu"][data-state="open"]',
+        )
+      )
+        return;
+      const key = event.key.toLowerCase();
+      if (key === "s" && onSave) {
+        event.preventDefault();
+        onSave();
+        return;
+      }
+      if (
+        event.target instanceof HTMLElement &&
+        (event.target.isContentEditable ||
+          event.target.closest("input,textarea,select"))
+      )
+        return;
+      if (key === "k") {
+        event.preventDefault();
+        setPalette(true);
+      }
+      if (key === ",") {
+        event.preventDefault();
+        go("settings/general");
+      }
+      if (key === "n") {
+        event.preventDefault();
+        newThread();
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  const commands = [
+    ...[...features, ...settingsGroups].flatMap((group) =>
+      group.entries.map(([path, page, alias]) => ({
+        path,
+        label:
+          tx("shell:workspace." + group.id) +
+          (group.entries.length > 1 ? " · " + entryLabel(page, alias) : ""),
+        keywords: path + " " + entryLabel(page, alias),
+      })),
+    ),
+    ...directory.groups.flatMap((group) =>
+      group.items.map((item) => ({
+        path: chatPath(item.id),
+        label: item.title,
+        keywords: group.label + " " + item.id,
+      })),
+    ),
+  ];
+  const sidebar = (
+    <WorkspaceSidebar
+      route={route}
+      directory={directory}
+      dirty={dirtyGroups}
+      pending={pending}
+      go={go}
+      onBack={() => go(last.current)}
+      onSearch={() => {
+        setDrawer(false);
+        setPalette(true);
+      }}
+      onNew={newThread}
+      onDelete={async (id) => {
+        await directory.remove(id);
+        chat.onForgetSession(id);
+      }}
+      footer={
+        <SystemRail {...system} openSettings={() => go("settings/general")} />
+      }
+    />
+  );
+  const entries = route.group?.entries ?? [];
+  return (
+    <WorkspaceUI>
+      <div className="studio" data-rail={rail}>
+        <div className="studio-docked">{sidebar}</div>
+        <main className="studio-main">
+          <header className="studio-heading">
+            <button
+              type="button"
+              className="work-icon"
+              ref={menu}
+              aria-label={t("chat:workspace.sessions")}
+              onClick={() =>
+                matchMedia("(max-width:859px)").matches
+                  ? setDrawer(true)
+                  : setRail(!rail)
+              }
+            >
+              <Menu size={17} />
+            </button>
+            <h1>
+              {route.group
+                ? tx("shell:workspace." + route.group.id)
+                : directory.titles.get(session)?.title || sessionTitle(session)}
+            </h1>
+            {route.group?.id === "library" && (
+              <IconButton
+                label={t("workspace.storage")}
+                onClick={() =>
+                  go(
+                    route.page === "memory"
+                      ? "settings/storage"
+                      : "settings/" + route.page,
+                  )
+                }
+              >
+                <Settings size={16} />
+              </IconButton>
+            )}
+            <div className="studio-actions" ref={setHost} />
+          </header>
+          {route.path === "chat" ? (
+            <ThreadView
+              key={session}
+              {...chat}
+              running={directory.running.has(session)}
+              approvals={directory.pending.filter(
+                (row) => row.scope === session,
+              )}
+              loadError={directory.chats.error?.message}
+            />
+          ) : (
+            <div className="studio-scroll" key={route.path}>
+              <div className="studio-page" data-settings={route.settings}>
+                {entries.length > 1 && (
+                  <nav className="studio-tabs">
+                    {entries.map(([path, page, alias]) => (
+                      <button
+                        key={path}
+                        aria-current={route.path === path ? "page" : undefined}
+                        onClick={() => go(path)}
+                      >
+                        {entryLabel(page, alias)}
+                      </button>
+                    ))}
+                  </nav>
+                )}
+                <WorkspaceActionsHost.Provider value={host}>
+                  {children}
+                </WorkspaceActionsHost.Provider>
+              </div>
+            </div>
+          )}
+        </main>
+        {drawer && (
+          <Dialog.Root open onOpenChange={setDrawer}>
+            <Dialog.Portal>
+              <Dialog.Overlay className="work-overlay" />
+              <Dialog.Content
+                className="studio-drawer"
+                aria-describedby={undefined}
+                onCloseAutoFocus={(e) => {
+                  e.preventDefault();
+                  menu.current?.focus();
+                }}
+              >
+                <Dialog.Title className="sr-only">
+                  {t("chat:workspace.sessions")}
+                </Dialog.Title>
+                <Dialog.Close asChild>
+                  <button
+                    className="studio-drawer-close work-icon"
+                    aria-label={t("common:close")}
+                  >
+                    <X size={16} />
+                  </button>
+                </Dialog.Close>
+                {sidebar}
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        )}
+        {palette && (
+          <CommandPalette
+            commands={commands}
+            go={go}
+            onClose={() => setPalette(false)}
+          />
+        )}
+      </div>
+    </WorkspaceUI>
+  );
+}
