@@ -118,3 +118,76 @@ def test_anthropic_prefix_is_stable_across_tool_steps():
     _, first = request_payload("anthropic", "claude", "system", tool_loop(2), TOOLS, 1024)
     _, second = request_payload("anthropic", "claude", "system", tool_loop(3), TOOLS, 1024)
     assert strip(second)[: len(strip(first))] == strip(first)
+
+
+def test_plan_updates_append_to_the_tail_and_keep_the_system_prompt_stable(tmp_path):
+    import asyncio
+    from copy import deepcopy
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from shiritaibot.agent import AgentRuntime
+    from shiritaibot.agent.plan import update_plan
+    from shiritaibot.auth import Permissions
+    from shiritaibot.config import Settings
+    from shiritaibot.core import Context, EventBus, Reply, Tool
+    from shiritaibot.store import Store
+    from shiritaibot.tools import ToolRegistry
+
+    def call(key):
+        return {"id": key, "type": "function", "function": {"name": "probe", "arguments": "{}"}}
+
+    async def run():
+        config = SimpleNamespace(value=Settings.model_validate({
+            "policy": {"owner_default": {"mode": "agent"}},
+            "memory": {"inject": False},
+        }))
+        store = Store(tmp_path, EventBus())
+        await store.open()
+        plans = iter([
+            [{"id": "a", "title": "Alpha", "active_form": "Doing alpha", "status": "in_progress"}],
+            None,
+        ])
+
+        async def probe(ctx, args):
+            plan = next(plans)
+            if plan:
+                await update_plan(store, ctx, plan)
+            return "done"
+
+        registry = ToolRegistry(Permissions(config, store), store)
+        registry.add(Tool("probe", "Probe", {"type": "object"}, probe, "safe"))
+        requests = []
+        replies = iter([Reply("", [call("one")]), Reply("", [call("two")]), Reply("Finished", [])])
+
+        async def complete(route, system, messages, tools, **kwargs):
+            requests.append((system, deepcopy(messages)))
+            return next(replies)
+
+        runtime = AgentRuntime(
+            config, store, SimpleNamespace(complete=complete), registry, None, AsyncMock()
+        )
+        ctx = Context("web:owner", "owner", mode="agent", owner=True)
+        try:
+            await runtime.submit(ctx, "Do the work")
+            async with asyncio.timeout(5):
+                while True:
+                    turns = await store.list("turn")
+                    if len(requests) == 3 and turns and turns[0]["status"] == "completed":
+                        break
+                    await asyncio.sleep(0.005)
+        finally:
+            await runtime.close()
+            await store.close()
+
+        systems = {system for system, _ in requests}
+        assert len(systems) == 1 and "Alpha" not in systems.pop()
+        for (_, before), (_, after) in zip(requests, requests[1:]):
+            assert after[: len(before)] == before
+        # The plan appears once, right after the step that changed it.
+        assert "Alpha" not in str(requests[0][1])
+        assert requests[1][1][-1]["role"] == "user" and "Alpha" in requests[1][1][-1]["content"]
+        # An unchanged plan is not injected again.
+        assert str(requests[2][1]).count("Alpha") == 1
+
+    asyncio.run(run())

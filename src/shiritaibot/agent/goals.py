@@ -254,8 +254,13 @@ class Goals:
             attempt.seen = {key: item["round"] for key, item in inbox.items() if item["fresh"]}
             if not inbox and not goal["pending_subagents"]:
                 return ""
+            # `fresh` flips on acknowledgement; leaving it out keeps the text stable so the
+            # loop re-injects it only when runs or results actually change.
             return t("agent.goal.subagents", data=canonical({
-                "pending": list(goal["pending_subagents"]), "results": list(inbox.values()),
+                "pending": list(goal["pending_subagents"]),
+                "results": [
+                    {k: v for k, v in item.items() if k != "fresh"} for item in inbox.values()
+                ],
             }))
 
     async def ack_results(self, attempt):

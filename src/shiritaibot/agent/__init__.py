@@ -17,7 +17,7 @@ from shiritaibot.agent.commands import command
 from shiritaibot.agent.context import ContextManager, context_chars, dialogue_message
 from shiritaibot.agent.execution import TurnExecution, TurnLimit, TurnState
 from shiritaibot.agent.goals import GOAL_USAGE, Goals, remaining
-from shiritaibot.agent.plan import plan_anchor, read_plan
+from shiritaibot.agent.plan import attach_notes, plan_anchor, read_plan
 from shiritaibot.api.event import AgentResult, LLMRequest, LLMResponse, Turn
 from shiritaibot.config import is_feishu_session
 from shiritaibot.core import (
@@ -1008,6 +1008,12 @@ class AgentRuntime:
                 nudged = False
                 last_plan = None
                 last_plan_step = 0
+                # What the conversation already shows the model; step-varying state is
+                # appended to the tail only when it changes, never to the system prompt.
+                shown_plan: list | None = None
+                shown_subagents = ""
+                shown_revision = execution.revision
+                sent_tail: dict | None = None
                 async def checkpoint(messages, summary, through):
                     await self.store.put(
                         "turn_context", ctx.turn, {"summary": summary, "seq": through},
@@ -1019,7 +1025,12 @@ class AgentRuntime:
                     if chat_reply is None:
                         subagent_anchor = await self.goals.results(attempt) if attempt else ""
                         history.extend(await collect_steering())
-                        reminder = ""
+                        await execution.reduce(history, current_start, system + goal_anchor, checkpoint)
+                        if execution.revision != shown_revision:
+                            # Pruning or compaction may have dropped earlier notes.
+                            shown_plan, shown_subagents = None, ""
+                            shown_revision = execution.revision
+                        notes = []
                         if ctx.mode == "agent" and not (ctx.background or ctx.interject or ctx.routine_event):
                             plan = await read_plan(self.store, ctx.session, ctx.memory_profile)
                             anchors = goal_anchor + plan_anchor(plan)
@@ -1028,14 +1039,19 @@ class AgentRuntime:
                             elif step - last_plan_step == 6 and any(
                                 item["status"] in {"pending", "in_progress", "blocked"} for item in plan
                             ):
-                                reminder = "\n\n" + t("agent.execution.planReminder")
-                        anchors += ("\n\n" + subagent_anchor) if subagent_anchor else ""
-                        await execution.reduce(history, current_start, system + anchors, checkpoint)
+                                notes.append(t("agent.execution.planReminder"))
+                            if plan and plan != shown_plan:
+                                notes.insert(0, plan_anchor(plan))
+                            shown_plan = plan
+                        if subagent_anchor and subagent_anchor != shown_subagents:
+                            notes.append(subagent_anchor)
+                        shown_subagents = subagent_anchor
+                        attach_notes(history, notes, sent_tail)
                         execution.reserve_step(tool_free=not tools or actor is None or cfg.policy.max_steps == 1)
                         if attempt:
                             await self.goals.checkpoint_steps(attempt, execution.steps)
                         log.debug(Text("agent.log.step", value=step + 1, count=len(history)))
-                        request = LLMRequest(system + anchors + reminder, history, tools, route, step)
+                        request = LLMRequest(system + goal_anchor, history, tools, route, step)
                         if hooks is not None and hooks.has("llm_request"):
                             # Plugins edit a copy: the stored conversation never changes.
                             request.messages, request.tools = deepcopy(history), deepcopy(tools)
@@ -1051,6 +1067,7 @@ class AgentRuntime:
                             **web_context,
                             **({"on_text": preview} if stream_text else {}),
                         )
+                        sent_tail = history[-1] if history else None
                         if attempt:
                             await self.goals.ack_results(attempt)
                     else:

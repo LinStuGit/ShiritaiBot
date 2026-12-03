@@ -171,7 +171,9 @@ def test_goal_waits_for_subagents_and_judges_after_wake(tmp_path):
                 return Reply("", [tool_call("delegate")])
             if len(routes) == 2:
                 return Reply("Delegated", [])
-            assert "worker-status" in system and "worker-output" in system
+            # Subagent results arrive at the tail, leaving the cached system prompt intact.
+            assert "worker-output" not in system
+            assert "worker-status" in str(history[-1]) and "worker-output" in str(history[-1])
             return Reply("Verified", [])
 
         async def delegate(tool_ctx, args):

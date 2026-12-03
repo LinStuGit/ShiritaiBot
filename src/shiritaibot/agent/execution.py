@@ -43,6 +43,8 @@ class TurnExecution:
         self.compactions = 0
         self.summary = ""
         self.through = 0
+        # Bumped whenever reduce() rewrites earlier history, so callers can re-show notes.
+        self.revision = 0
         self.last_repeat = ""
         self.repeat_count = 0
 
@@ -102,6 +104,7 @@ class TurnExecution:
             except ValueError:
                 value = None
             artifact = value.get("artifact") if isinstance(value, dict) else None
+            self.revision += 1
             history[i] = {
                 **message,
                 "content": canonical({
@@ -150,12 +153,16 @@ class TurnExecution:
         through = max((m.get("_seq", 0) for m in older if m["role"] != "user"), default=0)
         projected = [
             *history[:start],
-            *(m for m in older if m["role"] == "user" and not m.get("_work_summary")),
+            *(
+                m for m in older
+                if m["role"] == "user" and not m.get("_work_summary") and not m.get("_runtime_note")
+            ),
             summary_message(summary),
             *history[cutoff:],
         ]
         await checkpoint(projected, summary, max(through, self.through))
         history[:] = projected
+        self.revision += 1
         self.summary, self.through = summary, max(through, self.through)
         if context_chars(history) + len(anchors) >= base * 2:
             raise TurnLimit("context")
