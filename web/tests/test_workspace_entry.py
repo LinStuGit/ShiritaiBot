@@ -7,7 +7,7 @@ from threading import Thread
 import unittest
 from urllib.parse import urlsplit
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 class StaticFiles(SimpleHTTPRequestHandler):
@@ -89,11 +89,11 @@ class WorkspaceEntryTest(unittest.TestCase):
                             thread = sidebar.locator(".studio-thread > button").first
                             self.assertLessEqual(thread.locator("span").first.bounding_box()["x"] - thread.bounding_box()["x"], 12)
                             page.locator(".studio-heading > button").click()
-                            self.assertEqual(sidebar.bounding_box()["width"], 52)
+                            expect(sidebar).to_have_css("width", "52px")
                             page.locator(".studio-heading > button").click()
                         page.keyboard.press("Control+k")
                         page.get_by_role("dialog").get_by_role("combobox").fill("Owner")
-                        page.get_by_role("option", name="Owner").click()
+                        page.get_by_role("option", name="Owner", exact=True).click()
                         page.locator(".thread-empty").wait_for()
                         self.assertIn("/api/history", requests)
                         self.assertIn("/api/task-plan", requests)
@@ -102,12 +102,10 @@ class WorkspaceEntryTest(unittest.TestCase):
                         fields = page.locator(".settings-group:visible .settings-rows").first
                         rows = fields.locator(".setting-row")
                         rows.first.wait_for()
-                        right_edges = []
-                        for row in rows.all():
-                            control = row.locator("input, select, textarea, [role=switch], [role=tablist]").first
-                            rect = control.bounding_box()
-                            self.assertIsNotNone(rect)
-                            right_edges.append(rect["x"] + rect["width"])
+                        right_edges = rows.evaluate_all("""rows => rows.map(row =>
+                            row.querySelector('input, select, textarea, [role=switch], [role=tablist]')
+                                .getBoundingClientRect().right
+                        )""")
                         self.assertGreaterEqual(len(right_edges), 6)
                         self.assertLess(max(right_edges) - min(right_edges), 2)
                         name_field = rows.first.get_by_role("textbox")
