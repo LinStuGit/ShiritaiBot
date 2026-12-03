@@ -8,6 +8,7 @@ ipcRenderer.on("desktop:inactive-traffic-lights", (_event, appearance) => {
 
 contextBridge.exposeInMainWorld("shiritaiDesktop", {
   platform: process.platform,
+  nativeCaption: process.platform === "win32",
   action: (name) => ipcRenderer.send("desktop:action", name),
   preferences: () => ipcRenderer.invoke("desktop:preferences"),
   savePreference: (key, value) => ipcRenderer.invoke("desktop:save-preferences", key, value),

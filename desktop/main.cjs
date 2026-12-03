@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, shell, Tray } = require("electron");
 const { spawn } = require("node:child_process");
 const { mkdirSync } = require("node:fs");
 const { mkdir, readFile, readdir } = require("node:fs/promises");
@@ -67,6 +67,7 @@ function savePreferences(patch) {
     const next = { ...preferences, ...patch };
     await writePreferences(app.getPath("userData"), next);
     preferences = next;
+    if (windows && window && !window.isDestroyed()) window.setTitleBarOverlay(captionOverlay());
   });
   saving = update.catch(console.error);
   return update;
@@ -137,6 +138,14 @@ function trusted(url) {
   return url === startupUrl.href || Boolean(origin && new URL(url).origin === origin);
 }
 
+function captionOverlay() {
+  const modern = preferences.webUi !== "legacy";
+  const dark = modern && (preferences.theme === "dark" ||
+    (preferences.theme === "system" && nativeTheme.shouldUseDarkColors));
+  return { height: modern ? 44 : 38, color: dark ? "#121214" : "#ffffff",
+    symbolColor: dark ? "#ececef" : "#242426" };
+}
+
 function createWindow() {
   window = new BrowserWindow({
     width: 1340,
@@ -149,7 +158,7 @@ function createWindow() {
     roundedCorners: true,
     ...(mac
       ? { titleBarStyle: "hidden", trafficLightPosition }
-      : { frame: false }),
+      : windows ? { titleBarStyle: "hidden", titleBarOverlay: captionOverlay() } : { frame: false }),
     webPreferences: {
       preload: join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -157,6 +166,11 @@ function createWindow() {
       sandbox: true,
     },
   });
+  if (windows) {
+    const updateCaption = () => window.setTitleBarOverlay(captionOverlay());
+    nativeTheme.on("updated", updateCaption);
+    window.once("closed", () => nativeTheme.off("updated", updateCaption));
+  }
   window.on("close", (event) => {
     if (!quitting) {
       event.preventDefault();

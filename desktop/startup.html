@@ -58,7 +58,7 @@
       showProgress("checking");
       desktop.onStartupProgress(showProgress);
       document.querySelector("img").src = new URLSearchParams(location.search).get("icon");
-      if (desktop.platform !== "darwin") {
+      if (desktop.platform !== "darwin" && !desktop.nativeCaption) {
         for (const [action, icon, label] of [
           ["minimize", "−", zh ? "最小化" : "Minimize"],
           ["maximize", "□", zh ? "最大化或还原" : "Maximize or restore"],

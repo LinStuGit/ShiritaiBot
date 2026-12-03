@@ -6,6 +6,7 @@ declare global {
   interface Window {
     shiritaiDesktop?: {
       platform: string;
+      nativeCaption?: boolean;
       action: (
         name:
           | "minimize"
@@ -54,32 +55,34 @@ export function DesktopTitleBar() {
         <img src="/icon.png" alt="" width={19} height={19} />
         ShiritaiBot
       </span>
-      <div className="desktop-window-actions">
-        <button
-          type="button"
-          aria-label={t("desktop.minimize")}
-          title={t("desktop.minimize")}
-          onClick={() => desktop.action("minimize")}
-        >
-          <Minus size={15} />
-        </button>
-        <button
-          type="button"
-          aria-label={t(maximized ? "desktop.restore" : "desktop.maximize")}
-          title={t(maximized ? "desktop.restore" : "desktop.maximize")}
-          onClick={() => desktop.action("maximize")}
-        >
-          {maximized ? <Copy size={13} /> : <Square size={12} />}
-        </button>
-        <button
-          type="button"
-          aria-label={t("desktop.close")}
-          title={t("desktop.close")}
-          onClick={() => desktop.action("close")}
-        >
-          <X size={16} />
-        </button>
-      </div>
+      {!desktop.nativeCaption && (
+        <div className="desktop-window-actions">
+          <button
+            type="button"
+            aria-label={t("desktop.minimize")}
+            title={t("desktop.minimize")}
+            onClick={() => desktop.action("minimize")}
+          >
+            <Minus size={15} />
+          </button>
+          <button
+            type="button"
+            aria-label={t(maximized ? "desktop.restore" : "desktop.maximize")}
+            title={t(maximized ? "desktop.restore" : "desktop.maximize")}
+            onClick={() => desktop.action("maximize")}
+          >
+            {maximized ? <Copy size={13} /> : <Square size={12} />}
+          </button>
+          <button
+            type="button"
+            aria-label={t("desktop.close")}
+            title={t("desktop.close")}
+            onClick={() => desktop.action("close")}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
