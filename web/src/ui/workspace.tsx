@@ -48,6 +48,33 @@ export function WorkspaceUI({ children }: { children: ReactNode }) {
     </ModernWorkspace.Provider>
   );
 }
+export function HelpPopover({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <button type="button" className="work-info" aria-label={label}>
+          <Info size={14} />
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          sideOffset={6}
+          collisionPadding={12}
+          className="work-help"
+          aria-label={label}
+        >
+          {children}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
 export function SettingRow({
   label,
   help,
@@ -63,30 +90,7 @@ export function SettingRow({
     <div className={"setting-row" + (wide ? " setting-wide" : "")}>
       <div className="setting-label">
         {label}
-        {help && (
-          <Popover.Root>
-            <Popover.Trigger asChild>
-              <button
-                type="button"
-                className="work-info"
-                aria-label={label}
-                title={help}
-              >
-                <Info size={14} />
-              </button>
-            </Popover.Trigger>
-            <Popover.Portal>
-              <Popover.Content
-                sideOffset={6}
-                collisionPadding={12}
-                className="work-help"
-                aria-label={label}
-              >
-                {help}
-              </Popover.Content>
-            </Popover.Portal>
-          </Popover.Root>
-        )}
+        {help && <HelpPopover label={label}>{help}</HelpPopover>}
       </div>
       <div className="setting-value">{children}</div>
     </div>

@@ -11,6 +11,7 @@ import { ModelsPage } from "../pages/ModelsPage";
 import { OverviewPage } from "../pages/OverviewPage";
 import { PluginsPage } from "../pages/PluginsPage";
 import { RoutinePage } from "../pages/RoutinePage";
+import { MonitorOverview } from "../features/monitor/MonitorOverview";
 import { RoutinesView } from "../features/routines/RoutinesView";
 import { MemoryBrowser } from "../features/library/memory/MemoryBrowser";
 import { MemoryStorage } from "../features/settings/storage/MemoryStorage";
@@ -57,6 +58,15 @@ export function WorkspacePage({
   const draft = useWorkspaceDraft();
   const savedSettings = draft.saved?.settings;
   const { t } = useTranslation("shell");
+  if (modern && route.path === "monitor/overview")
+    return (
+      <MonitorOverview
+        client={api}
+        act={act}
+        onNavigate={navigate}
+        config={savedSettings}
+      />
+    );
   if (modern && route.path === "library/memory")
     return <MemoryBrowser client={api} />;
   if (modern && page === "routine")
