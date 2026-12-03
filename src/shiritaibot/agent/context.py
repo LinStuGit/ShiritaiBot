@@ -93,6 +93,25 @@ def clip_tool_records(records: list[dict], limit: int) -> list[dict]:
     return records
 
 
+# Dropping one turn whenever a session reaches its limit changes the first message of
+# every later request, so no part of the history ever hits the provider's prompt cache.
+# Trimming instead drops down to a low watermark, leaving room for several turns to be
+# appended to an unchanged prefix before the window moves again.
+TRIM_TURNS = 0.2
+TRIM_CHARS = 0.75
+
+
+def trim_split(groups: list[list[dict]], size, max_turns: int, budget: int, extra: int = 0) -> int:
+    """Index of the first turn group to keep once the window is over its limits."""
+    if len(groups) + 1 <= max_turns and size(groups) + extra <= budget:
+        return 0
+    target = max(0, max_turns - 1 - max(1, int(max_turns * TRIM_TURNS)))
+    split = max(0, len(groups) - target)
+    while split < len(groups) and size(groups[split:]) + extra > budget * TRIM_CHARS:
+        split += 1
+    return split
+
+
 class ContextManager:
     """A durable model-facing projection; the messages table is an immutable archive."""
 
@@ -120,7 +139,14 @@ class ContextManager:
             "SELECT seq,turn,data FROM messages WHERE session=? AND seq>? AND turn!=? "
             f"AND {MEMORY_PROFILE_FILTER} AND COALESCE(json_extract(data,'$._command'),0)=0"
         )
-        args = (session, max(epoch_seq, state.get("seq", 0)), current_turn, memory_profile)
+        window = {}
+        if dialogue_only:
+            # Agent Chat keeps its own window start, independent of Work's cursor.
+            window = await self.store.get("dialogue_window", key) or {}
+            if window.get("epoch_seq", 0) != epoch_seq:
+                window = {}
+        start = max(epoch_seq, state.get("seq", 0), window.get("seq", 0))
+        args = (session, start, current_turn, memory_profile)
         if dialogue_only:
             rows = await self.store.query(
                 query
@@ -142,11 +168,14 @@ class ContextManager:
             )
             summaries = {row["id"]: json.loads(row["data"]) for row in projections}
         groups: list[list[dict]] = []
+        last_seq: list[int] = []
         previous = None
         for row in rows:
             if row["turn"] != previous:
                 groups.append([])
+                last_seq.append(row["seq"])
                 previous = row["turn"]
+            last_seq[-1] = row["seq"]
             data = json.loads(row["data"])
             projection = summaries.get(row["turn"])
             if projection and row["seq"] <= projection["seq"]:
@@ -173,9 +202,11 @@ class ContextManager:
         if dialogue_only:
             # Read the last saved summary without running compression or advancing Work's cursor.
             summary = summary[: min(4000, budget // 4)]
-            split = max(0, len(groups) + 1 - cfg.context.max_turns)
-            while split < len(groups) and size(groups[split:]) + len(summary) > budget:
-                split += 1
+            split = trim_split(groups, size, cfg.context.max_turns, budget, len(summary))
+            if split:
+                await self.store.put(
+                    "dialogue_window", key, {"seq": last_seq[split - 1], "epoch_seq": epoch_seq}
+                )
             groups = groups[split:]
         elif len(groups) + 1 > cfg.context.max_turns or size(groups) + len(summary) > budget:
             if cfg.context.strategy == "compress":
@@ -257,9 +288,7 @@ class ContextManager:
                         )
             else:
                 summary = ""
-                split = max(0, len(groups) + 1 - cfg.context.max_turns)
-                while split < len(groups) and size(groups[split:]) > budget:
-                    split += 1
+                split = trim_split(groups, size, cfg.context.max_turns, budget)
             if split or summary != state.get("summary", ""):
                 await self.store.put(
                     "context_state",

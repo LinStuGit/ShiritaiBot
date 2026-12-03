@@ -1,5 +1,7 @@
 """Prompt-cache friendly request construction."""
 
+import pytest
+
 from shiritaibot.llm import ANTHROPIC_BREAKPOINTS, request_payload
 
 TOOLS = [
@@ -572,3 +574,42 @@ def test_images_are_evicted_in_batches():
     assert changes <= len(refs) // 2
     assert retained(refs, 0) == set()
     assert retained(["a", "b", "a"], 1) == {"a"}
+
+
+@pytest.mark.parametrize("dialogue_only", [False, True])
+def test_discarded_history_moves_in_batches(tmp_path, dialogue_only):
+    import asyncio
+
+    from shiritaibot.agent.context import ContextManager
+    from shiritaibot.config import Settings
+    from shiritaibot.core import EventBus
+    from shiritaibot.store import Store
+
+    async def run():
+        cfg = Settings.model_validate({"context": {"strategy": "discard", "max_turns": 10,
+                                                   "keep_recent_turns": 2}})
+        store = Store(tmp_path, EventBus())
+        await store.open()
+        manager = ContextManager(store, None)
+        firsts = []
+        try:
+            for index in range(30):
+                incoming = {"role": "user", "content": f"message {index}"}
+                history = await manager.prepare(
+                    "web:owner", cfg, incoming, owner=True, current_turn=f"t{index}",
+                    dialogue_only=dialogue_only,
+                )
+                assert len(history) // 2 + 1 <= cfg.context.max_turns
+                if history:
+                    firsts.append(history[0]["content"])
+                await store.append("web:owner", f"t{index}", incoming)
+                await store.append(
+                    "web:owner", f"t{index}", {"role": "assistant", "content": f"reply {index}"}
+                )
+        finally:
+            await store.close()
+        moves = sum(a != b for a, b in zip(firsts, firsts[1:]))
+        # Sliding by one turn moved the window start on all of the last ~20 turns.
+        assert 2 <= moves <= 8, moves
+
+    asyncio.run(run())
