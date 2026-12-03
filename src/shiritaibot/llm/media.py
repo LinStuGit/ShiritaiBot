@@ -92,6 +92,23 @@ def model_image(data: bytes) -> str | None:
     return f"data:{sniff(prepared)};base64,{base64.b64encode(prepared).decode()}"
 
 
+
+def retained(refs: list[str], limit: int) -> set[str]:
+    """The images sent as pixels: the newest `limit`, evicted in batches.
+
+    Evicting one image whenever a new one arrives turns an earlier message from image into
+    caption text on every new picture, invalidating the cached prefix from there on.
+    Letting the count grow up to limit + batch - 1 and then dropping the oldest batch keeps
+    the rendered history unchanged between evictions.
+    """
+    newest = list(dict.fromkeys(reversed(refs)))
+    if limit <= 0:
+        return set()
+    batch = max(1, (limit + 1) // 2)
+    evicted = (len(newest) - limit) // batch * batch if len(newest) > limit else 0
+    return set(newest[: len(newest) - evicted])
+
+
 class ImageResolver:
     """One session's image refs for one call; downloads and captions persist across calls."""
 
@@ -253,8 +270,8 @@ class ImageResolver:
             for match in MEME_VIEW.finditer(m["content"])
         ]
         limit = self.cfg.vision.max_images
-        recent = set(list(dict.fromkeys(reversed(refs)))[:limit]) if native else set()
-        recent_views = set(list(dict.fromkeys(reversed(views)))[:limit]) if native else set()
+        recent = retained(refs, limit) if native else set()
+        recent_views = retained(views, limit) if native else set()
         result: list[dict] = []
         # Viewed memes follow the whole tool-result group as one user message, so
         # providers still see every tool result right after its call.

@@ -642,7 +642,7 @@
     },
     "max_images": {
       "label": "Max images sent directly per request",
-      "help": "Models that accept images only get this many of the most recent images in the context. Older ones are described or replaced with a placeholder, so the same images aren't sent every turn."
+      "help": "Models that accept images only get this many of the most recent images in the context. Older ones are described or replaced with a placeholder, so the same images aren't sent every turn. To keep the prompt cache valid, old images are dropped in batches, so up to about half again as many may be sent."
     }
   },
   "knowledge": {

@@ -555,3 +555,20 @@ def test_text_router_is_skipped_for_obvious_work(tmp_path):
             await store.close()
 
     asyncio.run(run())
+
+
+def test_images_are_evicted_in_batches():
+    from shiritaibot.llm.media import retained
+
+    refs, oldest = [], []
+    for index in range(12):
+        refs.append(f"r{index}")
+        kept = retained(refs, 4)
+        assert 4 <= len(kept) <= 5 or len(refs) < 4
+        assert f"r{index}" in kept
+        oldest.append(min(kept, key=lambda ref: int(ref[1:])))
+    # The oldest original image changes every second picture, not on every picture.
+    changes = sum(a != b for a, b in zip(oldest, oldest[1:]))
+    assert changes <= len(refs) // 2
+    assert retained(refs, 0) == set()
+    assert retained(["a", "b", "a"], 1) == {"a"}
