@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 import time
@@ -207,6 +208,29 @@ def mark_anthropic_cache(body: dict, ttl: str = "") -> dict:
                 remaining -= 1
                 break
     return body
+
+
+# Hosts known to accept `prompt_cache_key`; unknown compatible gateways may reject it.
+PROMPT_CACHE_KEY_HOSTS = {"api.openai.com"}
+
+
+def prompt_cache_key(scope: str, route: str) -> str:
+    """A stable, opaque routing key so requests sharing a prefix land on the same cache.
+
+    The session is hashed: the provider only needs equality, not the identifier itself.
+    """
+    return "srtb:" + hashlib.sha256(f"{scope}\0{route}".encode()).hexdigest()[:16]
+
+
+def accepts_prompt_cache_key(provider) -> bool:
+    if provider.protocol == PROTOCOL:
+        return True
+    if provider.protocol not in {"chat_completions", "responses"}:
+        return False
+    try:
+        return httpx.URL(provider.base_url).host in PROMPT_CACHE_KEY_HOSTS
+    except (httpx.InvalidURL, TypeError):
+        return False
 
 
 def request_payload(
@@ -810,6 +834,12 @@ class ProviderManager:
                     body.pop(field, None)
             if provider.protocol == "chat_completions" and "max_tokens" in model.extra_body:
                 body.pop("max_completion_tokens", None)
+            if accepts_prompt_cache_key(provider):
+                # A key set in the model's custom parameters wins.
+                body.setdefault(
+                    "prompt_cache_key",
+                    prompt_cache_key(scope or model_usage_session.get(), route),
+                )
             if subscription:
                 body = subscription_body(body, model.model)
             generation = body.get("generationConfig")
@@ -852,15 +882,29 @@ class ProviderManager:
                     headers["x-goog-api-key"] = token
                 elif token:
                     headers["Authorization"] = f"Bearer {token}"
-                async with self.semaphore:
-                    response = await self._generate(
+                async def generate(payload):
+                    return await self._generate(
                         provider,
                         path,
-                        body,
+                        payload,
                         headers,
                         model.extra_body.get("stream") is not False,
                         **({"on_text": on_text} if on_text else {}),
                     )
+
+                async with self.semaphore:
+                    try:
+                        response = await generate(body)
+                    except httpx.HTTPStatusError as exc:
+                        # Endpoints that do not know the cache key reject it as unknown.
+                        if not (
+                            "prompt_cache_key" in body
+                            and exc.response.status_code in {400, 422}
+                            and "prompt_cache_key" in exc.response.text
+                        ):
+                            raise
+                        body.pop("prompt_cache_key")
+                        response = await generate(body)
                 reply = parse_reply(protocol, model.model, response.json(), opaque_key=opaque_key)
                 if subscription:
                     self.subscriptions.clear_limit(provider.id, started)

@@ -191,3 +191,93 @@ def test_plan_updates_append_to_the_tail_and_keep_the_system_prompt_stable(tmp_p
         assert str(requests[2][1]).count("Alpha") == 1
 
     asyncio.run(run())
+
+
+def openai_client(base_url, extra_body=None, protocol="chat_completions"):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from shiritaibot.config import Settings
+    from shiritaibot.llm import ProviderManager
+
+    cfg = Settings.model_validate({
+        "providers": [{"id": "provider", "protocol": protocol, "base_url": base_url}],
+        "models": [{
+            "id": "chat", "provider": "provider", "model": "example",
+            "extra_body": extra_body or {},
+        }],
+        "routes": {"chat": ["chat"]},
+    })
+    client = ProviderManager(SimpleNamespace(value=cfg), AsyncMock(), AsyncMock())
+    client.vault.resolve.return_value = ""
+    return client
+
+
+def test_openai_requests_carry_a_stable_hashed_prompt_cache_key():
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    import httpx
+
+    async def bodies(client, scopes):
+        reply = httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+        client._generate = AsyncMock(return_value=reply)
+        result = []
+        try:
+            for scope in scopes:
+                await client.complete(
+                    "chat", "system", [{"role": "user", "content": "hi"}], [], scope=scope
+                )
+                result.append(client._generate.await_args.args[2])
+        finally:
+            await client.close()
+        return result
+
+    async def run():
+        first, again, other = await bodies(
+            openai_client("https://api.openai.com/v1"), ["private:qq:1", "private:qq:1", "web:owner"]
+        )
+        assert first["prompt_cache_key"] == again["prompt_cache_key"]
+        assert first["prompt_cache_key"] != other["prompt_cache_key"]
+        assert first["prompt_cache_key"].startswith("srtb:")
+        assert "qq" not in first["prompt_cache_key"]
+
+        (gateway,) = await bodies(openai_client("https://gateway.example.test/v1"), ["web:owner"])
+        assert "prompt_cache_key" not in gateway
+
+        (custom,) = await bodies(
+            openai_client("https://api.openai.com/v1", {"prompt_cache_key": "mine"}), ["web:owner"]
+        )
+        assert custom["prompt_cache_key"] == "mine"
+
+    asyncio.run(run())
+
+
+def test_rejected_prompt_cache_key_is_dropped_and_retried():
+    import asyncio
+
+    import httpx
+
+    async def run():
+        client = openai_client("https://api.openai.com/v1")
+        sent = []
+
+        async def generate(_provider, _path, body, *_args, **_kwargs):
+            sent.append(dict(body))
+            if "prompt_cache_key" in body:
+                request = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+                response = httpx.Response(
+                    400, text='{"error":"Unknown parameter: prompt_cache_key"}', request=request
+                )
+                raise httpx.HTTPStatusError("bad", request=request, response=response)
+            return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+        client._generate = generate
+        try:
+            reply = await client.complete("chat", "", [{"role": "user", "content": "hi"}], [])
+        finally:
+            await client.close()
+        assert reply.text == "OK"
+        assert "prompt_cache_key" in sent[0] and "prompt_cache_key" not in sent[1]
+
+    asyncio.run(run())
