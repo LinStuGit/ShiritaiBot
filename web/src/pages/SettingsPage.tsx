@@ -47,7 +47,8 @@ export function SettingsPage({
   setConfig,
   dirty,
   revision,
-}: ConfigPageProps & { dirty: boolean; revision?: string }) {
+  view,
+}: ConfigPageProps & { dirty: boolean; revision?: string; view?: string }) {
   const { t } = useTranslation("settings");
   const group = config.group_context;
   const setHeartflow = (heartflow: typeof group.heartflow) =>
@@ -56,22 +57,33 @@ export function SettingsPage({
     useState<(typeof SETTINGS_TABS)[number]["id"]>("general");
   return (
     <div className="settings-page">
-      <PageTabs
-        tabs={SETTINGS_TABS}
-        active={tab}
-        onSelect={setTab}
-        prefix="settings"
-        label={i18n.t("settings:tabsLabel")}
-      />
+      {!view && (
+        <PageTabs
+          tabs={SETTINGS_TABS}
+          active={tab}
+          onSelect={setTab}
+          prefix="settings"
+          label={i18n.t("settings:tabsLabel")}
+        />
+      )}
       <div
         className="panel settings-card"
-        role="tabpanel"
+        role={view ? undefined : "tabpanel"}
         id="settings-panel-general"
-        aria-labelledby="settings-tab-general"
-        hidden={tab !== "general"}
+        aria-labelledby={view ? undefined : "settings-tab-general"}
+        hidden={
+          view
+            ? !["settings/general", "settings/persona"].includes(view)
+            : tab !== "general"
+        }
       >
-        <DesktopSettings act={act} />
-        <section className="settings-group">
+        {(!view || view === "settings/general") && (
+          <DesktopSettings act={act} />
+        )}
+        <section
+          className="settings-group"
+          hidden={!!view && view !== "settings/general"}
+        >
           <h2>{t("language.title")}</h2>
           <div className="field-grid">
             {LANGUAGE_FIELDS.map((spec) => (
@@ -86,7 +98,10 @@ export function SettingsPage({
             <SessionLocaleList client={client} act={act} />
           </div>
         </section>
-        <section className="settings-group">
+        <section
+          className="settings-group"
+          hidden={!!view && view !== "settings/persona"}
+        >
           <h2>{i18n.t("settings:sections.identity")}</h2>
           <FieldForm
             value={config}
@@ -94,7 +109,10 @@ export function SettingsPage({
             onChange={setConfig}
           />
         </section>
-        <details className="settings-group">
+        <details
+          className="settings-group"
+          hidden={!!view && view !== "settings/general"}
+        >
           <summary>{i18n.t("settings:tokens.title")}</summary>
           <ul className="muted">
             {(["admin", "adapter", "napcat"] as const).map((token) => (
@@ -108,7 +126,10 @@ export function SettingsPage({
             ))}
           </ul>
         </details>
-        <section className="settings-group">
+        <section
+          className="settings-group"
+          hidden={!!view && view !== "settings/general"}
+        >
           <h2>{i18n.t("settings:sections.runtime")}</h2>
           <div className="field-grid">
             {BASIC_SETTINGS_FIELDS.filter((spec) => spec.key !== "persona").map(
@@ -125,7 +146,10 @@ export function SettingsPage({
             )}
           </div>
         </section>
-        <section className="settings-group">
+        <section
+          className="settings-group"
+          hidden={!!view && view !== "settings/persona"}
+        >
           <h2>{i18n.t("settings:sections.messageMerge")}</h2>
           <FieldForm
             value={config.policy}
@@ -133,7 +157,10 @@ export function SettingsPage({
             onChange={(policy) => setConfig({ ...config, policy })}
           />
         </section>
-        <section className="settings-group">
+        <section
+          className="settings-group"
+          hidden={!!view && view !== "settings/persona"}
+        >
           <h2>{i18n.t("settings:sections.outbound")}</h2>
           <FieldForm
             value={config}
@@ -141,14 +168,19 @@ export function SettingsPage({
             onChange={setConfig}
           />
         </section>
-        <HelpMenuSections
-          client={client}
-          value={config.help_menu_sections}
-          onChange={(help_menu_sections) =>
-            setConfig({ ...config, help_menu_sections })
-          }
-        />
-        <section className="settings-group">
+        {(!view || view === "settings/persona") && (
+          <HelpMenuSections
+            client={client}
+            value={config.help_menu_sections}
+            onChange={(help_menu_sections) =>
+              setConfig({ ...config, help_menu_sections })
+            }
+          />
+        )}
+        <section
+          className="settings-group"
+          hidden={!!view && view !== "settings/persona"}
+        >
           <h2>{i18n.t("settings:sections.context")}</h2>
           <div className="field-grid">
             <label className="field">
@@ -229,7 +261,10 @@ export function SettingsPage({
             }
           />
         </section>
-        <section className="settings-group">
+        <section
+          className="settings-group"
+          hidden={!!view && view !== "settings/persona"}
+        >
           <h2>{i18n.t("settings:sections.groupContext")}</h2>
           <FieldForm
             value={config.group_context}
@@ -266,19 +301,21 @@ export function SettingsPage({
             </>
           )}
         </section>
-        <ConfigTransfer
-          client={client}
-          act={act}
-          dirty={dirty}
-          revision={revision}
-        />
+        {(!view || view === "settings/general") && (
+          <ConfigTransfer
+            client={client}
+            act={act}
+            dirty={dirty}
+            revision={revision}
+          />
+        )}
       </div>
       <div
         className="panel settings-card"
-        role="tabpanel"
+        role={view ? undefined : "tabpanel"}
         id="settings-panel-persona"
-        aria-labelledby="settings-tab-persona"
-        hidden={tab !== "persona"}
+        aria-labelledby={view ? undefined : "settings-tab-persona"}
+        hidden={view ? view !== "settings/persona" : tab !== "persona"}
       >
         <section className="settings-group">
           <h2>{i18n.t("settings:sections.basePersona")}</h2>
@@ -356,12 +393,23 @@ export function SettingsPage({
       </div>
       <div
         className="panel settings-card"
-        role="tabpanel"
+        role={view ? undefined : "tabpanel"}
         id="settings-panel-extensions"
-        aria-labelledby="settings-tab-extensions"
-        hidden={tab !== "extensions"}
+        aria-labelledby={view ? undefined : "settings-tab-extensions"}
+        hidden={
+          view
+            ? ![
+                "settings/persona",
+                "settings/storage",
+                "settings/search",
+              ].includes(view)
+            : tab !== "extensions"
+        }
       >
-        <section className="settings-group">
+        <section
+          className="settings-group"
+          hidden={!!view && view !== "settings/search"}
+        >
           <h2>{i18n.t("settings:sections.webSearch")}</h2>
           <FieldForm
             value={config.web_search}
@@ -392,7 +440,10 @@ export function SettingsPage({
             }
           />
         </section>
-        <section className="settings-group">
+        <section
+          className="settings-group"
+          hidden={!!view && view !== "settings/storage"}
+        >
           <h2>{i18n.t("settings:sections.memory")}</h2>
           <FieldForm
             value={config.memory}
@@ -400,7 +451,10 @@ export function SettingsPage({
             onChange={(memory) => setConfig({ ...config, memory })}
           />
         </section>
-        <section className="settings-group">
+        <section
+          className="settings-group"
+          hidden={!!view && view !== "settings/persona"}
+        >
           <h2>{i18n.t("settings:sections.proactive")}</h2>
           <div className="field-grid">
             {PROACTIVE_FIELDS.map((spec) => (
@@ -420,7 +474,10 @@ export function SettingsPage({
             ))}
           </div>
         </section>
-        <section className="settings-group">
+        <section
+          className="settings-group"
+          hidden={!!view && view !== "settings/persona"}
+        >
           <h2>{i18n.t("settings:sections.emotion")}</h2>
           <FieldForm
             value={config.emotion}

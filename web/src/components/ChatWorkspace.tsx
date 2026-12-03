@@ -17,6 +17,7 @@ import { ApprovalCard } from "./ApprovalCard";
 import { BrandWordmark } from "./BrandWordmark";
 import { ChatComposer } from "./ChatComposer";
 import { ChatSidebar } from "./ChatSidebar";
+import type { ComponentProps } from "react";
 import { useChatOutbox } from "../hooks/useChatOutbox";
 import { QueryErrorNotice } from "./QueryErrorNotice";
 import type { Action } from "../pages/common";
@@ -47,6 +48,14 @@ export interface ChatWorkspaceProps {
   draftSessions: string[];
   onOpenSettings: () => void;
   setup?: ReactNode;
+  workspace?: NonNullable<ComponentProps<typeof ChatSidebar>["workspace"]> & {
+    title?: string;
+    content?: ReactNode;
+    path: string;
+    onChat: (id: string) => void;
+    collapsed: boolean;
+    toggle: () => void;
+  };
 }
 
 export function ChatWorkspace({
@@ -60,6 +69,7 @@ export function ChatWorkspace({
   draftSessions,
   onOpenSettings,
   setup,
+  workspace,
 }: ChatWorkspaceProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -171,7 +181,8 @@ export function ChatWorkspace({
     });
     observer.observe(stream);
     return () => observer.disconnect();
-  }, [session, empty]);
+  }, [session, empty, workspace?.path]);
+  useEffect(() => setDrawerOpen(false), [workspace?.path]);
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -191,6 +202,7 @@ export function ChatWorkspace({
 
   function select(id: string) {
     onSelectSession(id);
+    workspace?.onChat(id);
     setDrawerOpen(false);
   }
 
@@ -216,10 +228,25 @@ export function ChatWorkspace({
   }
 
   return (
-    <div className={"chat-workspace" + (drawerOpen ? " drawer-open" : "")}>
+    <div
+      className={
+        "chat-workspace" +
+        (workspace ? " unified-workspace" : "") +
+        (workspace?.collapsed ? " rail-closed" : "") +
+        (drawerOpen ? " drawer-open" : "")
+      }
+    >
+      {drawerOpen && workspace && (
+        <button
+          className="workspace-shade"
+          aria-label={i18n.t("chat:workspace.sessions")}
+          onClick={() => setDrawerOpen(false)}
+        />
+      )}
       <ChatSidebar
+        workspace={workspace}
         groups={groups}
-        selected={session}
+        selected={workspace?.title ? "" : session}
         running={running}
         pending={pending}
         onSelect={select}
@@ -231,7 +258,7 @@ export function ChatWorkspace({
           const id = "web:" + Date.now();
           void act(async () => {
             await updateChat(id, {});
-            onSelectSession(id);
+            select(id);
           }, "");
         }}
       />
@@ -241,135 +268,160 @@ export function ChatWorkspace({
             type="button"
             aria-label={i18n.t("chat:workspace.sessions")}
             className="icon-button chat-menu"
-            onClick={() => setDrawerOpen((open) => !open)}
+            onClick={() =>
+              workspace && matchMedia("(min-width: 860px)").matches
+                ? workspace.toggle()
+                : setDrawerOpen((open) => !open)
+            }
           >
             <Menu size={18} aria-hidden="true" />
           </button>
           <h1>
-            {titles.get(session)?.title ??
+            {workspace?.title ??
+              titles.get(session)?.title ??
               (session.startsWith("web:")
                 ? i18n.t("chat:workspace.newChat")
                 : sessionTitle(session))}
           </h1>
         </header>
-        <div
-          className="chat-scroll"
-          ref={scrollRef}
-          onScroll={(event) => {
-            const element = event.currentTarget;
-            stickRef.current =
-              element.scrollHeight - element.scrollTop - element.clientHeight <
-              80;
-          }}
-        >
-          <div className="chat-stream" key={session} ref={streamRef}>
-            {webChats.error && (
-              <QueryErrorNotice
-                message={i18n.t("chat:workspace.webChatsFailed", {
-                  error: webChats.error.message,
-                })}
-              />
-            )}
-            {history.isPending && !outgoing.length && (
-              <LoadingBar label={i18n.t("chat:workspace.loading")} />
-            )}
-            {history.error && (
-              <QueryErrorNotice
-                message={i18n.t("chat:workspace.historyFailed", {
-                  error: history.error.message,
-                })}
-              />
-            )}
-            {empty && (
-              <div className="chat-empty">
-                <div className="chat-greeting">
-                  <h2>
-                    Hi I'm <BrandWordmark />
-                  </h2>
-                  <p>{i18n.t("chat:workspace.greeting")}</p>
-                </div>
-                {setup}
-              </div>
-            )}
-            <AgentTimeline
-              client={client}
-              history={[
-                ...(history.data ?? []),
-                ...outgoing,
-                ...(liveReply ? [liveReply] : []),
-              ]}
-            />
-            {current.map((row) => (
-              <ApprovalCard
-                key={row.id}
-                approval={row}
-                busy={busy}
-                onResolve={(allow) => resolve(row.id, allow)}
-              />
-            ))}
-            {!!plan?.length && (
-              <section
-                className="chat-task-plan"
-                aria-label={i18n.t("chat:plan.title")}
-              >
-                <div className="chat-task-plan-header">
-                  <strong>{i18n.t("chat:plan.title")}</strong>
-                  <progress
-                    max={plan.length}
-                    value={
-                      plan.filter(
-                        ({ status }) =>
-                          status === "completed" || status === "skipped",
-                      ).length
-                    }
-                    aria-label={i18n.t("chat:plan.progress")}
-                  />
-                </div>
-                <ul>
-                  {plan.map(({ id, title, status, active_form }) => {
-                    const Icon = planIcons[status];
-                    return (
-                      <li key={id} data-status={status}>
-                        <Icon
-                          size={15}
-                          role="img"
-                          aria-label={i18n.t(`chat:plan.${status}`)}
-                        />
-                        <span>
-                          {status === "in_progress" ? active_form : title}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
-            {waiting && !liveReply && (
-              <div
-                className="chat-loading"
-                role="status"
-                aria-label={i18n.t("chat:workspace.replying")}
-              >
-                <LoadingBar compact label={i18n.t("chat:workspace.waiting")} />
-              </div>
-            )}
+        {workspace?.title ? (
+          <div className="workspace-scroll" key={workspace.path}>
+            <div
+              className={
+                "workspace-page" +
+                (workspace.settings ? " workspace-config" : "")
+              }
+            >
+              {workspace.content}
+            </div>
           </div>
-        </div>
-        {session.startsWith("web:") ? (
-          <ChatComposer
-            key={session}
-            onSend={(message, attachments) => {
-              stickRef.current = true;
-              send(message, attachments);
-            }}
-            client={client}
-            act={act}
-            session={session}
-            assistantName={assistantName}
-            running={running.has(session)}
-          />
         ) : (
-          <p className="muted chat-readonly">{i18n.t("chat:webOnly")}</p>
+          <>
+            <div
+              className="chat-scroll"
+              ref={scrollRef}
+              onScroll={(event) => {
+                const element = event.currentTarget;
+                stickRef.current =
+                  element.scrollHeight -
+                    element.scrollTop -
+                    element.clientHeight <
+                  80;
+              }}
+            >
+              <div className="chat-stream" key={session} ref={streamRef}>
+                {webChats.error && (
+                  <QueryErrorNotice
+                    message={i18n.t("chat:workspace.webChatsFailed", {
+                      error: webChats.error.message,
+                    })}
+                  />
+                )}
+                {history.isPending && !outgoing.length && (
+                  <LoadingBar label={i18n.t("chat:workspace.loading")} />
+                )}
+                {history.error && (
+                  <QueryErrorNotice
+                    message={i18n.t("chat:workspace.historyFailed", {
+                      error: history.error.message,
+                    })}
+                  />
+                )}
+                {empty && (
+                  <div className="chat-empty">
+                    <div className="chat-greeting">
+                      <h2>
+                        Hi I'm <BrandWordmark />
+                      </h2>
+                      <p>{i18n.t("chat:workspace.greeting")}</p>
+                    </div>
+                    {setup}
+                  </div>
+                )}
+                <AgentTimeline
+                  client={client}
+                  history={[
+                    ...(history.data ?? []),
+                    ...outgoing,
+                    ...(liveReply ? [liveReply] : []),
+                  ]}
+                />
+                {current.map((row) => (
+                  <ApprovalCard
+                    key={row.id}
+                    approval={row}
+                    busy={busy}
+                    onResolve={(allow) => resolve(row.id, allow)}
+                  />
+                ))}
+                {!!plan?.length && (
+                  <section
+                    className="chat-task-plan"
+                    aria-label={i18n.t("chat:plan.title")}
+                  >
+                    <div className="chat-task-plan-header">
+                      <strong>{i18n.t("chat:plan.title")}</strong>
+                      <progress
+                        max={plan.length}
+                        value={
+                          plan.filter(
+                            ({ status }) =>
+                              status === "completed" || status === "skipped",
+                          ).length
+                        }
+                        aria-label={i18n.t("chat:plan.progress")}
+                      />
+                    </div>
+                    <ul>
+                      {plan.map(({ id, title, status, active_form }) => {
+                        const Icon = planIcons[status];
+                        return (
+                          <li key={id} data-status={status}>
+                            <Icon
+                              size={15}
+                              role="img"
+                              aria-label={i18n.t(`chat:plan.${status}`)}
+                            />
+                            <span>
+                              {status === "in_progress" ? active_form : title}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                )}
+                {waiting && !liveReply && (
+                  <div
+                    className="chat-loading"
+                    role="status"
+                    aria-label={i18n.t("chat:workspace.replying")}
+                  >
+                    <LoadingBar
+                      compact
+                      label={i18n.t("chat:workspace.waiting")}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+            {session.startsWith("web:") ? (
+              <ChatComposer
+                key={session}
+                onSend={(message, attachments) => {
+                  stickRef.current = true;
+                  send(message, attachments);
+                }}
+                client={client}
+                act={act}
+                session={session}
+                assistantName={assistantName}
+                running={running.has(session)}
+              />
+            ) : (
+              <p className="muted chat-readonly">{i18n.t("chat:webOnly")}</p>
+            )}
+          </>
         )}
       </main>
     </div>

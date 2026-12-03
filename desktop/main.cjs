@@ -391,7 +391,9 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle("desktop:save-preferences", async (event, key, value) => {
       if (!validSender(event)) return;
       if ((key === "closeBehavior" && closeBehaviors.has(value)) ||
-        (key === "notifications" && typeof value === "boolean")) {
+        (key === "notifications" && typeof value === "boolean") ||
+        (key === "webUi" && ["modern", "legacy"].includes(value)) ||
+        (key === "theme" && ["system", "light", "dark"].includes(value))) {
         await savePreferences({ [key]: value });
       }
       return settings();

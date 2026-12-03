@@ -119,5 +119,46 @@
       "subtitle": "管理ShiritaiBot的各项设置。"
     }
   },
-  "documentTitle": "ShiritaiBot · 控制台"
+  "documentTitle": "ShiritaiBot · 控制台",
+  "workspace": {
+    "routines": "日程任务",
+    "library": "资料库",
+    "monitor": "运行监控",
+    "general": "通用",
+    "models": "模型与路由",
+    "channels": "通道连接",
+    "persona": "人设与交互",
+    "capabilities": "工具与权限",
+    "agents": "子代理与插件",
+    "storage": "存储与索引",
+    "reviews": "待审批",
+    "search": "网页搜索",
+    "find": "搜索会话、功能和设置",
+    "back": "返回工作台",
+    "next": "下一步",
+    "prev": "上一步",
+    "legacy": "旧版 UI",
+    "modern": "新版 UI",
+    "useLegacy": "使用旧版 UI",
+    "explore": "开始探索",
+    "edition": "WebUI 版本",
+    "retirement": "下个大版本可能会移除旧版 UI。",
+    "theme": "外观",
+    "light": "浅色",
+    "dark": "深色",
+    "system": "跟随系统",
+    "noResults": "没有匹配项",
+    "tour": {
+      "0": "ShiritaiBot WebUI 已全面升级。",
+      "1": "功能栏全面重构。",
+      "2": "深色与浅色模式切换。",
+      "3": "开始探索新的 ShiritaiBot WebUI。"
+    },
+    "detail": {
+      "0": "在同一个工作台继续对话、浏览资料和查看运行状态。",
+      "1": "日程任务、资料库和运行监控就在对话列表上方，设置在左下角。",
+      "2": "点击侧栏底部的主题图标切换外观，也可以跟随系统。",
+      "3": "你可以随时在设置中切换界面。下个大版本可能会移除旧版 UI。"
+    }
+  }
 }

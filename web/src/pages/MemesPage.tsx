@@ -20,7 +20,13 @@ const SOURCES: Record<string, string> = {
   manual: "memes:sources.manual",
 };
 
-export function MemesPage({ client, act, config, setConfig }: ConfigPageProps) {
+export function MemesPage({
+  client,
+  act,
+  config,
+  setConfig,
+  section,
+}: ConfigPageProps) {
   const meme = config.meme;
   const [category, setCategory] = useState("");
   const [draft, setDraft] = useState("");
@@ -39,207 +45,221 @@ export function MemesPage({ client, act, config, setConfig }: ConfigPageProps) {
 
   return (
     <>
-      <section className="panel">
-        <h2>{i18n.t("memes:title")}</h2>
-        <p className="muted">{i18n.t("memes:intro")}</p>
-        <FieldForm
-          value={meme}
-          fields={MEME_FIELDS}
-          onChange={(next) => setConfig({ ...config, meme: next })}
-        />
-      </section>
-      <section className="panel">
-        <div className="panel-head">
-          <h2>{i18n.t("memes:categories.title")}</h2>
-          <button
-            type="button"
-            disabled={meme.categories.length >= 30}
-            onClick={() =>
-              setCategories([
-                ...meme.categories,
-                { name: uniqueName(meme.categories), description: "" },
-              ])
-            }
-          >
-            <Plus size={16} />
-            {i18n.t("memes:categories.add")}
-          </button>
-        </div>
-        <p className="muted">{i18n.t("memes:categories.hint")}</p>
-        <div className="meme-categories">
-          {meme.categories.map((item, index) => {
-            const invalid = !CATEGORY_NAME.test(item.name);
-            const duplicate = meme.categories.some(
-              (other, position) =>
-                position !== index && other.name === item.name,
-            );
-            return (
-              <div className="meme-category" key={index}>
-                <input
-                  aria-label={i18n.t("memes:categories.nameLabel", {
-                    n: index + 1,
-                  })}
-                  aria-invalid={invalid || duplicate}
-                  value={item.name}
-                  onChange={(event) =>
-                    setCategories(
-                      meme.categories.map((row, position) =>
-                        position === index
-                          ? { ...row, name: event.target.value.trim() }
-                          : row,
-                      ),
-                    )
-                  }
-                />
-                <input
-                  aria-label={i18n.t("memes:categories.descriptionLabel", {
-                    n: index + 1,
-                  })}
-                  value={item.description}
-                  maxLength={200}
-                  placeholder={i18n.t(
-                    "memes:categories.descriptionPlaceholder",
-                  )}
-                  onChange={(event) =>
-                    setCategories(
-                      meme.categories.map((row, position) =>
-                        position === index
-                          ? { ...row, description: event.target.value }
-                          : row,
-                      ),
-                    )
-                  }
-                />
+      {section !== "data" && (
+        <>
+          <section className="panel">
+            <h2>{i18n.t("memes:title")}</h2>
+            <p className="muted">{i18n.t("memes:intro")}</p>
+            <FieldForm
+              value={meme}
+              fields={MEME_FIELDS}
+              onChange={(next) => setConfig({ ...config, meme: next })}
+            />
+          </section>
+          <section className="panel">
+            <div className="panel-head">
+              <h2>{i18n.t("memes:categories.title")}</h2>
+              <button
+                type="button"
+                disabled={meme.categories.length >= 30}
+                onClick={() =>
+                  setCategories([
+                    ...meme.categories,
+                    { name: uniqueName(meme.categories), description: "" },
+                  ])
+                }
+              >
+                <Plus size={16} />
+                {i18n.t("memes:categories.add")}
+              </button>
+            </div>
+            <p className="muted">{i18n.t("memes:categories.hint")}</p>
+            <div className="meme-categories">
+              {meme.categories.map((item, index) => {
+                const invalid = !CATEGORY_NAME.test(item.name);
+                const duplicate = meme.categories.some(
+                  (other, position) =>
+                    position !== index && other.name === item.name,
+                );
+                return (
+                  <div className="meme-category" key={index}>
+                    <input
+                      aria-label={i18n.t("memes:categories.nameLabel", {
+                        n: index + 1,
+                      })}
+                      aria-invalid={invalid || duplicate}
+                      value={item.name}
+                      onChange={(event) =>
+                        setCategories(
+                          meme.categories.map((row, position) =>
+                            position === index
+                              ? { ...row, name: event.target.value.trim() }
+                              : row,
+                          ),
+                        )
+                      }
+                    />
+                    <input
+                      aria-label={i18n.t("memes:categories.descriptionLabel", {
+                        n: index + 1,
+                      })}
+                      value={item.description}
+                      maxLength={200}
+                      placeholder={i18n.t(
+                        "memes:categories.descriptionPlaceholder",
+                      )}
+                      onChange={(event) =>
+                        setCategories(
+                          meme.categories.map((row, position) =>
+                            position === index
+                              ? { ...row, description: event.target.value }
+                              : row,
+                          ),
+                        )
+                      }
+                    />
+                    <span className="tag">
+                      {i18n.t("memes:count", { count: counts[item.name] ?? 0 })}
+                    </span>
+                    <button
+                      type="button"
+                      className="danger"
+                      aria-label={i18n.t("memes:categories.delete", {
+                        name: item.name,
+                      })}
+                      disabled={meme.categories.length <= 1}
+                      onClick={() =>
+                        setCategories(
+                          meme.categories.filter(
+                            (_, position) => position !== index,
+                          ),
+                        )
+                      }
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                    {(invalid || duplicate) && (
+                      <small role="alert">
+                        {invalid
+                          ? i18n.t("memes:categories.invalidName")
+                          : i18n.t("memes:categories.duplicate")}
+                      </small>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </>
+      )}
+      {section !== "settings" && (
+        <>
+          <section className="panel">
+            <div className="panel-head">
+              <h2>{i18n.t("memes:library.title")}</h2>
+              {listing.data && (
                 <span className="tag">
-                  {i18n.t("memes:count", { count: counts[item.name] ?? 0 })}
+                  {i18n.t("memes:library.usage", {
+                    count: listing.data.count,
+                    capacity: listing.data.capacity,
+                  })}{" "}
+                  {listing.data.index.model
+                    ? i18n.t("memes:library.indexed", {
+                        indexed: listing.data.index.indexed,
+                        pending: listing.data.index.pending,
+                      })
+                    : i18n.t("memes:library.noEmbedding")}
                 </span>
-                <button
-                  type="button"
-                  className="danger"
-                  aria-label={i18n.t("memes:categories.delete", {
-                    name: item.name,
-                  })}
-                  disabled={meme.categories.length <= 1}
-                  onClick={() =>
-                    setCategories(
-                      meme.categories.filter(
-                        (_, position) => position !== index,
-                      ),
-                    )
-                  }
-                >
-                  <Trash2 size={16} />
-                </button>
-                {(invalid || duplicate) && (
-                  <small role="alert">
-                    {invalid
-                      ? i18n.t("memes:categories.invalidName")
-                      : i18n.t("memes:categories.duplicate")}
-                  </small>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-      <section className="panel">
-        <div className="panel-head">
-          <h2>{i18n.t("memes:library.title")}</h2>
-          {listing.data && (
-            <span className="tag">
-              {i18n.t("memes:library.usage", {
-                count: listing.data.count,
-                capacity: listing.data.capacity,
-              })}{" "}
-              {listing.data.index.model
-                ? i18n.t("memes:library.indexed", {
-                    indexed: listing.data.index.indexed,
-                    pending: listing.data.index.pending,
-                  })
-                : i18n.t("memes:library.noEmbedding")}
-            </span>
-          )}
-        </div>
-        <UploadForm client={client} act={act} categories={meme.categories} />
-        <div
-          className="range-tabs"
-          role="group"
-          aria-label={i18n.t("memes:library.category")}
-        >
-          {[{ name: "", description: "" }, ...meme.categories].map((item) => (
-            <button
-              type="button"
-              key={item.name || "all"}
-              className={category === item.name ? "selected" : ""}
-              aria-pressed={category === item.name}
-              onClick={() => {
-                setCategory(item.name);
+              )}
+            </div>
+            <UploadForm
+              client={client}
+              act={act}
+              categories={meme.categories}
+            />
+            <div
+              className="range-tabs"
+              role="group"
+              aria-label={i18n.t("memes:library.category")}
+            >
+              {[{ name: "", description: "" }, ...meme.categories].map(
+                (item) => (
+                  <button
+                    type="button"
+                    key={item.name || "all"}
+                    className={category === item.name ? "selected" : ""}
+                    aria-pressed={category === item.name}
+                    onClick={() => {
+                      setCategory(item.name);
+                      setPage(1);
+                    }}
+                  >
+                    {item.name || i18n.t("memes:library.all")}
+                    {item.name && ` (${counts[item.name] ?? 0})`}
+                  </button>
+                ),
+              )}
+            </div>
+            <form
+              className="inline"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setQuery(draft.trim());
                 setPage(1);
               }}
             >
-              {item.name || i18n.t("memes:library.all")}
-              {item.name && ` (${counts[item.name] ?? 0})`}
-            </button>
-          ))}
-        </div>
-        <form
-          className="inline"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setQuery(draft.trim());
-            setPage(1);
-          }}
-        >
-          <input
-            aria-label={i18n.t("memes:search.label")}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder={i18n.t("memes:search.placeholder")}
-          />
-          <button type="submit">
-            <Search size={16} />
-            {i18n.t("memes:search.submit")}
-          </button>
-        </form>
-        {listing.error && (
-          <QueryErrorNotice
-            message={i18n.t("memes:loadFailed", {
-              error: listing.error.message,
-            })}
-          />
-        )}
-        {listing.data && !listing.data.items.length ? (
-          <EmptyState
-            text={
-              query || category
-                ? i18n.t("memes:noMatch")
-                : i18n.t("memes:empty")
-            }
-          />
-        ) : (
-          <div className="meme-grid">
-            {listing.data?.items.map((row) => (
-              <MemeCard
-                key={row.id + row.category + row.description}
-                client={client}
-                act={act}
-                row={row}
-                categories={meme.categories}
+              <input
+                aria-label={i18n.t("memes:search.label")}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder={i18n.t("memes:search.placeholder")}
               />
-            ))}
-          </div>
-        )}
-        {listing.data && (
-          <Pagination
-            label={i18n.t("memes:pages")}
-            page={listing.data.page}
-            total={listing.data.total}
-            pageSize={PAGE_SIZE}
-            onChange={setPage}
-            loading={listing.isFetching}
-          />
-        )}
-      </section>
+              <button type="submit">
+                <Search size={16} />
+                {i18n.t("memes:search.submit")}
+              </button>
+            </form>
+            {listing.error && (
+              <QueryErrorNotice
+                message={i18n.t("memes:loadFailed", {
+                  error: listing.error.message,
+                })}
+              />
+            )}
+            {listing.data && !listing.data.items.length ? (
+              <EmptyState
+                text={
+                  query || category
+                    ? i18n.t("memes:noMatch")
+                    : i18n.t("memes:empty")
+                }
+              />
+            ) : (
+              <div className="meme-grid">
+                {listing.data?.items.map((row) => (
+                  <MemeCard
+                    key={row.id + row.category + row.description}
+                    client={client}
+                    act={act}
+                    row={row}
+                    categories={meme.categories}
+                  />
+                ))}
+              </div>
+            )}
+            {listing.data && (
+              <Pagination
+                label={i18n.t("memes:pages")}
+                page={listing.data.page}
+                total={listing.data.total}
+                pageSize={PAGE_SIZE}
+                onChange={setPage}
+                loading={listing.isFetching}
+              />
+            )}
+          </section>
+        </>
+      )}{" "}
     </>
   );
 }

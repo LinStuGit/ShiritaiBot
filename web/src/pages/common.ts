@@ -17,6 +17,7 @@ export interface PageProps {
 }
 
 export interface ConfigPageProps extends PageProps {
+  section?: "settings" | "data";
   config: Settings;
   setConfig: (next: Settings) => void;
 }

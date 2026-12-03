@@ -16,7 +16,9 @@ declare global {
           | "relaunch",
       ) => void;
       preferences: () => Promise<DesktopPreferences>;
-      savePreference: <K extends "closeBehavior" | "notifications">(
+      savePreference: <
+        K extends "closeBehavior" | "notifications" | "webUi" | "theme",
+      >(
         key: K,
         value: DesktopPreferences[K],
       ) => Promise<DesktopPreferences>;
@@ -28,6 +30,8 @@ declare global {
 }
 
 export interface DesktopPreferences {
+  webUi: "modern" | "legacy" | "welcome";
+  theme: "system" | "light" | "dark";
   closeBehavior: "ask" | "quit" | "tray";
   notifications: boolean;
   dataDirectory: string;

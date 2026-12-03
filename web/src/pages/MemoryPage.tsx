@@ -307,184 +307,196 @@ export function MemoryPage(props: SessionConfigPageProps) {
 
   return (
     <>
-      <MemorySettings {...props} />
-      <section className="panel">
-        <h2>{i18n.t("memory:browse.title")}</h2>
-        <div className="memory-browser-filters">
-          <select
-            aria-label={i18n.t("memory:browse.store")}
-            value={profile}
-            onChange={(event) => {
-              setProfile(event.target.value);
-              setPage(1);
-              setOpen("");
-            }}
-          >
-            {(
-              profiles.data ?? [
-                { id: "default", name: i18n.t("memory:profiles.default") },
-              ]
-            ).map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name}
-              </option>
-            ))}
-          </select>
-          <div
-            className="range-tabs"
-            role="group"
-            aria-label={i18n.t("memory:browse.kind")}
-          >
-            {KINDS.map(({ key, label }) => (
-              <button
-                type="button"
-                key={key || "all"}
-                className={kind === key ? "selected" : ""}
-                aria-pressed={kind === key}
-                onClick={() => {
-                  setKind(key);
+      {props.section !== "data" && (
+        <>
+          <MemorySettings {...props} />
+        </>
+      )}
+      {props.section !== "settings" && (
+        <>
+          <section className="panel">
+            <h2>{i18n.t("memory:browse.title")}</h2>
+            <div className="memory-browser-filters">
+              <select
+                aria-label={i18n.t("memory:browse.store")}
+                value={profile}
+                onChange={(event) => {
+                  setProfile(event.target.value);
                   setPage(1);
                   setOpen("");
                 }}
               >
-                {tx(label)}
-              </button>
-            ))}
-          </div>
-        </div>
-        <p className="muted">
-          {profiles.data?.find((row) => row.id === profile)?.audience ===
-          "shared"
-            ? i18n.t("memory:browse.sessionHint")
-            : i18n.t("memory:browse.ownerHint")}
-        </p>
-        <form
-          className="inline"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setQuery(draft.trim());
-            setPage(1);
-            setOpen("");
-          }}
-        >
-          <input
-            aria-label={i18n.t("memory:search.label")}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder={i18n.t("memory:search.placeholder")}
-          />
-          <button type="submit">
-            <Search size={16} />
-            {i18n.t("memory:search.submit")}
-          </button>
-        </form>
-        {memories.error && (
-          <QueryErrorNotice
-            message={i18n.t("memory:loadFailed", {
-              error: memories.error.message,
-            })}
-          />
-        )}
-        {memories.data?.items.map((row) => (
-          <article className="record" key={row.id}>
-            <div className="panel-head">
-              <span className="tag">
-                {row.id} · {tx(STATUS[row.status] ?? row.status)}
-              </span>
-              <button
-                type="button"
-                aria-expanded={open === row.id}
-                onClick={() => setOpen(open === row.id ? "" : row.id)}
+                {(
+                  profiles.data ?? [
+                    { id: "default", name: i18n.t("memory:profiles.default") },
+                  ]
+                ).map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.name}
+                  </option>
+                ))}
+              </select>
+              <div
+                className="range-tabs"
+                role="group"
+                aria-label={i18n.t("memory:browse.kind")}
               >
-                {open === row.id
-                  ? i18n.t("memory:collapse")
-                  : i18n.t("memory:details")}
-              </button>
-            </div>
-            <p
-              className={
-                row.status === "archived" || row.status === "superseded"
-                  ? "muted"
-                  : ""
-              }
-            >
-              {row.text}
-            </p>
-            {open === row.id && (
-              <div className="memory-detail">
-                {detail.isFetching && (
-                  <LoadingBar label={i18n.t("memory:loadingDetail")} />
-                )}
-                {detail.error && (
-                  <QueryErrorNotice
-                    message={i18n.t("memory:detailFailed", {
-                      error: detail.error.message,
-                    })}
-                  />
-                )}
-                {detail.data?.id === row.id && (
-                  <>
-                    {[
-                      ...(detail.data.facts ?? []),
-                      ...(detail.data.events ?? []),
-                      ...(detail.data.items ?? []),
-                    ].map((line) => (
-                      <p key={line}>{line}</p>
-                    ))}
-                    {detail.data.history?.length ? (
-                      <>
-                        <h4>{i18n.t("memory:history")}</h4>
-                        {detail.data.history.map((line) => (
-                          <p className="muted" key={line}>
-                            {line}
-                          </p>
-                        ))}
-                      </>
-                    ) : null}
-                    {detail.data.evidence?.map((item, position) => (
-                      <blockquote key={position}>
-                        “{item.quote}”
-                        <small className="muted">
-                          {" "}
-                          {i18n.t("memory:evidenceSource", {
-                            source: item.source,
-                            recorded: item.recorded,
-                          })}
-                        </small>
-                      </blockquote>
-                    ))}
-                    {detail.data.resolution && (
-                      <p className="muted">
-                        {i18n.t("memory:resolution", {
-                          text: detail.data.resolution,
-                        })}
-                      </p>
-                    )}
-                  </>
-                )}
+                {KINDS.map(({ key, label }) => (
+                  <button
+                    type="button"
+                    key={key || "all"}
+                    className={kind === key ? "selected" : ""}
+                    aria-pressed={kind === key}
+                    onClick={() => {
+                      setKind(key);
+                      setPage(1);
+                      setOpen("");
+                    }}
+                  >
+                    {tx(label)}
+                  </button>
+                ))}
               </div>
+            </div>
+            <p className="muted">
+              {profiles.data?.find((row) => row.id === profile)?.audience ===
+              "shared"
+                ? i18n.t("memory:browse.sessionHint")
+                : i18n.t("memory:browse.ownerHint")}
+            </p>
+            <form
+              className="inline"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setQuery(draft.trim());
+                setPage(1);
+                setOpen("");
+              }}
+            >
+              <input
+                aria-label={i18n.t("memory:search.label")}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder={i18n.t("memory:search.placeholder")}
+              />
+              <button type="submit">
+                <Search size={16} />
+                {i18n.t("memory:search.submit")}
+              </button>
+            </form>
+            {memories.error && (
+              <QueryErrorNotice
+                message={i18n.t("memory:loadFailed", {
+                  error: memories.error.message,
+                })}
+              />
             )}
-          </article>
-        ))}
-        {!memories.data?.items.length &&
-          !memories.error &&
-          !memories.isPending && (
-            <EmptyState
-              text={query ? i18n.t("memory:noMatch") : i18n.t("memory:empty")}
+            {memories.data?.items.map((row) => (
+              <article className="record" key={row.id}>
+                <div className="panel-head">
+                  <span className="tag">
+                    {row.id} · {tx(STATUS[row.status] ?? row.status)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-expanded={open === row.id}
+                    onClick={() => setOpen(open === row.id ? "" : row.id)}
+                  >
+                    {open === row.id
+                      ? i18n.t("memory:collapse")
+                      : i18n.t("memory:details")}
+                  </button>
+                </div>
+                <p
+                  className={
+                    row.status === "archived" || row.status === "superseded"
+                      ? "muted"
+                      : ""
+                  }
+                >
+                  {row.text}
+                </p>
+                {open === row.id && (
+                  <div className="memory-detail">
+                    {detail.isFetching && (
+                      <LoadingBar label={i18n.t("memory:loadingDetail")} />
+                    )}
+                    {detail.error && (
+                      <QueryErrorNotice
+                        message={i18n.t("memory:detailFailed", {
+                          error: detail.error.message,
+                        })}
+                      />
+                    )}
+                    {detail.data?.id === row.id && (
+                      <>
+                        {[
+                          ...(detail.data.facts ?? []),
+                          ...(detail.data.events ?? []),
+                          ...(detail.data.items ?? []),
+                        ].map((line) => (
+                          <p key={line}>{line}</p>
+                        ))}
+                        {detail.data.history?.length ? (
+                          <>
+                            <h4>{i18n.t("memory:history")}</h4>
+                            {detail.data.history.map((line) => (
+                              <p className="muted" key={line}>
+                                {line}
+                              </p>
+                            ))}
+                          </>
+                        ) : null}
+                        {detail.data.evidence?.map((item, position) => (
+                          <blockquote key={position}>
+                            “{item.quote}”
+                            <small className="muted">
+                              {" "}
+                              {i18n.t("memory:evidenceSource", {
+                                source: item.source,
+                                recorded: item.recorded,
+                              })}
+                            </small>
+                          </blockquote>
+                        ))}
+                        {detail.data.resolution && (
+                          <p className="muted">
+                            {i18n.t("memory:resolution", {
+                              text: detail.data.resolution,
+                            })}
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </article>
+            ))}
+            {!memories.data?.items.length &&
+              !memories.error &&
+              !memories.isPending && (
+                <EmptyState
+                  text={
+                    query ? i18n.t("memory:noMatch") : i18n.t("memory:empty")
+                  }
+                />
+              )}
+            {memories.isPending && (
+              <LoadingBar label={i18n.t("memory:loading")} />
+            )}
+            <Pagination
+              label={i18n.t("memory:pages")}
+              page={memories.data?.page ?? page}
+              total={memories.data?.total ?? 0}
+              loading={memories.isFetching}
+              onChange={(next) => {
+                setPage(next);
+                setOpen("");
+              }}
             />
-          )}
-        {memories.isPending && <LoadingBar label={i18n.t("memory:loading")} />}
-        <Pagination
-          label={i18n.t("memory:pages")}
-          page={memories.data?.page ?? page}
-          total={memories.data?.total ?? 0}
-          loading={memories.isFetching}
-          onChange={(next) => {
-            setPage(next);
-            setOpen("");
-          }}
-        />
-      </section>
+          </section>
+        </>
+      )}{" "}
     </>
   );
 }

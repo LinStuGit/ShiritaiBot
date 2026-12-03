@@ -119,5 +119,46 @@
       "subtitle": "Manage ShiritaiBot's settings."
     }
   },
-  "documentTitle": "ShiritaiBot · Console"
+  "documentTitle": "ShiritaiBot · Console",
+  "workspace": {
+    "routines": "Routines",
+    "library": "Library",
+    "monitor": "Monitor",
+    "general": "General",
+    "models": "Models and routing",
+    "channels": "Channels",
+    "persona": "Persona and interaction",
+    "capabilities": "Tools and permissions",
+    "agents": "Agents and plugins",
+    "storage": "Storage and indexing",
+    "reviews": "Approvals",
+    "search": "Web search",
+    "find": "Search chats, tools and settings",
+    "back": "Back to workspace",
+    "next": "Next",
+    "prev": "Back",
+    "legacy": "Legacy UI",
+    "modern": "New UI",
+    "useLegacy": "Use legacy UI",
+    "explore": "Start exploring",
+    "edition": "WebUI version",
+    "retirement": "The legacy UI may be removed in the next major release.",
+    "theme": "Appearance",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "noResults": "No results",
+    "tour": {
+      "0": "Welcome to the new ShiritaiBot WebUI.",
+      "1": "Meet your new sidebar.",
+      "2": "Choose light or dark mode.",
+      "3": "Explore your new workspace."
+    },
+    "detail": {
+      "0": "Chat, browse your library and check activity in one workspace.",
+      "1": "Find routines, the library and monitoring above your threads. Open settings from the bottom of the sidebar.",
+      "2": "Use the theme icon below your threads, or follow your system appearance.",
+      "3": "Switch interfaces any time in settings. The legacy UI may be removed in the next major release."
+    }
+  }
 }

@@ -1,3 +1,4 @@
+import { tx } from "./i18n";
 import { LoadingBar } from "./components/LoadingBar";
 import {
   useCallback,
@@ -14,6 +15,11 @@ import { ApiError, createClient } from "./api/client";
 import type { ApiClient } from "./api/client";
 import type { HistoryMessage } from "./api/types";
 import { AppShell } from "./components/AppShell";
+import { UnifiedWorkspace } from "./components/UnifiedWorkspace";
+import { WorkspaceWelcome } from "./components/WorkspaceWelcome";
+import { useAppearance, type Edition } from "./hooks/useAppearance";
+import { chatPath, workspaceRoute, pathForPage } from "./workspaceNavigation";
+import type { ChatWorkspaceProps } from "./components/ChatWorkspace";
 import { PageTabs } from "./components/PageTabs";
 import { CAPABILITY_TABS, type PageId } from "./navigation";
 import { FirstRunChecklist } from "./components/FirstRunChecklist";
@@ -67,9 +73,17 @@ function ConsoleApp() {
   const [token, setToken] = useState<string | null>(() =>
     linkToken ? null : sessionStorage.getItem(TOKEN_KEY),
   );
-  const [page, navigate] = useHashRoute();
-  const capability = CAPABILITY_TABS.find((tab) => tab.id === page);
+  const [legacyPage, legacyNavigate, hash] = useHashRoute();
+  const route = workspaceRoute(hash);
   const { succeed, fail, warn, dismiss } = useNotice();
+  const { prefs, change } = useAppearance(fail, !!token);
+  const modern = prefs?.webUi !== "legacy";
+  const page = modern ? route.page : legacyPage;
+  function navigate(id: PageId) {
+    if (modern) location.hash = "/" + pathForPage(id);
+    else legacyNavigate(id);
+  }
+  const capability = CAPABILITY_TABS.find((tab) => tab.id === page);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [restarting, setRestarting] = useState(false);
@@ -78,8 +92,18 @@ function ConsoleApp() {
   const [mode, setMode] = useState<"console" | "chat">(() =>
     desktop || localStorage.getItem(MODE_KEY) === "chat" ? "chat" : "console",
   );
-  const [session, setSession] = useState(
+  const [selectedSession, setSession] = useState(
     () => sessionStorage.getItem("shiritaibot-chat-session") || "web:owner",
+  );
+  const session = (modern && route.session) || selectedSession;
+  const selectSession = useCallback(
+    (id: string) => {
+      setSession(id);
+      if (modern && route.session && route.session !== id) {
+        location.hash = "/" + chatPath(id);
+      }
+    },
+    [modern, route.session],
   );
   const [drafts, setDrafts] = useState<string[]>([]);
   const queryClient = useQueryClient();
@@ -89,13 +113,20 @@ function ConsoleApp() {
   }, [mode]);
 
   useEffect(() => {
+    if (modern && route.session) setSession(route.session);
+  }, [modern, route.session]);
+
+  useEffect(() => {
     sessionStorage.setItem("shiritaibot-chat-session", session);
   }, [session]);
 
-  const startConversation = useCallback((id: string) => {
-    setDrafts((previous) => [...previous, id]);
-    setSession(id);
-  }, []);
+  const startConversation = useCallback(
+    (id: string) => {
+      setDrafts((previous) => [...previous, id]);
+      selectSession(id);
+    },
+    [selectSession],
+  );
 
   const authenticate = useCallback(
     (next: string) => {
@@ -361,37 +392,71 @@ function ConsoleApp() {
     );
   }
 
-  if (mode === "chat") {
-    function openConsole(page: PageId) {
+  if (!prefs) return <LoadingBar label={t("config.loading")} />;
+  async function chooseEdition(value: Edition) {
+    if (!(await change("webUi", value))) return;
+    if (value === "legacy") {
       setMode("console");
-      navigate(page);
-    }
-    return (
-      <ChatWorkspace
-        client={client}
-        act={act}
-        assistantName={draft.config?.assistant_name ?? "ShiritaiBot"}
-        session={session}
-        onSelectSession={setSession}
-        onCreateSession={startConversation}
-        onForgetSession={(id) =>
-          setDrafts((previous) => previous.filter((item) => item !== id))
-        }
-        draftSessions={drafts}
-        onOpenSettings={() => openConsole("settings")}
-        setup={
-          desktop && savedSettings && session.startsWith("web:") ? (
-            <FirstRunChecklist
-              config={savedSettings}
-              onNavigate={openConsole}
-              compact
-            />
-          ) : undefined
-        }
-      />
-    );
+      legacyNavigate(page === "chat" ? "overview" : page);
+    } else if (!modern) location.hash = "/" + pathForPage(page);
   }
-
+  function openConsole(id: PageId) {
+    if (!modern) setMode("console");
+    navigate(id);
+  }
+  const chat: ChatWorkspaceProps = {
+    client,
+    act,
+    assistantName: draft.config?.assistant_name ?? "ShiritaiBot",
+    session,
+    onSelectSession: selectSession,
+    onCreateSession: startConversation,
+    onForgetSession: (id) =>
+      setDrafts((prev) => prev.filter((item) => item !== id)),
+    draftSessions: drafts,
+    onOpenSettings: () => openConsole("settings"),
+    setup:
+      desktop && savedSettings && session.startsWith("web:") ? (
+        <FirstRunChecklist
+          config={savedSettings}
+          compact
+          onNavigate={openConsole}
+        />
+      ) : undefined,
+  };
+  if (!modern && mode === "chat") return <ChatWorkspace {...chat} />;
+  const appearance = (
+    <section className="panel ws-appearance">
+      <label>
+        {t("workspace.edition")}
+        <select
+          value={modern ? "modern" : "legacy"}
+          onChange={(e) => void chooseEdition(e.target.value as Edition)}
+        >
+          <option value="modern">{t("workspace.modern")}</option>
+          <option value="legacy">{t("workspace.legacy")}</option>
+        </select>
+      </label>
+      <p className="muted">{t("workspace.retirement")}</p>
+      {modern && (
+        <label>
+          {t("workspace.theme")}
+          <select
+            value={prefs.theme}
+            onChange={(e) =>
+              void change("theme", e.target.value as typeof prefs.theme)
+            }
+          >
+            {(["system", "light", "dark"] as const).map((v) => (
+              <option key={v} value={v}>
+                {tx("shell:workspace." + v)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </section>
+  );
   function content(api: ApiClient) {
     if (!draft.config) {
       return draft.loading ? <LoadingBar label={t("config.loading")} /> : null;
@@ -401,6 +466,11 @@ function ConsoleApp() {
       act,
       config: draft.config,
       setConfig: draft.update,
+      section: modern
+        ? route.settings
+          ? ("settings" as const)
+          : ("data" as const)
+        : undefined,
     };
     switch (page) {
       case "overview":
@@ -471,6 +541,7 @@ function ConsoleApp() {
           <SettingsPage
             {...configProps}
             dirty={draft.dirty}
+            view={modern ? route.path : undefined}
             revision={draft.saved?.revision}
           />
         );
@@ -479,6 +550,88 @@ function ConsoleApp() {
     }
   }
 
+  function logout() {
+    dismiss();
+    setUpdateOpen(false);
+    setRestarting(false);
+    setRestartInstance(null);
+    sessionStorage.removeItem(TOKEN_KEY);
+    setToken(null);
+    queryClient.clear();
+  }
+  const overlays = (
+    <>
+      {" "}
+      {updateOpen && (
+        <UpdateDialog
+          client={client}
+          onClose={() => setUpdateOpen(false)}
+          onRestarting={startUpdateRestart}
+          restarting={restarting}
+          blockedReason={
+            draft.dirty
+              ? t("config.unsaved")
+              : busy || saving
+                ? t("busy.wait")
+                : null
+          }
+        />
+      )}
+      {draft.dirty && (
+        <SaveBar
+          busy={saving}
+          onSave={() => void save()}
+          onDiscard={draft.discard}
+        />
+      )}
+    </>
+  );
+  if (modern)
+    return (
+      <>
+        <UnifiedWorkspace
+          chat={chat}
+          route={route}
+          theme={prefs.theme}
+          onTheme={(v) => void change("theme", v)}
+          online={health.isSuccess && !restarting}
+          version={health.data?.version ? "v" + health.data.version : ""}
+          pending={pending}
+          restartDisabled={
+            busy ||
+            saving ||
+            draft.dirty ||
+            restarting ||
+            !health.isSuccess ||
+            health.data?.restart_available === false
+          }
+          onRestart={() => void restart()}
+          onUpdate={() =>
+            desktop ? desktop.action("releases") : setUpdateOpen(true)
+          }
+          onLogout={logout}
+          onSave={draft.dirty && !saving ? () => void save() : undefined}
+        >
+          {busy && <LoadingBar label={t("busy.working")} />}
+          {route.path === "settings/general" && appearance}
+          {page !== "chat" && content(client)}
+          {route.path === "settings/storage" && draft.config && (
+            <SettingsPage
+              client={client}
+              act={act}
+              config={draft.config}
+              setConfig={draft.update}
+              dirty={draft.dirty}
+              view={route.path}
+            />
+          )}
+        </UnifiedWorkspace>
+        {overlays}
+        {prefs.webUi === "welcome" && (
+          <WorkspaceWelcome choose={chooseEdition} />
+        )}
+      </>
+    );
   return (
     <AppShell
       page={page}
@@ -507,17 +660,10 @@ function ConsoleApp() {
         desktop ? () => desktop?.action("releases") : () => setUpdateOpen(true)
       }
       updateAvailable={updateCheck.data === true}
-      onLogout={() => {
-        dismiss();
-        setUpdateOpen(false);
-        setRestarting(false);
-        setRestartInstance(null);
-        sessionStorage.removeItem(TOKEN_KEY);
-        setToken(null);
-        queryClient.clear();
-      }}
+      onLogout={logout}
     >
       {busy && <LoadingBar label={t("busy.working")} />}
+      {page === "settings" && appearance}
       {capability ? (
         <>
           <PageTabs
@@ -545,28 +691,7 @@ function ConsoleApp() {
       ) : (
         content(client)
       )}
-      {updateOpen && (
-        <UpdateDialog
-          client={client}
-          onClose={() => setUpdateOpen(false)}
-          onRestarting={startUpdateRestart}
-          restarting={restarting}
-          blockedReason={
-            draft.dirty
-              ? t("config.unsaved")
-              : busy || saving
-                ? t("busy.wait")
-                : null
-          }
-        />
-      )}
-      {draft.dirty && (
-        <SaveBar
-          busy={saving}
-          onSave={() => void save()}
-          onDiscard={draft.discard}
-        />
-      )}
+      {overlays}
     </AppShell>
   );
 }

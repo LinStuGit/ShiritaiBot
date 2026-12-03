@@ -29,6 +29,8 @@ async function loadPreferences(userData, { useInstallerFolder = true } = {}) {
   return {
     closeBehavior: closeBehaviors.has(saved.closeBehavior) ? saved.closeBehavior : "ask",
     notifications: saved.notifications === true,
+    webUi: ["modern", "legacy"].includes(saved.webUi) ? saved.webUi : "welcome",
+    theme: ["dark", "light"].includes(saved.theme) ? saved.theme : "system",
     dataDirectory: saved.dataDirectory || installed || join(userData, "data"),
   };
 }

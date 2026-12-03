@@ -50,46 +50,54 @@ export function KnowledgePage(props: SessionConfigPageProps) {
 
   return (
     <>
-      <KnowledgeLibraries {...props} />
-      <section className="panel">
-        <h2>{i18n.t("knowledge:settings.title")}</h2>
-        <FieldForm
-          value={config.knowledge}
-          fields={KNOWLEDGE_FIELDS}
-          onChange={(next) => setConfig({ ...config, knowledge: next })}
-        />
-      </section>
-      <section className="panel">
-        <label className="field">
-          <span className="field-name">
-            {i18n.t("knowledge:libraries.title")}
-          </span>
-          <select
-            value={library}
-            onChange={(event) => setSelected(event.target.value)}
-          >
-            {libraries.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {profiles.error && (
-          <QueryErrorNotice
-            message={i18n.t("knowledge:libraries.loadFailed", {
-              error: profiles.error.message,
-            })}
+      {props.section !== "data" && (
+        <>
+          <KnowledgeLibraries {...props} />
+          <section className="panel">
+            <h2>{i18n.t("knowledge:settings.title")}</h2>
+            <FieldForm
+              value={config.knowledge}
+              fields={KNOWLEDGE_FIELDS}
+              onChange={(next) => setConfig({ ...config, knowledge: next })}
+            />
+          </section>
+        </>
+      )}
+      {props.section !== "settings" && (
+        <>
+          <section className="panel">
+            <label className="field">
+              <span className="field-name">
+                {i18n.t("knowledge:libraries.title")}
+              </span>
+              <select
+                value={library}
+                onChange={(event) => setSelected(event.target.value)}
+              >
+                {libraries.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {profiles.error && (
+              <QueryErrorNotice
+                message={i18n.t("knowledge:libraries.loadFailed", {
+                  error: profiles.error.message,
+                })}
+              />
+            )}
+          </section>
+          <KnowledgeContent
+            key={library}
+            client={client}
+            act={act}
+            library={library}
+            limit={config.knowledge.max_file_mb}
           />
-        )}
-      </section>
-      <KnowledgeContent
-        key={library}
-        client={client}
-        act={act}
-        library={library}
-        limit={config.knowledge.max_file_mb}
-      />
+        </>
+      )}{" "}
     </>
   );
 }

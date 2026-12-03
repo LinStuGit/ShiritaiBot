@@ -23,6 +23,7 @@ const commands = {
 export function SubagentsPage({
   client,
   config,
+  section,
   setConfig,
   act,
 }: ConfigPageProps) {
@@ -55,128 +56,139 @@ export function SubagentsPage({
 
   return (
     <>
-      <InstanceCollection
-        title={i18n.t("subagents:instances")}
-        items={config.subagents}
-        create={() => createSubagent(config.subagents)}
-        onChange={(items) => {
-          const subagents = items.map((item) => {
-            const previous = config.subagents.find((row) => row.id === item.id);
-            if (
-              previous &&
-              previous.kind !== item.kind &&
-              (item.kind === "shiritaibot" || previous.kind === "shiritaibot")
-            )
-              return {
-                ...item,
-                model: "",
-                command: commands[item.kind] ? [commands[item.kind]] : [],
-              };
-            if (
-              previous &&
-              previous.kind !== item.kind &&
-              commands[item.kind] &&
-              (item.command.length === 0 ||
-                (item.command.length === 1 &&
-                  item.command[0] === commands[previous.kind]))
-            )
-              return { ...item, command: [commands[item.kind]] };
-            return item;
-          });
-          setConfig({ ...config, subagents });
-        }}
-        fields={(item) =>
-          subagentFields(
-            item,
-            models.map((m) => m.id),
-            (tools.data?.tools ?? [])
-              .map((t) => t.name)
-              .filter((name) => !/^(subagent_|skill_)/.test(name)),
-            (skills.data ?? [])
-              .filter((s) => config.skills.enabled && s.enabled && !s.error)
-              .map((s) => s.name),
-          )
-        }
-        subtitle={subagentSummary}
-        emptyText={i18n.t("subagents:empty")}
-        renderExtra={(item) =>
-          item.kind === "shiritaibot" && (
-            <>
-              {tools.error && (
-                <QueryErrorNotice
-                  message={i18n.t("subagents:toolsFailed", {
-                    error: tools.error.message,
-                  })}
-                />
-              )}
-              {skills.error && (
-                <QueryErrorNotice
-                  message={i18n.t("subagents:skillsFailed", {
-                    error: skills.error.message,
-                  })}
-                />
-              )}
-            </>
-          )
-        }
-        renderActions={(item) =>
-          item.kind !== "shiritaibot" && (
-            <button
-              type="button"
-              onClick={() =>
-                void act(
-                  () => client.detectSubagent(item.id),
-                  i18n.t("subagents:detected"),
+      {section !== "data" && (
+        <>
+          <InstanceCollection
+            title={i18n.t("subagents:instances")}
+            items={config.subagents}
+            create={() => createSubagent(config.subagents)}
+            onChange={(items) => {
+              const subagents = items.map((item) => {
+                const previous = config.subagents.find(
+                  (row) => row.id === item.id,
+                );
+                if (
+                  previous &&
+                  previous.kind !== item.kind &&
+                  (item.kind === "shiritaibot" ||
+                    previous.kind === "shiritaibot")
                 )
-              }
-            >
-              {i18n.t("subagents:detect")}
-            </button>
-          )
-        }
-      />
-      <section className="panel">
-        <h2>{i18n.t("subagents:runs.title")}</h2>
-        {runs.error && (
-          <QueryErrorNotice
-            message={i18n.t("subagents:runs.failed", {
-              error: runs.error.message,
-            })}
+                  return {
+                    ...item,
+                    model: "",
+                    command: commands[item.kind] ? [commands[item.kind]] : [],
+                  };
+                if (
+                  previous &&
+                  previous.kind !== item.kind &&
+                  commands[item.kind] &&
+                  (item.command.length === 0 ||
+                    (item.command.length === 1 &&
+                      item.command[0] === commands[previous.kind]))
+                )
+                  return { ...item, command: [commands[item.kind]] };
+                return item;
+              });
+              setConfig({ ...config, subagents });
+            }}
+            fields={(item) =>
+              subagentFields(
+                item,
+                models.map((m) => m.id),
+                (tools.data?.tools ?? [])
+                  .map((t) => t.name)
+                  .filter((name) => !/^(subagent_|skill_)/.test(name)),
+                (skills.data ?? [])
+                  .filter((s) => config.skills.enabled && s.enabled && !s.error)
+                  .map((s) => s.name),
+              )
+            }
+            subtitle={subagentSummary}
+            emptyText={i18n.t("subagents:empty")}
+            renderExtra={(item) =>
+              item.kind === "shiritaibot" && (
+                <>
+                  {tools.error && (
+                    <QueryErrorNotice
+                      message={i18n.t("subagents:toolsFailed", {
+                        error: tools.error.message,
+                      })}
+                    />
+                  )}
+                  {skills.error && (
+                    <QueryErrorNotice
+                      message={i18n.t("subagents:skillsFailed", {
+                        error: skills.error.message,
+                      })}
+                    />
+                  )}
+                </>
+              )
+            }
+            renderActions={(item) =>
+              item.kind !== "shiritaibot" && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void act(
+                      () => client.detectSubagent(item.id),
+                      i18n.t("subagents:detected"),
+                    )
+                  }
+                >
+                  {i18n.t("subagents:detect")}
+                </button>
+              )
+            }
           />
-        )}
-        {runs.data?.map((row) => (
-          <article className="record" key={row.id}>
-            <div className="panel-head">
-              <strong>{row.instance}</strong>
-              <span className="tag">{row.status}</span>
-            </div>
-            {row.status === "needs_input" && row.question && (
-              <p>
-                <strong>{i18n.t("subagents:runs.waiting")}</strong>
-                {row.question}
-              </p>
+        </>
+      )}
+      {section !== "settings" && (
+        <>
+          <section className="panel">
+            <h2>{i18n.t("subagents:runs.title")}</h2>
+            {runs.error && (
+              <QueryErrorNotice
+                message={i18n.t("subagents:runs.failed", {
+                  error: runs.error.message,
+                })}
+              />
             )}
-            <p>{row.result || row.error || row.workspace}</p>
-            {(row.status === "running" || row.status === "queued") && (
-              <button
-                type="button"
-                onClick={() =>
-                  void act(
-                    () => client.cancelSubagent(row.id),
-                    i18n.t("subagents:runs.stopRequested"),
-                  )
-                }
-              >
-                {i18n.t("subagents:runs.stop")}
-              </button>
+            {runs.data?.map((row) => (
+              <article className="record" key={row.id}>
+                <div className="panel-head">
+                  <strong>{row.instance}</strong>
+                  <span className="tag">{row.status}</span>
+                </div>
+                {row.status === "needs_input" && row.question && (
+                  <p>
+                    <strong>{i18n.t("subagents:runs.waiting")}</strong>
+                    {row.question}
+                  </p>
+                )}
+                <p>{row.result || row.error || row.workspace}</p>
+                {(row.status === "running" || row.status === "queued") && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void act(
+                        () => client.cancelSubagent(row.id),
+                        i18n.t("subagents:runs.stopRequested"),
+                      )
+                    }
+                  >
+                    {i18n.t("subagents:runs.stop")}
+                  </button>
+                )}
+                <Details value={row} />
+              </article>
+            ))}
+            {!runs.data?.length && !runs.error && (
+              <EmptyState text={i18n.t("subagents:runs.empty")} />
             )}
-            <Details value={row} />
-          </article>
-        ))}
-        {!runs.data?.length && !runs.error && (
-          <EmptyState text={i18n.t("subagents:runs.empty")} />
-        )}
-      </section>
+          </section>
+        </>
+      )}{" "}
     </>
   );
 }

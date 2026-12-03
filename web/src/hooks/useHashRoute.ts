@@ -3,11 +3,12 @@ import { hashForPage, pageFromHash } from "../navigation";
 import type { PageId } from "../navigation";
 
 /** Hash routing keeps deep links working behind FastAPI's static file handler. */
-export function useHashRoute(): [PageId, (page: PageId) => void] {
-  const [page, setPage] = useState<PageId>(() => pageFromHash(location.hash));
+export function useHashRoute(): [PageId, (page: PageId) => void, string] {
+  const [hash, setHash] = useState(location.hash);
+  const page = pageFromHash(hash);
 
   useEffect(() => {
-    const update = () => setPage(pageFromHash(location.hash));
+    const update = () => setHash(location.hash);
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
@@ -22,8 +23,8 @@ export function useHashRoute(): [PageId, (page: PageId) => void] {
 
   const navigate = useCallback((next: PageId) => {
     if (location.hash !== hashForPage(next)) location.hash = hashForPage(next);
-    setPage(next);
+    setHash(hashForPage(next));
   }, []);
 
-  return [page, navigate];
+  return [page, navigate, hash];
 }
