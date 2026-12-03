@@ -55,7 +55,7 @@ each becomes a separate outbox message. When a tag is in the middle of a sentenc
 | `meme_view` | safe | View a sticker image |
 | `meme_save` | normal | Save an image received in the current session (`[image ref=...]`) to the sticker library, subject to capacity |
 
-All three tools are also available in Chat mode and are given to every model, so the tool list doesn't change between models and the cache keeps hitting. A `meme_view` result only carries a marker, `[Sticker image meme=<id>]`, which request rendering (`llm/media.py`) handles for the model in use: a model that accepts image input gets a message with the image attached after that batch of tool results (the most recent `vision.max_images` images); for a model that doesn't, the tool result is an error suggesting it use `meme_search`'s text descriptions instead.
+All three tools are also available in Chat mode and are given to every model, so the tool list doesn't change between models and the cache keeps hitting. A `meme_view` result only carries a marker, `[Sticker image meme=<id>]`, which request rendering (`llm/media.py`) handles for the model in use: a model that accepts image input gets a message with the image attached after that batch of tool results (the most recent `vision.max_images` images; older ones are dropped in batches); for a model that doesn't, the tool result is an error suggesting it use `meme_search`'s text descriptions instead.
 
 ## 5. WebUI
 

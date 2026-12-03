@@ -64,6 +64,17 @@
 - [OpenAI 模型列表](https://developers.openai.com/api/reference/resources/models/methods/list)、[Anthropic 模型列表](https://platform.claude.com/docs/en/api/models/list)、[Gemini 模型列表](https://ai.google.dev/api/models)
 - 命令交互参考 [Codex 命令](https://learn.chatgpt.com/docs/developer-commands) 和 [Claude Code 命令速查](https://support.claude.com/en/articles/14553413-claude-code-cheatsheet)；实际支持范围以 README 为准。
 
+## 2026-12-03 提示词缓存与 Token 优化
+
+设计与取舍见 [superpowers/specs/2026-12-03-cache-and-token-optimization-design.md](superpowers/specs/2026-12-03-cache-and-token-optimization-design.md) 第 7 节。
+
+- 请求前缀在两次显式裁剪/压缩之间保持不变：系统提示词每轮只含人设、渠道说明、Skills 目录与 `/goal` 目标；任务清单、子代理结果和清单提醒仅在变化时附在尚未发送的尾部消息上，且不入库。
+- Anthropic 在工具、系统提示词和最近两个用户边界上设置缓存断点（最多 4 个），模型可选 `cache_ttl`；`api.openai.com` 与订阅后端带会话级哈希 `prompt_cache_key`。
+- 上下文裁剪按批进行：`discard` 策略与 Agent Chat 窗口超限后裁到低水位；轮内旧工具输出 1.4x 起折叠、两次折叠间隔至少 0.25x 预算和 3 轮工具调用；原图按批淘汰。
+- 短期摘要与情绪块不重复注入可见窗口内已有的内容；短纯文本轮次的摘要不调模型，工具结果先首尾截断。
+- 工具结果超过 `context.tool_inline_chars`（默认 8000）转存 artifact，模型看到首尾预览。没有决策模型时，含代码、链接、路径或超长的输入不经文本 router 直接进入 Agent Work。
+- 验证：`tests/test_prompt_cache.py` 新增 15 项测试，覆盖断点数量与位置、跨步前缀稳定、尾部附注、缓存键、摘要/情绪去重、折叠迟滞（旧实现下连续步改写，新实现间隔 ≥3 步）、窗口批量裁剪（旧实现 30 轮内首条消息变化 20 次）、短轮摘要、artifact 预览、router 前置规则与图片批量淘汰；全部 pytest、Ruff、i18n 检查、TypeScript 构建通过。**未在真实 Provider 上测量命中率。**
+
 ## 2026-10-28 双 Loop 状态机对齐
 
 - Main Agent 保持常规模型/工具循环；Proactive 事件统一经过预处理、Filter 和独立后台 Turn。分类批次按 importance 降序启动，同级 FIFO，不是全局 LLM 抢占调度。

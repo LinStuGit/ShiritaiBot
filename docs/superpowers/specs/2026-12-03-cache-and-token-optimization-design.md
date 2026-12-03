@@ -1,6 +1,6 @@
 # Prompt 缓存命中率与 Token 开销优化设计
 
-日期：2026-12-03　状态：草案（Design Spec）
+日期：2026-12-03　状态：部分实施（见第 7 节）
 
 ## 1. 背景与现状审计
 
@@ -191,3 +191,39 @@ request = LLMRequest(system + anchors + reminder, history, tools, route, step)
    - 前缀稳定性测试：模拟连续多步工具调用中触发 `plan_update`、`subagent_anchor`、`planReminder` 与 `reduce()`，断言在非 `COMPACTING` 步之间 `system_prompt` 和历史前缀字节完全一致。
    - `short_term.recent` 去重测试：验证同会话活跃轮次不重复注入、跨轮不重复注入同一 `short_term` ID。
    - `ShortTermMemory.compress` 测试：验证短纯文本轮次不触发 LLM 调用、长工具轮次先按 `compression_tool_chars` 截断。
+
+---
+
+## 7. 实施状态（2026-12-03）
+
+### 7.1 已实现
+
+| 条目 | 提交 | 实际做法与设计差异 |
+| --- | --- | --- |
+| 3.1 Anthropic 多级断点 | `4c5f384` | `tools[-1]`、`system`、最近两个 `user` 边界（含 `tool_result`）各一个断点，合计不超过 4 个；跳过 thinking 与空文本块；`system` 为空时不发送该字段。模型新增可选 `cache_ttl`（`""` / `5m` / `1h`），WebUI 仅对 Anthropic 提供商显示。 |
+| 3.2 动态锚点移出 `system` | `ee87a87` | `system_prompt` 每轮只含 `goal_anchor`（整轮不变）。计划快照、子代理结果、第 6 步提醒以 `<system_reminder>` 附在**尚未发送**的尾部 `user` 消息上；尾部是工具结果时另起一条 `_runtime_note` 用户消息，保证工具结果 JSON（含 artifact 指针）不被改写。只在内容变化时注入；`reduce()` 改写历史后（`execution.revision` 变化）重新注入。提示只存在于本轮内存历史，不入库。`goals.results()` 不再输出会随确认翻转的 `fresh` 字段。 |
+| 3.4 OpenAI `prompt_cache_key` | `6482a70` | `srtb:` + `sha256(scope \0 route)[:16]`，会话 ID 不外泄。仅对 `api.openai.com` 与订阅后端注入；模型自定义参数中的同名字段优先；端点以 400/422 拒绝该字段时去掉重试一次。 |
+| 4.2 短期摘要/情绪去重 | `319d5d1` | 新增 `context_injected` 记录（键同上下文窗口），按「注入它的轮次是否仍在可见窗口」判定（`agent/context.py: visible_turns`）：跳过本会话仍可见的轮次、已由可见轮次注入过的摘要；情绪块以忽略「多久之前」措辞的 key 比较，情绪回落到平静时清除记录。后台与 routine 轮读取的历史切片不同，保持原行为。 |
+| 3.3 `reduce()` 迟滞 | `62b7de0` | 触发阈值 1.2x → 1.4x；一次折叠全部旧大输出；下次折叠须再增长 0.25x 预算**且**至少新增 3 轮工具调用。压缩阈值（1.6x / 2x）不变。 |
+| 4.3 短期摘要降本 | `5a63f93` | 已完成、无工具、纯文本总长 ≤ 250 字符的轮次直接按「说话人：内容」入库，不调模型；其余轮次的工具结果按 `context.compression_tool_chars` 首尾截断（与上下文压缩共用 `clip_tool_records`）。 |
+| 4.4 工具内联上限 | `8b8b073` | 新配置 `context.tool_inline_chars`（默认 8000，WebUI 可改）；预览为头 5/16 + 尾 3/16，附 `total_chars`、`total_lines`、`read_with`。`artifact_read` 分页不超过该上限的 3/4 且不会再次落盘。 |
+| 4.5.3 Router 前置规则 | `498f97a` | 仅在没有决策模型、回退到文本 router 时生效：含代码块、URL、本地路径、`$ ` 命令行或超过 1500 字符直接走 Agent Work。决策模型路由（同时给出记忆召回门槛）不变。 |
+| 3.5 图片批量淘汰 | `691d39e` | 原图集合在 `[max_images, max_images + batch - 1]` 间增长（`batch = ceil(max_images / 2)`），达到上限后一次淘汰最旧一批。 |
+
+### 7.2 审计中新发现并已实现
+
+- **`discard` 策略与 Agent Chat 窗口逐轮滑动**（`4649b2e`）：默认 `context.strategy = "discard"` 下，会话超过 `max_turns` 或字符预算后每轮恰好丢弃最旧一轮，请求首条消息每轮都变，**整段历史永远无法命中缓存**；Agent Chat 的 `dialogue_only` 窗口按「最新 N 行」截取，同样逐条滑动。现统一裁剪到低水位（轮数少 20%、字符 75%），之后若干轮在不变的前缀上追加；Agent Chat 使用独立持久化的 `dialogue_window` 起点，仍不推进 Work 游标。`compress` 策略原本即按 `keep_recent_turns` 批量压缩，未改。
+
+### 7.3 评估后未实现
+
+- **4.5.1 子代理剥离人设**：审计前提不成立。`subagent/native.py` 的系统提示词由 `SUBAGENT_SYSTEM` + 插件子代理说明 + 无人值守说明 + `instance.instructions` + 允许的 Skills 组成，并不拼接主 Agent 的人设、表情包或飞书规则，无需改动。
+- **4.5.2 短输出调用收紧 `max_output`**：未实现。计费按实际输出 token，上限不影响费用；而 OpenAI 推理模型的 `max_completion_tokens` 包含推理 token，Anthropic 开启 thinking 时 `max_tokens` 必须大于 thinking 预算，若 `light` / `router` 路由配置了推理模型，64~128 的上限会让分流、情绪处境、水群判断静默返回空结果。如需解决「大 `max_output` 挤占 `max_context` 预留」的问题，建议改为在 `complete()` 中只把覆盖值用于上下文预留估算，而不写入请求体。
+- **3.6 同模型 `agent_chat` / `agent` 合并**：未实现。3.1 之后 Agent Work 的工具与系统前缀在 5 分钟内按缓存价计费，跳过 Agent Chat 可省掉转交轮次的第二次调用，但闲聊轮次将携带工具 Schema，净收益取决于转交比例。`turn` 记录已有 `agent_chat_handoff` 字段，建议先统计同模型配置下的转交率，再决定是否加配置项。
+
+### 7.4 涉及基础架构、暂缓（后续设计）
+
+1. **4.1 工具 Schema 瘦身与延迟加载**：QQ 25 个工具聚合为按 `action` 分派的 3~5 个，会改变工具名，牵涉逐工具权限配置（`policy.*.tools`）、审批记录、会话授权（`/grants`）、插件与文档中的工具名，需要配置迁移；延迟加载需要新增 `tool_search` / `tool_load` 元工具和会话级「只增不减」激活集合，并约定新加载工具固定追加在 `tools` 末尾（不再整体按名称排序），同时修改 Anthropic 断点位置。建议单独出迁移设计。
+2. **群聊环境上下文不入档**：`group_context()` 的环境块只拼在本轮触发消息上、不写入历史，下一轮该消息变回原文，使缓存从上一轮触发消息处失效（影响范围仅为最近一轮，属小额损失）。若要消除，需要把环境块改为独立的持久化消息或改用尾部附注，涉及群聊上下文的存储语义与隐私边界（环境块含其他群成员发言）。
+3. **Gemini 显式缓存（`cachedContents`）**：目前依赖隐式缓存。显式缓存需要管理缓存对象的创建、TTL 续期与删除，并按「工具 + 系统提示词」生命周期复用，属于 Provider 层新能力。
+4. **`<context>` 块永久入档**：每轮注入的时间、记忆、摘要随用户消息写入 `messages` 表并长期占用上下文。4.2 已消除重复注入；进一步的做法（例如压缩时剥离旧轮次的 `<context>`，或把上下文块改为不入档的尾部附注）会改变历史投影和压缩语义，留待后续评估。
+5. **按路由的缓存命中率**：WebUI 看板已按模型和总计展示 `cached_tokens / input_tokens`，可直接用于第 6 节验收。`usage` 记录不含路由，若要区分 `agent` / `agent_chat` / `light` 的命中率与 token 占比，需要在 `ProviderManager._record_call` 中记录路由并扩展统计查询。
