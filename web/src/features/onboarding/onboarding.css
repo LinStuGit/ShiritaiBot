@@ -163,7 +163,8 @@
   );
   animation: ob-breathe 5s ease-in-out infinite;
 }
-.ob-avatar .welcome-avatar {
+.ob-avatar .welcome-avatar,
+.ob-avatar .welcome-avatar:is(:hover, :active) {
   width: 88px;
   height: 72px;
   padding: 0;
