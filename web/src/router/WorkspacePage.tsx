@@ -14,6 +14,8 @@ import { RoutinePage } from "../pages/RoutinePage";
 import { RoutinesView } from "../features/routines/RoutinesView";
 import { MemoryBrowser } from "../features/library/memory/MemoryBrowser";
 import { MemoryStorage } from "../features/settings/storage/MemoryStorage";
+import { KnowledgeStorage } from "../features/settings/storage/KnowledgeStorage";
+import { KnowledgeBrowser } from "../features/library/knowledge/KnowledgeBrowser";
 import { SettingsPage } from "../pages/SettingsPage";
 import { GeneralSettings } from "../features/settings/GeneralSettings";
 import { SearchSettings } from "../features/settings/SearchSettings";
@@ -114,6 +116,23 @@ export function WorkspacePage({
     case "memes":
       return <MemesPage {...configProps} />;
     case "knowledge":
+      if (modern)
+        return route.settings ? (
+          <KnowledgeStorage
+            {...configProps}
+            currentSession={session}
+            draftSessions={drafts}
+          />
+        ) : (
+          <KnowledgeBrowser
+            client={api}
+            act={act}
+            limit={
+              savedSettings?.knowledge.max_file_mb ??
+              draft.config.knowledge.max_file_mb
+            }
+          />
+        );
       return (
         <KnowledgePage
           {...configProps}

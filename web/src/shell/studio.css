@@ -495,6 +495,27 @@
   overflow-wrap: anywhere;
   min-width: 0;
 }
+.library-doc-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.library-doc-row > .library-summary {
+  min-width: 0;
+  flex: 1;
+}
+.library-passage {
+  overflow-wrap: anywhere;
+  padding: 8px 0;
+}
+.library-passage small {
+  display: block;
+  color: var(--muted);
+}
+.library-passage p {
+  white-space: pre-wrap;
+  margin: 4px 0;
+}
 .library-summary small,
 .library-evidence small {
   display: block;

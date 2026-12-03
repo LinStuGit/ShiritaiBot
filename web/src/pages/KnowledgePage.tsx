@@ -1,4 +1,3 @@
-import { ActionDialog, useModernWorkspace } from "../ui/workspace";
 import { LoadingBar } from "../components/LoadingBar";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -51,54 +50,46 @@ export function KnowledgePage(props: SessionConfigPageProps) {
 
   return (
     <>
-      {props.section !== "data" && (
-        <>
-          <KnowledgeLibraries {...props} />
-          <section className="panel">
-            <h2>{i18n.t("knowledge:settings.title")}</h2>
-            <FieldForm
-              value={config.knowledge}
-              fields={KNOWLEDGE_FIELDS}
-              onChange={(next) => setConfig({ ...config, knowledge: next })}
-            />
-          </section>
-        </>
-      )}
-      {props.section !== "settings" && (
-        <>
-          <section className="panel">
-            <label className="field">
-              <span className="field-name">
-                {i18n.t("knowledge:libraries.title")}
-              </span>
-              <select
-                value={library}
-                onChange={(event) => setSelected(event.target.value)}
-              >
-                {libraries.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {profiles.error && (
-              <QueryErrorNotice
-                message={i18n.t("knowledge:libraries.loadFailed", {
-                  error: profiles.error.message,
-                })}
-              />
-            )}
-          </section>
-          <KnowledgeContent
-            key={library}
-            client={client}
-            act={act}
-            library={library}
-            limit={config.knowledge.max_file_mb}
+      <KnowledgeLibraries {...props} />
+      <section className="panel">
+        <h2>{i18n.t("knowledge:settings.title")}</h2>
+        <FieldForm
+          value={config.knowledge}
+          fields={KNOWLEDGE_FIELDS}
+          onChange={(next) => setConfig({ ...config, knowledge: next })}
+        />
+      </section>
+      <section className="panel">
+        <label className="field">
+          <span className="field-name">
+            {i18n.t("knowledge:libraries.title")}
+          </span>
+          <select
+            value={library}
+            onChange={(event) => setSelected(event.target.value)}
+          >
+            {libraries.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {profiles.error && (
+          <QueryErrorNotice
+            message={i18n.t("knowledge:libraries.loadFailed", {
+              error: profiles.error.message,
+            })}
           />
-        </>
-      )}{" "}
+        )}
+      </section>
+      <KnowledgeContent
+        key={library}
+        client={client}
+        act={act}
+        library={library}
+        limit={config.knowledge.max_file_mb}
+      />
     </>
   );
 }
@@ -123,19 +114,10 @@ function KnowledgeContent({
     refetchInterval: 15000,
   });
   const data = listing.data;
-  const modern = useModernWorkspace();
-  const [uploading, setUploading] = useState(false);
 
   return (
     <>
-      {modern ? (
-        <details className="library-retrieval">
-          <summary>{i18n.t("knowledge:search.title")}</summary>
-          <SearchPanel client={client} library={library} />
-        </details>
-      ) : (
-        <SearchPanel client={client} library={library} />
-      )}
+      <SearchPanel client={client} library={library} />
       <section className="panel">
         <h2>{i18n.t("knowledge:documents.title")}</h2>
         {data && (
@@ -155,35 +137,7 @@ function KnowledgeContent({
               : i18n.t("knowledge:documents.noEmbedding")}
           </p>
         )}
-        {modern ? (
-          <ActionDialog
-            open={uploading}
-            onOpenChange={setUploading}
-            title={i18n.t("knowledge:upload.submit")}
-            closeLabel={i18n.t("common:close")}
-            trigger={
-              <button className="library-upload">
-                <Upload size={16} />
-                {i18n.t("knowledge:upload.submit")}
-              </button>
-            }
-          >
-            <UploadForm
-              client={client}
-              act={act}
-              limit={limit}
-              library={library}
-              onUploaded={() => setUploading(false)}
-            />
-          </ActionDialog>
-        ) : (
-          <UploadForm
-            client={client}
-            act={act}
-            limit={limit}
-            library={library}
-          />
-        )}
+        <UploadForm client={client} act={act} limit={limit} library={library} />
         <form
           className="inline"
           onSubmit={(event) => {
@@ -251,9 +205,7 @@ function UploadForm({
   act,
   limit,
   library,
-  onUploaded,
 }: {
-  onUploaded?: () => void;
   client: ApiClient;
   act: Action;
   limit: number;
@@ -286,7 +238,6 @@ function UploadForm({
               );
             }
           }
-          onUploaded?.();
           setFiles([]);
           setReset((value) => value + 1);
         }, i18n.t("knowledge:upload.done"));
