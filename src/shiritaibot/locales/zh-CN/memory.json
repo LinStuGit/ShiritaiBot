@@ -154,6 +154,7 @@
     "sharedNames": "这些称呼同时属于其他实体，按名字查找时会要求指定编号：",
     "entityAmbiguous": "「{brief}」对应多个实体：",
     "forgottenBefore": "这条内容曾被要求忘掉；只有主人本轮明确要求时才能重新记录",
+    "evidenceNear": "与原文接近但不一致，请逐字复制相关片段。",
     "evidenceSources": "本轮可用的原文片段：{sources}。",
     "eventFuture": "已发生的事件时间不能晚于现在；将来的安排请用 phase=planned",
     "eventAuthority": "v{id} 来自更可靠的来源，只有主人本轮明确更正时才能取代",

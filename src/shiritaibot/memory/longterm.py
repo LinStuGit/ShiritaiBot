@@ -8,6 +8,7 @@ import re
 import unicodedata
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
 
 import jieba
@@ -65,8 +66,8 @@ def normalize(text: str) -> str:
     return QUOTE_IGNORED.sub("", text).casefold()
 
 
-def quote_span(content: str, target: str, *, loose: bool) -> tuple[str, bool] | None:
-    """Map a normalized match (including casefold expansions) back to source offsets."""
+def quote_offsets(content: str, *, loose: bool) -> tuple[str, list[int]]:
+    """Map normalized characters (including casefold expansions) back to source offsets."""
     chars = []
     offsets = []
     for i, char in enumerate(content):
@@ -79,12 +80,49 @@ def quote_span(content: str, target: str, *, loose: bool) -> tuple[str, bool] | 
         folded = char.casefold()
         chars.append(folded)
         offsets.extend([i] * len(folded))
-    haystack = "".join(chars)
+    return "".join(chars), offsets
+
+
+def quote_span(content: str, target: str, *, loose: bool) -> tuple[str, bool] | None:
+    haystack, offsets = quote_offsets(content, loose=loose)
     start = haystack.find(target)
     if start < 0:
         return None
     end = start + len(target) - 1
     return content[offsets[start] : offsets[end] + 1], haystack.find(target, start + 1) >= 0
+
+
+def evidence_hint(sources: list[tuple[str, str, str]], target: str) -> str:
+    matcher = SequenceMatcher(None, "", target, autojunk=False)
+    samples = []
+    width = 160
+    for _, source, content in sources:
+        if not content.strip():
+            continue
+        if source.startswith("tool:") and content.lstrip().startswith("{"):
+            try:
+                payload = json.loads(content)
+            except (ValueError, RecursionError):
+                pass
+            else:
+                if isinstance(payload, dict) and payload.keys() == {"error"}:
+                    continue
+        normalized, offsets = quote_offsets(content, loose=False)
+        matcher.set_seq1(normalized)
+        match = matcher.find_longest_match()
+        start = 0
+        # One shared character rarely identifies a passage. Fall back to its opening.
+        score = match.size if match.size >= 2 else 0
+        if score:
+            left = offsets[match.a]
+            right = offsets[match.a + score - 1] + 1
+            start = max(0, min(len(content) - width, left - max(0, width - (right - left)) // 2))
+        samples.append((score, content[start : start + width]))
+    if not samples:
+        return ""
+    samples.sort(key=lambda item: item[0], reverse=True)
+    near = t("memory.longterm.evidenceNear") if samples[0][0] >= 12 else ""
+    return near + t("memory.longterm.evidenceSources", sources=" / ".join(s for _, s in samples[:3]))
 
 
 @dataclass(frozen=True, slots=True)
@@ -353,7 +391,6 @@ class MemoryManager:
             (ctx.session, ctx.turn, ctx.memory_profile),
         )
         sources = []
-        samples: list[str] = []
         for item in rows:
             message = json.loads(item["data"])
             if message.get("role") not in {"user", "tool"}:
@@ -361,8 +398,6 @@ class MemoryManager:
             content = message.get("_original_content", message.get("content", ""))
             if not isinstance(content, str):
                 continue
-            if len(samples) < 3 and content.strip():
-                samples.append(brief(content, 40))
             if message["role"] == "user" and ctx.owner and not ctx.background:
                 authority, kind = "owner", "owner"
             else:
@@ -390,10 +425,7 @@ class MemoryManager:
                     found = authority, source, match[0]
             if found:
                 return found
-        hint = t("memory.longterm.evidenceSources", sources=' / '.join(samples)) if samples else ""
-        raise PublicError(
-            t("memory.longterm.evidenceRule") + hint
-        )
+        raise PublicError(t("memory.longterm.evidenceRule") + evidence_hint(sources, target))
 
     async def owner_words(self, ctx: Context, quote: str) -> str:
         authority, source, _ = await self.evidence(ctx, quote, strict=True, min_len=1)
