@@ -285,7 +285,6 @@
   width: 100%;
 }
 .thread-messages,
-.studio-main > .composer,
 .thread-readonly {
   width: min(760px, calc(100% - 32px));
   margin-inline: auto;
@@ -320,41 +319,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.studio-main > .composer {
-  flex-shrink: 0;
-  position: relative;
-  bottom: auto;
-  margin-block: 8px 16px;
-  max-height: 50dvh;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--panel);
-  box-shadow: none;
-}
-.studio-main > .composer:focus-within {
-  border-color: var(--border-strong);
-}
-.studio-main .composer textarea,
-.studio-main .composer textarea:focus {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  outline: none;
-}
-.studio-main .composer-actions .primary {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  padding: 0;
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.studio-main .command-menu {
-  bottom: calc(100% + 8px);
-  max-height: min(320px, 40dvh);
-  background: var(--panel);
-  border-radius: 12px;
 }
 .thread-messages .message {
   margin-block: 0 20px;

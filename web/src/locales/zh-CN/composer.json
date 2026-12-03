@@ -1,5 +1,6 @@
 {
   "workspace": "工作目录",
+  "changeWorkspace": "切换工作区",
   "defaultWorkspace": "默认工作区",
   "serverWorkspace": "服务器上的绝对路径",
   "workspaceMissing": "该路径不存在",

@@ -1,0 +1,195 @@
+.thread-composer {
+  container-type: inline-size;
+  position: relative;
+  flex: none;
+  display: grid;
+  gap: 8px;
+  width: min(760px, calc(100% - 32px));
+  margin: 8px auto 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+}
+.thread-composer:focus-within {
+  border-color: var(--border-strong);
+}
+.thread-composer textarea,
+.thread-composer textarea:focus {
+  width: 100%;
+  min-height: 42px;
+  max-height: min(240px, 30dvh);
+  padding: 8px 4px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  resize: none;
+}
+.thread-composer input[hidden] {
+  display: none;
+}
+.thread-composer-bar,
+.thread-composer-tools,
+.thread-composer-submit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.thread-composer-bar {
+  justify-content: space-between;
+  gap: 8px;
+}
+.thread-composer-tools > .work-icon,
+.thread-composer-submit {
+  flex: none;
+}
+.thread-chip,
+.thread-send {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 28px;
+  max-width: 148px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+.thread-chip > svg {
+  flex: none;
+}
+.thread-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-chip:hover:not(:disabled),
+.thread-chip[data-state="open"] {
+  background: var(--button-bg);
+  color: var(--text-strong);
+}
+.thread-attach {
+  flex: none;
+  padding: 4px;
+}
+.thread-send {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+.thread-send:hover:not(:disabled) {
+  color: var(--accent-ink);
+  background: var(--accent-strong);
+}
+@container (max-width: 520px) {
+  .thread-composer-tools .thread-chip {
+    width: 28px;
+    flex: 0 0 28px;
+    justify-content: center;
+  }
+  .thread-composer-tools .thread-chip > span,
+  .thread-composer-tools .thread-chip > svg:last-child {
+    display: none;
+  }
+}
+.thread-menu {
+  z-index: 82;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: min(
+    288px,
+    var(--radix-dropdown-menu-content-available-height, 45dvh)
+  );
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+}
+.thread-menu :is([role="menuitem"], [role="menuitemradio"], [role="option"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.thread-menu :is([role="menuitem"], [role="menuitemradio"])[data-highlighted],
+.thread-menu [role="option"][aria-selected="true"] {
+  background: var(--button-bg);
+}
+.thread-menu [data-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+.thread-menu [role="group"] > :not([role]) {
+  padding: 6px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.thread-menu small {
+  display: block;
+  color: var(--muted);
+}
+.thread-context {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.thread-commands {
+  position: absolute;
+  inset: auto 0 calc(100% + 8px);
+  width: 100%;
+  max-width: none;
+}
+.thread-commands > button {
+  width: 100%;
+  text-align: start;
+  justify-content: space-between;
+}
+.thread-draft-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  overflow: auto;
+  max-height: 80px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.thread-draft-items li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 6px;
+  border-radius: 6px;
+  background: var(--button-bg);
+  color: var(--muted);
+  font-size: 12px;
+}
+.thread-draft-items li span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

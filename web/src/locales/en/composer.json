@@ -1,5 +1,6 @@
 {
   "workspace": "Workspace",
+  "changeWorkspace": "Change workspace",
   "defaultWorkspace": "Default workspace",
   "serverWorkspace": "Absolute path on the server",
   "workspaceMissing": "This directory does not exist",

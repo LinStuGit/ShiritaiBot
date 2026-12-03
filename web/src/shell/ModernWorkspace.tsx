@@ -58,7 +58,6 @@ export function ModernWorkspace({
     session,
     client,
     act,
-    onCreateSession,
     onSelectSession,
     draftSessions,
   } = chat;
@@ -85,15 +84,14 @@ export function ModernWorkspace({
     )
       return;
     const fallback = threads.find((row) => row.pinned) ?? threads[0];
-    if (fallback) onSelectSession(fallback.id);
-    else onCreateSession("web:" + Date.now());
+    const next = fallback?.id ?? "web:owner";
+    if (session !== next) onSelectSession(next);
   }, [
     route.path,
     threads,
     session,
     draftSessions,
     onSelectSession,
-    onCreateSession,
   ]);
   const go = (path: string) => {
     setPalette(false);

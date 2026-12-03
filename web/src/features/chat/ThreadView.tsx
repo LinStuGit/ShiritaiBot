@@ -6,7 +6,7 @@ import type { PageProps } from "../../pages/common";
 import { LoadingBar } from "../../components/LoadingBar";
 import { BrandWordmark } from "../../components/BrandWordmark";
 import { AgentTimeline } from "../../components/AgentTimeline";
-import { ChatComposer } from "../../components/ChatComposer";
+import { Composer } from "./Composer";
 import { ApprovalCard } from "../../components/ApprovalCard";
 import { useChatOutbox } from "../../hooks/useChatOutbox";
 import { ThreadPlan } from "./ThreadPlan";
@@ -133,7 +133,7 @@ export function ThreadView({
         </div>
       </div>
       {session.startsWith("web:") ? (
-        <ChatComposer
+        <Composer
           client={client}
           act={act}
           session={session}

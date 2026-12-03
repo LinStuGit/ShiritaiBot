@@ -122,12 +122,12 @@ export function ActionDialog({
   closeLabel: string;
   open: boolean;
   onOpenChange: (next: boolean) => void;
-  trigger: ReactNode;
+  trigger?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
+      {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
       <Dialog.Portal>
         <Dialog.Overlay className="work-overlay" />
         <Dialog.Content className="work-dialog" aria-describedby={undefined}>
