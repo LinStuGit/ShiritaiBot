@@ -119,6 +119,8 @@ class ModelConfig(Instance):
     max_output: int = Field(default=4096, ge=64, le=128000)
     reasoning_effort: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
     max_context: int = Field(default=0, ge=0, le=10000000)
+    # Anthropic prompt-cache lifetime; empty keeps the provider default (5 minutes).
+    cache_ttl: Literal["", "5m", "1h"] = ""
     modalities: list[Literal["text", "image", "audio", "video"]] = Field(
         default_factory=lambda: ["text"], min_length=1
     )

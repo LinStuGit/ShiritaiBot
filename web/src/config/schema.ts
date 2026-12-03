@@ -169,6 +169,18 @@ export const MODEL_FIELDS: FieldSpec[] = [
     help: "fields:model.max_context.help",
   },
   {
+    key: "cache_ttl",
+    label: "fields:model.cache_ttl.label",
+    kind: "select",
+    options: ["", "5m", "1h"],
+    optionLabels: {
+      "": "fields:model.cache_ttl.options.default",
+      "5m": "fields:model.cache_ttl.options.5m",
+      "1h": "fields:model.cache_ttl.options.1h",
+    },
+    help: "fields:model.cache_ttl.help",
+  },
+  {
     key: "modalities",
     label: "fields:model.modalities.label",
     kind: "multiselect",

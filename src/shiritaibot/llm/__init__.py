@@ -165,6 +165,50 @@ def content_parts(protocol: str, content: str | list[dict]) -> list[dict]:
     return result
 
 
+# Anthropic accepts at most four cache breakpoints per request.
+ANTHROPIC_BREAKPOINTS = 4
+# Blocks that accept `cache_control`; thinking blocks and empty text do not.
+_CACHEABLE = {"text", "image", "document", "tool_use", "tool_result"}
+
+
+def cache_marker(ttl: str = "") -> dict:
+    return {"type": "ephemeral", **({"ttl": ttl} if ttl in {"5m", "1h"} else {})}
+
+
+def mark_anthropic_cache(body: dict, ttl: str = "") -> dict:
+    """Place prompt-cache breakpoints on tools, system and the conversation tail.
+
+    The prefix order is tools → system → messages. A rolling breakpoint on the last
+    user message (tool results included) lets step k+1 of a tool loop read what step k
+    wrote; a second one on the previous user boundary keeps a hit when a single step
+    appends more blocks than the provider's lookback window.
+    """
+    marker = cache_marker(ttl)
+    used = 0
+    if body.get("tools"):
+        body["tools"][-1] = {**body["tools"][-1], "cache_control": marker}
+        used += 1
+    system = body.get("system")
+    if isinstance(system, list) and system and system[-1].get("text"):
+        system[-1] = {**system[-1], "cache_control": marker}
+        used += 1
+    # Only the two most recent user boundaries are worth a breakpoint.
+    remaining = min(2, ANTHROPIC_BREAKPOINTS - used)
+    for message in reversed(body.get("messages", [])):
+        if remaining <= 0:
+            break
+        if message["role"] != "user":
+            continue
+        blocks = message["content"]
+        for index in range(len(blocks) - 1, -1, -1):
+            block = blocks[index]
+            if block.get("type") in _CACHEABLE and (block["type"] != "text" or block.get("text")):
+                blocks[index] = {**block, "cache_control": marker}
+                remaining -= 1
+                break
+    return body
+
+
 def request_payload(
     protocol: str,
     model: str,
@@ -174,6 +218,7 @@ def request_payload(
     max_output: int,
     *,
     opaque_key: str | None = None,
+    cache_ttl: str = "",
 ) -> tuple[str, dict]:
     key = opaque_key or f"{protocol}:{model}"
     if protocol == "chat_completions":
@@ -259,20 +304,23 @@ def request_payload(
                 history[-1]["content"].extend(blocks)
             else:
                 history.append({"role": role, "content": list(blocks)})
-        return "/messages", {
-            "model": model,
-            "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-            "messages": history,
-            "max_tokens": max_output,
-            "tools": [
-                {
-                    "name": t["function"]["name"],
-                    "description": t["function"]["description"],
-                    "input_schema": t["function"]["parameters"],
-                }
-                for t in tools
-            ],
-        }
+        return "/messages", mark_anthropic_cache(
+            {
+                "model": model,
+                **({"system": [{"type": "text", "text": system}]} if system else {}),
+                "messages": history,
+                "max_tokens": max_output,
+                "tools": [
+                    {
+                        "name": t["function"]["name"],
+                        "description": t["function"]["description"],
+                        "input_schema": t["function"]["parameters"],
+                    }
+                    for t in tools
+                ],
+            },
+            cache_ttl,
+        )
     if protocol == "gemini":
         history, names = [], {}
         for message in messages:
@@ -741,7 +789,14 @@ class ProviderManager:
             protocol = "responses" if subscription else provider.protocol
             opaque_key = f"{PROTOCOL}:{provider.id}:{model.model}" if subscription else None
             path, body = request_payload(
-                protocol, model.model, system, sent, tools, model.max_output, opaque_key=opaque_key
+                protocol,
+                model.model,
+                system,
+                sent,
+                tools,
+                model.max_output,
+                opaque_key=opaque_key,
+                cache_ttl=model.cache_ttl,
             )
             body = merge_body(body, model_request_parameters(provider, model))
             if tool_free:

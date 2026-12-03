@@ -71,6 +71,15 @@
       "label": "Max context tokens",
       "help": "Input plus output; must be larger than max output. 0 means unspecified (recommended). Tokens are estimated from characters, and when a request is too long the next candidate model is tried. Long-context models such as DeepSeek can use 64000, ordinary models 128000, or just leave it at 0."
     },
+    "cache_ttl": {
+      "label": "Prompt cache lifetime",
+      "help": "Anthropic protocol only. Defaults to 5 minutes; choose 1 hour for long tasks or sessions that pause for manual approval. Cache writes cost more at 1 hour.",
+      "options": {
+        "default": "Default (5 minutes)",
+        "5m": "5 minutes",
+        "1h": "1 hour"
+      }
+    },
     "modalities": {
       "label": "Supported inputs",
       "options": {

@@ -282,6 +282,7 @@ export function ModelsPage({
       max_output: Math.min(128000, Math.max(64, row?.max_output || 4096)),
       reasoning_effort: "",
       max_context: 0,
+      cache_ttl: "",
       modalities: ["text"],
       extra_body: {},
       kind: category === "embedding" ? "embedding" : "text",
@@ -890,6 +891,11 @@ export function ModelsPage({
                             (spec) =>
                               category !== "decision" ||
                               spec.key !== "reasoning_effort",
+                          )
+                          .filter(
+                            (spec) =>
+                              spec.key !== "cache_ttl" ||
+                              provider.protocol === "anthropic",
                           )
                           .filter(
                             (spec) =>

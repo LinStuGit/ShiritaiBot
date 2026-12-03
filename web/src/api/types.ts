@@ -59,6 +59,8 @@ export interface ModelConfig extends Instance {
   max_output: number;
   reasoning_effort: string;
   max_context: number;
+  // Anthropic prompt-cache lifetime; empty keeps the provider default.
+  cache_ttl: "" | "5m" | "1h";
   modalities: ("text" | "image" | "audio" | "video")[];
   // API accepts an object or JSON editor text and returns a normalized object.
   extra_body: Record<string, unknown> | string;
