@@ -12,6 +12,8 @@ import { OverviewPage } from "../pages/OverviewPage";
 import { PluginsPage } from "../pages/PluginsPage";
 import { RoutinePage } from "../pages/RoutinePage";
 import { RoutinesView } from "../features/routines/RoutinesView";
+import { MemoryBrowser } from "../features/library/memory/MemoryBrowser";
+import { MemoryStorage } from "../features/settings/storage/MemoryStorage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { GeneralSettings } from "../features/settings/GeneralSettings";
 import { SearchSettings } from "../features/settings/SearchSettings";
@@ -51,6 +53,8 @@ export function WorkspacePage({
   const draft = useWorkspaceDraft();
   const savedSettings = draft.saved?.settings;
   const { t } = useTranslation("shell");
+  if (modern && route.path === "library/memory")
+    return <MemoryBrowser client={api} />;
   if (modern && page === "routine")
     return <RoutinesView client={api} act={act} />;
   if (!draft.config) {
@@ -92,6 +96,14 @@ export function WorkspacePage({
     case "routine":
       return <RoutinePage client={api} act={act} />;
     case "memory":
+      if (modern)
+        return (
+          <MemoryStorage
+            {...configProps}
+            currentSession={session}
+            draftSessions={drafts}
+          />
+        );
       return (
         <MemoryPage
           {...configProps}

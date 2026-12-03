@@ -1,0 +1,236 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Plus, Trash2 } from "lucide-react";
+import type { SessionConfigPageProps } from "../../../pages/common";
+import type { MemoryProfileConfig } from "../../../api/types";
+import {
+  adapterSessionId,
+  isMainSession,
+  sessionTitle,
+} from "../../../lib/sessions";
+import { SessionPicker } from "../../../components/SessionPicker";
+import { MEMORY_FIELDS } from "../../../config/schema";
+import { SettingsFields, SettingSection } from "../SettingsFields";
+import { IconButton, SettingRow, ActionDialog } from "../../../ui/workspace";
+import { SegmentedControl } from "../../../ui/SegmentedControl";
+
+export function MemoryStorage({
+  config,
+  setConfig,
+  currentSession,
+  draftSessions,
+  client,
+}: SessionConfigPageProps) {
+  const { t } = useTranslation(["memory", "settings", "common"]);
+  const [session, setSession] = useState(() =>
+    isMainSession(currentSession) ? currentSession : "web:owner",
+  );
+  const [creating, setCreating] = useState(false),
+    [id, setId] = useState(""),
+    [name, setName] = useState("");
+  const [audience, setAudience] =
+    useState<MemoryProfileConfig["audience"]>("personal");
+  const memory = config.memory,
+    custom = memory.profiles ?? {},
+    bindings = memory.sessions ?? {};
+  const profiles: Record<string, MemoryProfileConfig> = {
+    default: { name: t("profiles.default"), audience: "personal" },
+    feishu: { name: t("profiles.feishu"), audience: "personal" },
+    ...custom,
+  };
+  const personal =
+    session.startsWith("web:") ||
+    config.adapters.some(
+      (a) =>
+        a.owner_id && adapterSessionId(a, "private", a.owner_id) === session,
+    );
+  const eligible = Object.entries(profiles).filter(
+    ([, p]) => p.audience === (personal ? "personal" : "shared"),
+  );
+  const bound = bindings[session] ?? "";
+  function update(next: typeof memory) {
+    setConfig({ ...config, memory: next });
+  }
+  return (
+    <div className="settings-stack">
+      <SettingSection title={t("custom.title")}>
+        <ActionDialog
+          title={t("custom.add")}
+          closeLabel={t("common:close")}
+          open={creating}
+          onOpenChange={setCreating}
+          trigger={
+            <button
+              className="work-icon"
+              aria-label={t("custom.add")}
+              title={t("custom.add")}
+            >
+              <Plus size={16} />
+            </button>
+          }
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!name.trim() || Object.hasOwn(profiles, id)) return;
+              update({
+                ...memory,
+                profiles: { ...custom, [id]: { name: name.trim(), audience } },
+              });
+              setCreating(false);
+              setId("");
+              setName("");
+            }}
+          >
+            <label>
+              {t("custom.id")}
+              <input
+                required
+                pattern="[a-z][a-z0-9_\-]{0,63}"
+                placeholder={t("custom.idPlaceholder")}
+                value={id}
+                onChange={(e) => setId(e.target.value)}
+              />
+            </label>
+            <label>
+              {t("custom.name")}
+              <input
+                required
+                maxLength={80}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <SettingRow label={t("custom.audience")}>
+              <SegmentedControl
+                label={t("custom.audience")}
+                value={audience}
+                onChange={setAudience}
+                options={[
+                  { value: "personal", label: t("audience.personal") },
+                  { value: "shared", label: t("audience.session") },
+                ]}
+              />
+            </SettingRow>
+            <button
+              className="primary"
+              disabled={!id || !name.trim() || Object.hasOwn(profiles, id)}
+            >
+              {t("custom.add")}
+            </button>
+          </form>
+        </ActionDialog>
+        {Object.entries(custom).map(([key, profile]) => {
+          const count = Object.values(bindings).filter(
+            (value) => value === key,
+          ).length;
+          return (
+            <SettingRow
+              key={key}
+              label={key}
+              help={[
+                t(
+                  profile.audience === "shared"
+                    ? "audience.session"
+                    : "audience.personal",
+                ),
+                t("sessionCount", { count }),
+                t("custom.removeHint"),
+              ].join(" · ")}
+            >
+              <div className="profile-toolbar">
+                <input
+                  aria-label={t("custom.displayNameOf", { key })}
+                  maxLength={80}
+                  value={profile.name}
+                  onChange={(e) =>
+                    update({
+                      ...memory,
+                      profiles: {
+                        ...custom,
+                        [key]: { ...profile, name: e.target.value },
+                      },
+                    })
+                  }
+                />
+                <IconButton
+                  label={t("custom.remove")}
+                  disabled={
+                    count > 0 ||
+                    config.adapters.some(
+                      (a) => a.type === "feishu" && a.memory_profile === key,
+                    )
+                  }
+                  onClick={() => {
+                    const next = { ...custom };
+                    delete next[key];
+                    update({ ...memory, profiles: next });
+                  }}
+                >
+                  <Trash2 size={16} />
+                </IconButton>
+              </div>
+            </SettingRow>
+          );
+        })}
+      </SettingSection>
+      <SettingSection title={t("bindings.title")}>
+        <SessionPicker
+          client={client}
+          adapters={config.adapters}
+          suggestions={[
+            currentSession,
+            ...draftSessions,
+            ...Object.keys(bindings),
+          ]}
+          session={session}
+          onChange={setSession}
+        />
+        <SettingRow label={t("bindings.store")}>
+          <select
+            aria-label={t("bindings.store")}
+            value={bound}
+            disabled={!isMainSession(session)}
+            onChange={(e) => {
+              const sessions = { ...bindings };
+              if (e.target.value) sessions[session] = e.target.value;
+              else delete sessions[session];
+              update({ ...memory, sessions });
+            }}
+          >
+            <option value="">
+              {t(personal ? "bindings.useDefault" : "bindings.none")}
+            </option>
+            {bound && !eligible.some(([key]) => key === bound) && (
+              <option disabled value={bound}>
+                {t("bindings.invalid", { store: bound })}
+              </option>
+            )}
+            {eligible.map(([key, p]) => (
+              <option key={key} value={key}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
+        {Object.entries(bindings).map(([key, value]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={key === session}
+            onClick={() => setSession(key)}
+          >
+            {sessionTitle(key)} · {profiles[value]?.name ?? value}
+          </button>
+        ))}
+      </SettingSection>
+      <SettingSection title={t("settings:sections.memory")}>
+        <SettingsFields
+          value={memory}
+          fields={MEMORY_FIELDS}
+          onChange={update}
+        />
+      </SettingSection>
+    </div>
+  );
+}

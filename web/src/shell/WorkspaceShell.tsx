@@ -26,11 +26,6 @@ import { UpdateDialog } from "../components/UpdateDialog";
 import { isNewer } from "../lib/version";
 import { useHashRoute } from "../hooks/useHashRoute";
 import { useNotice } from "../hooks/useNotice";
-import {
-  SettingsFields,
-  SettingSection,
-} from "../features/settings/SettingsFields";
-import { MEMORY_FIELDS } from "../config/schema";
 import { WorkspacePage } from "../router/WorkspacePage";
 import { useAuth } from "../providers/AuthProvider";
 import { useWorkspaceDraft } from "../providers/ConfigDraftProvider";
@@ -388,17 +383,6 @@ export function WorkspaceShell() {
           {busy && <LoadingBar label={t("busy.working")} />}
           {route.path === "settings/general" && appearance}
           {page !== "chat" && content}
-          {route.path === "settings/storage" && draft.config && (
-            <SettingSection title={t("settings:sections.memory")}>
-              <SettingsFields
-                value={draft.config.memory}
-                fields={MEMORY_FIELDS}
-                onChange={(memory) => {
-                  if (draft.config) draft.update({ ...draft.config, memory });
-                }}
-              />
-            </SettingSection>
-          )}
         </ModernWorkspace>
         {overlays}
       </>
