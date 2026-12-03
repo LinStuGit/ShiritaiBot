@@ -57,7 +57,8 @@
     "turnDone_other": "Turn complete ({count} steps, {value2:.1f}s)",
     "notify": "Notification decision: {value}, {brief}",
     "mergeWindow": "Message merge window: {count} cached, processing in {max:.1f} s",
-    "start": "Starting ({route}, candidate models {models}): {brief}"
+    "start": "Starting ({route}, candidate models {models}): {brief}",
+    "historyHintFailed": "Older chat history hint failed ({name}); skipped for this turn"
   },
   "notConfigured": "not configured",
   "businessFailure": "operation failed",

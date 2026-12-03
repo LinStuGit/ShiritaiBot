@@ -53,7 +53,8 @@
     "turnDone_other": "本轮完成（{count} 步，用时 {value2:.1f}s）",
     "notify": "通知决定：{value}，{brief}",
     "mergeWindow": "消息合并窗口：已缓存 {count} 条，{max:.1f} 秒后开始处理",
-    "start": "开始处理（{route}，候选模型 {models}）：{brief}"
+    "start": "开始处理（{route}，候选模型 {models}）：{brief}",
+    "historyHintFailed": "旧聊天记录提示失败（{name}），本轮跳过"
   },
   "notConfigured": "未配置",
   "businessFailure": "业务失败",

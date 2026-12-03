@@ -409,6 +409,8 @@ class AgentRuntime:
         ) = None
         # Turn -> P(the message relies on the past), from the router's decision model.
         self.recall_hints: dict[str, float] = {}
+        # shiritaibot.memory.history.HistoryIndex, set by the app; None disables hints.
+        self.history_index: Any = None
         self.short_term = short_term
         self.emotion = emotion
         self.skills = skills
@@ -571,6 +573,31 @@ class AgentRuntime:
                 prompt_text("GROUP_CONTEXT_QUERY_HINT")
             )
         return block + "\n</group_context>\n"
+
+    async def history_hint(
+        self, ctx: Context, cfg, text: str, recall: float | None, shown: dict[str, str]
+    ) -> str:
+        """Excerpts of older owner chats this turn refers to; updates ``shown`` in place."""
+        try:
+            visible = await visible_turns(
+                self.store, ctx.session, ctx.memory_profile, shown.values()
+            )
+            judge = self.memory_for(ctx.memory_profile).judge if self.memory_for else None
+            block, seqs = await self.history_index.hint(
+                ctx.session,
+                ctx.memory_profile,
+                text,
+                recall=recall,
+                judge=judge,
+                zone=ZoneInfo(cfg.proactive.timezone),
+                names={"user": cfg.owner_name, "assistant": cfg.assistant_name},
+                shown={int(seq) for seq, turn in shown.items() if turn in visible},
+            )
+        except Exception as exc:  # A missing hint must never cost the turn.
+            loop_logger(ctx).warning(Text("agent.log.historyHintFailed", name=type(exc).__name__))
+            return ""
+        shown.update((str(seq), ctx.turn) for seq in seqs)
+        return block
 
     async def route(self, ctx: Context, cfg, text: str) -> str:
         """Pick the model route: Chat, Agent Work, or (when split) Agent Chat."""
@@ -941,6 +968,7 @@ class AgentRuntime:
                         emotion_block = ""
                 blocks = [emotion_block] if emotion_block else []
                 shared_memory = cfg.shared_memory(ctx.memory_profile)
+                recall_hint = self.recall_hints.pop(ctx.turn, None)
                 if cfg.memory.inject and (private_memory or shared_memory):
                     recall = MemoryRecall(self.memory_for(ctx.memory_profile))
                     blocks.append(
@@ -948,9 +976,21 @@ class AgentRuntime:
                             ctx,
                             text,
                             cfg.memory.inject_chars,
-                            self.recall_hints.pop(ctx.turn, None),
+                            recall_hint,
                             shared=shared_memory,
                         )
+                    )
+                history_shown = dict(injected.get("history", {}))
+                if (
+                    private_memory
+                    and cfg.context.history_hint
+                    and self.history_index is not None
+                    and actor is not None
+                    and not (ctx.background or ctx.routine_event or ctx.interject)
+                    and not (attempt and attempt.synthetic)
+                ):
+                    blocks.append(
+                        await self.history_hint(ctx, cfg, text, recall_hint, history_shown)
                     )
                 if summaries:
                     blocks.append(recent_lines(summaries, zone))
@@ -983,10 +1023,12 @@ class AgentRuntime:
                         record = {
                             "short_term": dict(list(shown.items())[-200:]),
                             "emotion": emotion_shown,
+                            "history": dict(list(history_shown.items())[-100:]),
                         }
                         previous = {
                             "short_term": injected.get("short_term", {}),
                             "emotion": injected.get("emotion"),
+                            "history": injected.get("history", {}),
                         }
                         if record != previous:
                             await self.store.put(

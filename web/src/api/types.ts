@@ -271,6 +271,7 @@ export interface ContextConfig {
   tool_inline_chars: number;
   compression_failure: "discard" | "error";
   keep_recent_turns: number;
+  history_hint: boolean;
 }
 
 export interface MemoryProfileConfig {

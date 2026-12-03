@@ -532,6 +532,10 @@
     "keep_recent_turns": {
       "label": "Recent turns kept when compressing",
       "help": "Less than the max turns. More old turns may be compressed if characters run short."
+    },
+    "history_hint": {
+      "label": "Suggest related older chat messages",
+      "help": "In owner private chats, when a message seems to refer to something discussed earlier whose original text is no longer in context, attach up to 3 excerpts of older messages to the turn and point to history_query for more. Whether a message refers to the past reuses the router's memory verdict; with no keyword match nothing is attached and no model is called."
     }
   },
   "memory": {

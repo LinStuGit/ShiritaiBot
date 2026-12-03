@@ -195,5 +195,11 @@
       "source": "Memory",
       "noResult": "The decision model gave no {point} result; using the text model or rules instead"
     }
+  },
+  "history": {
+    "log": {
+      "source": "Chat history",
+      "indexFailed": "Chat history indexing failed ({name}); the part already indexed is still searchable"
+    }
   }
 }

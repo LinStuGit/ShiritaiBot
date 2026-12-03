@@ -1,0 +1,287 @@
+"""Keyword search over the raw chat archive, like searching a QQ chat's history.
+
+Long-term memory keeps what extraction picked out; this finds what was actually said,
+including turns that context compression, trimming or /new has taken out of the window.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from zoneinfo import ZoneInfo
+
+from shiritaibot.core import now
+from shiritaibot.core.logs import get_logger
+from shiritaibot.i18n import Text
+from shiritaibot.memory.longterm import keywords, tokenize_sync
+from shiritaibot.memory.times import minute
+from shiritaibot.prompts import prompt as prompt_text
+from shiritaibot.store import memory_context_key, owner_memory_scope
+
+log = get_logger("memory.history.log.source")
+BATCH = 500
+CANDIDATES = 200
+MAX_WORDS = 16
+# A turn-time catch-up indexes at most this many messages; the rest go to the background.
+TURN_SYNC = 200
+HINT_HITS = 3
+HINT_CHARS = 80
+
+
+def message_text(message: dict) -> str:
+    """What someone said in a message: no <context> block, tool data or commands."""
+    if message.get("role") not in ("user", "assistant") or message.get("_command"):
+        return ""
+    if message.get("_goal_continuation"):
+        return ""
+    content = message.get("_original_content", message.get("content"))
+    if isinstance(content, list):
+        content = " ".join(
+            part.get("text", "")
+            for part in content
+            if isinstance(part, dict) and isinstance(part.get("text"), str)
+        )
+    if not isinstance(content, str):
+        return ""
+    return content.split("\n<context ")[0].strip()
+
+
+def snippet(text: str, words: list[str], width: int) -> str:
+    """A one-line excerpt of ``text`` around the first keyword it contains."""
+    text = " ".join(text.split())
+    if len(text) <= width:
+        return text
+    folded = text.casefold()
+    found = [index for word in words if (index := folded.find(word)) >= 0]
+    start = max(0, min(found, default=0) - width // 3)
+    start = min(start, len(text) - width)
+    end = start + width
+    return ("…" if start else "") + text[start:end] + ("…" if end < len(text) else "")
+
+
+async def query_words(text: str) -> list[str]:
+    return keywords(await asyncio.to_thread(tokenize_sync, text))[:MAX_WORDS]
+
+
+class HistoryIndex:
+    """An FTS5 index of the messages table, filled incrementally from a seq cursor."""
+
+    def __init__(self, store):
+        self.store = store
+        self.lock = asyncio.Lock()
+        self.background: asyncio.Task | None = None
+
+    async def cursor(self) -> int:
+        row = await self.store.get("history_index", "cursor")
+        return row["seq"] if row else 0
+
+    async def sync(self, limit: int | None = None) -> bool:
+        """Index messages archived since the last run. True once fully caught up."""
+        async with self.lock:
+            done = 0
+            while limit is None or done < limit:
+                start = await self.cursor()
+                rows = await self.store.query(
+                    "SELECT seq,data FROM messages WHERE seq>? ORDER BY seq LIMIT ?",
+                    (start, BATCH),
+                )
+                if not rows:
+                    return True
+                texts = [(row["seq"], message_text(json.loads(row["data"]))) for row in rows]
+                entries = await asyncio.to_thread(
+                    lambda: [(seq, " ".join(tokenize_sync(text))) for seq, text in texts if text]
+                )
+                stamp = now().timestamp()
+                last = rows[-1]["seq"]
+                async with self.store.lock:
+                    db = self.store.db
+                    try:
+                        # Delete first: re-running a batch after a crash must not duplicate rows.
+                        await db.executemany(
+                            "DELETE FROM message_fts WHERE rowid=?", [(seq,) for seq, _ in entries]
+                        )
+                        await db.executemany(
+                            "INSERT INTO message_fts(rowid,tokens) VALUES(?,?)", entries
+                        )
+                        await db.execute(
+                            "INSERT INTO records VALUES('history_index','cursor','',?,?,?) "
+                            "ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data,updated=excluded.updated",
+                            (json.dumps({"id": "cursor", "scope": "", "seq": last}), stamp, stamp),
+                        )
+                        await db.commit()
+                    except BaseException:
+                        await db.rollback()
+                        raise
+                done += len(rows)
+                if len(rows) < BATCH:
+                    return True
+            return False
+
+    async def run(self) -> None:
+        """Backfill the archive once at startup; later messages are indexed on demand."""
+        try:
+            await self.sync()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # Search falls back to the part already indexed.
+            log.warning(Text("memory.history.log.indexFailed", name=type(exc).__name__))
+
+    async def catch_up(self) -> None:
+        """Bounded sync for a turn; a long backlog continues in the background."""
+        if self.lock.locked():
+            return
+        if not await self.sync(TURN_SYNC) and (self.background is None or self.background.done()):
+            self.background = asyncio.create_task(self.run())
+
+    async def window_start(self, session: str, memory_profile: str) -> int:
+        """Messages of ``session`` after this seq are still in the model's context."""
+        key = memory_context_key(session, memory_profile)
+        epoch = await self.store.get("session_epoch", key)
+        state = await self.store.get("context_state", key) or {}
+        return max(epoch["seq"] if epoch else 0, state.get("seq", 0))
+
+    async def search(
+        self,
+        session: str,
+        memory_profile: str,
+        words: list[str],
+        *,
+        need: int = 1,
+        limit: int = 5,
+        before_seq: int = 0,
+        phrase: str = "",
+        hidden_only: bool = False,
+        newest_first: bool = False,
+    ) -> list[dict]:
+        """Owner messages matching at least ``need`` of ``words``.
+
+        Searches the current session and the owner's other private and WebUI chats that
+        use the same memory profile; ``hidden_only`` skips what the context window still
+        shows. Best keyword coverage first, then newest, unless ``newest_first``.
+        """
+        if not words and not phrase:
+            return []
+        cutoff = await self.window_start(session, memory_profile) if hidden_only else 1 << 62
+        scope = (
+            "COALESCE(json_extract(m.data,'$._memory_profile'),'default')=? "
+            "AND (?=0 OR m.seq<?) AND NOT (m.session=? AND m.seq>?) "
+            "AND (m.session=? OR ((m.session GLOB 'private:*' OR m.session GLOB 'web:*') "
+            "AND EXISTS (SELECT 1 FROM records t WHERE t.kind='turn' AND t.id=m.turn "
+            "AND json_extract(t.data,'$.memory_scope')=?)))"
+        )
+        args = (
+            memory_profile,
+            before_seq,
+            before_seq,
+            session,
+            cutoff,
+            session,
+            owner_memory_scope(memory_profile),
+        )
+        rows: list[dict] = []
+        if words:
+            match = " OR ".join('"' + word.replace('"', '""') + '"' for word in words)
+            rows = await self.store.query(
+                "SELECT m.seq,m.session,m.data,m.created,message_fts.tokens AS tokens "
+                "FROM message_fts JOIN messages m ON m.seq=message_fts.rowid "
+                f"WHERE message_fts MATCH ? AND {scope} "
+                "ORDER BY bm25(message_fts) LIMIT ?",
+                (match, *args, CANDIDATES),
+            )
+        hits = []
+        for row in rows:
+            present = set(row["tokens"].casefold().split())
+            matched = sum(word in present for word in words)
+            if matched >= need:
+                hits.append((matched, row))
+        if not hits and phrase:
+            # Tokenization can split a name differently over time; fall back to a substring.
+            rows = await self.store.query(
+                "SELECT m.seq,m.session,m.data,m.created FROM messages m "
+                "WHERE json_extract(m.data,'$.role') IN ('user','assistant') "
+                "AND COALESCE(json_extract(m.data,'$._command'),0)=0 "
+                "AND instr(lower(COALESCE(json_extract(m.data,'$._original_content'),"
+                f"json_extract(m.data,'$.content'),'')),lower(?))>0 AND {scope} "
+                "ORDER BY m.seq DESC LIMIT ?",
+                (phrase, *args, limit),
+            )
+            hits = [(1, row) for row in rows]
+        hits.sort(key=lambda hit: (-hit[1]["seq"],) if newest_first else (-hit[0], -hit[1]["seq"]))
+        result = []
+        for matched, row in hits:
+            message = json.loads(row["data"])
+            text = message_text(message)
+            if not text:
+                continue
+            result.append(
+                {
+                    "seq": row["seq"],
+                    "session": row["session"],
+                    "created": row["created"],
+                    "role": message["role"],
+                    "speaker": message.get("_speaker", ""),
+                    "text": text,
+                    "matched": matched,
+                }
+            )
+            if len(result) >= limit:
+                break
+        return result
+
+    async def hint(
+        self,
+        session: str,
+        memory_profile: str,
+        text: str,
+        *,
+        recall: float | None,
+        judge=None,
+        zone: ZoneInfo,
+        names: dict[str, str],
+        shown: set[int],
+    ) -> tuple[str, list[int]]:
+        """Excerpts of earlier chats this message seems to refer to, for the <context> block.
+
+        Costs no model call of its own: it opens only when the router already judged that
+        the message relies on the past (or, without that verdict, when two or more
+        keywords match one old message and a decision model, if any, agrees).
+        """
+        from shiritaibot.memory.judge import RECALL
+
+        if recall is not None and recall < RECALL:
+            return "", []
+        words = await query_words(text)
+        need = min(2, len(words)) if recall is not None else 2
+        if not words or len(words) < need:
+            return "", []
+        await self.catch_up()
+        hits = [
+            hit
+            for hit in await self.search(
+                session,
+                memory_profile,
+                words,
+                need=need,
+                limit=HINT_HITS + len(shown),
+                hidden_only=True,
+            )
+            if hit["seq"] not in shown
+        ][:HINT_HITS]
+        if not hits:
+            return "", []
+        if recall is None and judge is not None and judge.available():
+            recall = await judge.recall(text)
+            if recall is not None and recall < RECALL:
+                return "", []
+        lines = [
+            prompt_text(
+                "HISTORY_HINT_LINE",
+                seq=hit["seq"],
+                time=minute(hit["created"], zone),
+                speaker=hit["speaker"] or names.get(hit["role"], hit["role"]),
+                text=snippet(hit["text"], words, HINT_CHARS),
+            )
+            for hit in sorted(hits, key=lambda hit: hit["seq"])
+        ]
+        block = "\n".join(["<history>", prompt_text("HISTORY_HINT_HEAD"), *lines, "</history>"])
+        return block, [hit["seq"] for hit in hits]
