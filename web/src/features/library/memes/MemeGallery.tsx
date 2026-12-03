@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Search, Upload } from "lucide-react";
+import { Images, Upload } from "lucide-react";
 import type { PageProps } from "../../../pages/common";
 import type { MemeCategory } from "../../../api/types";
-import { ActionDialog, IconButton } from "../../../ui/workspace";
-import { Pagination } from "../../../components/Pagination";
+import { ActionDialog } from "../../../ui/workspace";
+import { PageNavigation } from "../../../ui/PageNavigation";
+import { LibraryFilters, LibraryToolbar } from "../LibraryToolbar";
+import { EmptyState } from "../../../ui/EmptyState";
 import { LoadingBar } from "../../../components/LoadingBar";
 import { MemeTile } from "./MemeTile";
 export type GalleryProps = PageProps & { categories: MemeCategory[] };
@@ -23,59 +25,61 @@ export function MemeGallery({ client, act, categories }: GalleryProps) {
   const data = listing.data;
   return (
     <div className="library-browser">
-      <div className="library-filters">
-        <select
-          aria-label={t("library.category")}
-          value={category}
-          onChange={(e) => {
-            setCategory(e.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="">{t("library.all")}</option>
-          {categories.map((c) => (
-            <option value={c.name} key={c.name}>
-              {c.name} ({data?.counts[c.name] ?? 0})
-            </option>
-          ))}
-        </select>
-        <UploadMeme client={client} act={act} categories={categories} />
-      </div>
-      <form
-        className="library-find"
-        onSubmit={(e) => {
-          e.preventDefault();
+      <LibraryToolbar
+        selector={
+          <select
+            aria-label={t("library.category")}
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">{t("library.all")}</option>
+            {categories.map((c) => (
+              <option value={c.name} key={c.name}>
+                {c.name} ({data?.counts[c.name] ?? 0})
+              </option>
+            ))}
+          </select>
+        }
+        action={
+          <UploadMeme client={client} act={act} categories={categories} />
+        }
+        search={{
+          value: text,
+          onChange: (e) => setText(e.target.value),
+          "aria-label": t("search.label"),
+          placeholder: t("search.placeholder"),
+        }}
+        onSearch={() => {
           setQuery(text.trim());
           setPage(1);
         }}
-      >
-        <input
-          type="search"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          aria-label={t("search.label")}
-          placeholder={t("search.placeholder")}
-        />
-        <IconButton type="submit" label={t("search.submit")}>
-          <Search size={16} />
-        </IconButton>
-      </form>
+      />
       {listing.isPending && <LoadingBar label={t("library.title")} />}
       {listing.error && (
         <p role="alert">{t("loadFailed", { error: listing.error.message })}</p>
       )}
       {data && (
         <>
-          <small>
-            {t("library.usage", { count: data.count, capacity: data.capacity })}{" "}
-            ·{" "}
-            {data.index.model
-              ? t("library.indexed", {
-                  indexed: data.index.indexed,
-                  pending: data.index.pending,
-                })
-              : t("library.noEmbedding")}
-          </small>
+          <LibraryFilters
+            summary={
+              <>
+                {t("library.usage", {
+                  count: data.count,
+                  capacity: data.capacity,
+                })}{" "}
+                ·{" "}
+                {data.index.model
+                  ? t("library.indexed", {
+                      indexed: data.index.indexed,
+                      pending: data.index.pending,
+                    })
+                  : t("library.noEmbedding")}
+              </>
+            }
+          />
           {data.items.length ? (
             <div className="sticker-gallery">
               {data.items.map((row) => (
@@ -89,9 +93,12 @@ export function MemeGallery({ client, act, categories }: GalleryProps) {
               ))}
             </div>
           ) : (
-            <p>{t(category || query ? "noMatch" : "empty")}</p>
+            <EmptyState
+              icon={Images}
+              text={t(category || query ? "noMatch" : "empty")}
+            />
           )}
-          <Pagination
+          <PageNavigation
             label={t("pages")}
             page={data.page}
             total={data.total}
@@ -137,11 +144,13 @@ function UploadMeme({ client, act, categories }: GalleryProps) {
       closeLabel={t("common:close")}
       trigger={
         <button
-          className="work-icon"
+          type="button"
+          className="primary library-upload"
           title={t("upload.submit")}
           aria-label={t("upload.submit")}
         >
           <Upload size={16} />
+          <span>{t("upload.submit")}</span>
         </button>
       }
     >

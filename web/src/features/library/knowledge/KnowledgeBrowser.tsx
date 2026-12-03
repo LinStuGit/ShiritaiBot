@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Search } from "lucide-react";
+import { Files, Search } from "lucide-react";
 import type { PageProps } from "../../../pages/common";
-import { Pagination, PAGE_SIZE } from "../../../components/Pagination";
-import { IconButton } from "../../../ui/workspace";
+import { PageNavigation, PAGE_SIZE } from "../../../ui/PageNavigation";
+import { EmptyState } from "../../../ui/EmptyState";
+import { LibraryFilters, LibraryToolbar } from "../LibraryToolbar";
 import { SegmentedControl } from "../../../ui/SegmentedControl";
 import { KnowledgeDocumentRow, formatBytes } from "./KnowledgeDocumentRow";
 import { UploadDocuments } from "./UploadDocuments";
@@ -28,31 +29,37 @@ export function KnowledgeBrowser({
     : options[0].id;
   return (
     <div className="library-browser">
-      <div className="library-filters">
-        <select
-          aria-label={t("libraries.title")}
-          value={library}
-          onChange={(e) => select(e.target.value)}
-        >
-          {options.map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.name}
-            </option>
-          ))}
-        </select>
-        <UploadDocuments
-          key={library}
-          library={library}
-          limit={limit}
-          {...props}
-        />
-      </div>
       {libraries.error && (
         <p role="alert">
           {t("libraries.loadFailed", { error: libraries.error.message })}
         </p>
       )}
-      <KnowledgeResults key={library} library={library} {...props} />
+      <KnowledgeResults
+        key={library}
+        library={library}
+        selector={
+          <select
+            aria-label={t("libraries.title")}
+            value={library}
+            onChange={(e) => select(e.target.value)}
+          >
+            {options.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name}
+              </option>
+            ))}
+          </select>
+        }
+        action={
+          <UploadDocuments
+            key={library}
+            library={library}
+            limit={limit}
+            {...props}
+          />
+        }
+        {...props}
+      />
     </div>
   );
 }
@@ -60,7 +67,9 @@ function KnowledgeResults({
   client,
   act,
   library,
-}: PageProps & { library: string }) {
+  selector,
+  action,
+}: PageProps & { library: string; selector: ReactNode; action: ReactNode }) {
   const { t } = useTranslation("knowledge");
   const [mode, setMode] = useState<"documents" | "passages">("documents");
   const [text, setText] = useState(""),
@@ -81,45 +90,59 @@ function KnowledgeResults({
   const data = listing.data;
   return (
     <>
-      <SegmentedControl
-        value={mode}
-        label={t("documents.title")}
-        options={[
-          { value: "documents", label: t("documents.title") },
-          { value: "passages", label: t("search.label") },
-        ]}
-        onChange={(value) => {
-          setMode(value);
-          setPage(1);
-          setQuery("");
-          setText("");
+      <LibraryToolbar
+        selector={selector}
+        action={action}
+        search={{
+          "aria-label": t(documents ? "filter.label" : "search.label"),
+          placeholder: t(
+            documents ? "filter.placeholder" : "search.placeholder",
+          ),
+          maxLength: documents ? undefined : 500,
+          value: text,
+          onChange: (e) => setText(e.target.value),
         }}
-      />
-      <form
-        className="library-find"
-        onSubmit={(e) => {
-          e.preventDefault();
+        onSearch={() => {
           setQuery(text.trim());
           setPage(1);
         }}
+      />
+      <LibraryFilters
+        summary={
+          documents &&
+          data && (
+            <>
+              {t("documents.summary", {
+                documents: t("documents.count", { count: data.documents }),
+                chunks: t("chunks", { count: data.chunks }),
+                size: formatBytes(data.bytes),
+              })}{" "}
+              ·{" "}
+              {data.index.model
+                ? t("documents.indexed", {
+                    indexed: data.index.indexed,
+                    pending: data.index.pending,
+                  })
+                : t("documents.noEmbedding")}
+            </>
+          )
+        }
       >
-        <input
-          type="search"
-          aria-label={t(documents ? "filter.label" : "search.label")}
-          placeholder={t(
-            documents ? "filter.placeholder" : "search.placeholder",
-          )}
-          maxLength={documents ? undefined : 500}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
+        <SegmentedControl
+          value={mode}
+          label={t("documents.title")}
+          options={[
+            { value: "documents", label: t("documents.title") },
+            { value: "passages", label: t("search.label") },
+          ]}
+          onChange={(value) => {
+            setMode(value);
+            setPage(1);
+            setQuery("");
+            setText("");
+          }}
         />
-        <IconButton
-          type="submit"
-          label={t(documents ? "filter.submit" : "search.submit")}
-        >
-          <Search size={16} />
-        </IconButton>
-      </form>
+      </LibraryFilters>
       {documents ? (
         <>
           {listing.isPending && <LoadingBar label={t("documents.title")} />}
@@ -130,20 +153,6 @@ function KnowledgeResults({
           )}
           {data && (
             <>
-              <small>
-                {t("documents.summary", {
-                  documents: t("documents.count", { count: data.documents }),
-                  chunks: t("chunks", { count: data.chunks }),
-                  size: formatBytes(data.bytes),
-                })}{" "}
-                ·{" "}
-                {data.index.model
-                  ? t("documents.indexed", {
-                      indexed: data.index.indexed,
-                      pending: data.index.pending,
-                    })
-                  : t("documents.noEmbedding")}
-              </small>
               {data.items.length ? (
                 <ul className="library-results">
                   {data.items.map((row) => (
@@ -157,9 +166,12 @@ function KnowledgeResults({
                   ))}
                 </ul>
               ) : (
-                <p>{t(query ? "documents.noMatch" : "documents.empty")}</p>
+                <EmptyState
+                  icon={Files}
+                  text={t(query ? "documents.noMatch" : "documents.empty")}
+                />
               )}
-              <Pagination
+              <PageNavigation
                 label={t("documents.pages")}
                 page={data.page}
                 total={data.total}
@@ -195,7 +207,12 @@ function KnowledgeResults({
               <p>{hit.text}</p>
             </article>
           ))}
-          {search.data?.length === 0 && <p>{t("search.empty")}</p>}
+          {!query && (
+            <EmptyState icon={Search} text={t("search.placeholder")} />
+          )}
+          {search.data?.length === 0 && (
+            <EmptyState icon={Search} text={t("search.empty")} />
+          )}
         </>
       )}
     </>

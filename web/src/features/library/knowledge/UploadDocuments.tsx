@@ -59,11 +59,13 @@ export function UploadDocuments({
       closeLabel={t("common:close")}
       trigger={
         <button
-          className="work-icon"
+          type="button"
+          className="primary library-upload"
           title={t("upload.submit")}
           aria-label={t("upload.submit")}
         >
           <Upload size={16} />
+          <span>{t("upload.submit")}</span>
         </button>
       }
     >

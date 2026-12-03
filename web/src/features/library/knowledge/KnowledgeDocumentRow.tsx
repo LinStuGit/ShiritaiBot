@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Download, Trash2, ChevronDown } from "lucide-react";
 import type { PageProps } from "../../../pages/common";
 import type { KnowledgeDocument } from "../../../api/types";
-import { Pagination, PAGE_SIZE } from "../../../components/Pagination";
+import { PageNavigation, PAGE_SIZE } from "../../../ui/PageNavigation";
 import { IconButton, ActionDialog } from "../../../ui/workspace";
 import { currentLocale } from "../../../i18n";
 export function formatBytes(bytes: number) {
@@ -122,7 +122,7 @@ export function KnowledgeDocumentRow({
               <p>{chunk.text}</p>
             </article>
           ))}
-          <Pagination
+          <PageNavigation
             label={t("chunkPages", { id: row.id })}
             page={page}
             total={row.chunks}
