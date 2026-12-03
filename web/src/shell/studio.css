@@ -516,6 +516,58 @@
   white-space: pre-wrap;
   margin: 4px 0;
 }
+.sticker-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+  gap: 12px;
+}
+.sticker-tile {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  justify-items: start;
+  text-align: start;
+  justify-content: stretch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.sticker-tile > span:not(.sticker-thumb) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.sticker-thumb,
+.sticker-preview {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-width: 0;
+  border-radius: 8px;
+  background: var(--panel-strong);
+  overflow: hidden;
+}
+.sticker-thumb {
+  aspect-ratio: 1;
+}
+.sticker-preview {
+  height: min(28dvh, 220px);
+}
+.sticker-thumb img,
+.sticker-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  min-height: 0;
+}
+.sticker-detail {
+  display: grid;
+  gap: 8px;
+}
 .library-summary small,
 .library-evidence small {
   display: block;

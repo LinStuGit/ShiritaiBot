@@ -15,6 +15,8 @@ import { RoutinesView } from "../features/routines/RoutinesView";
 import { MemoryBrowser } from "../features/library/memory/MemoryBrowser";
 import { MemoryStorage } from "../features/settings/storage/MemoryStorage";
 import { KnowledgeStorage } from "../features/settings/storage/KnowledgeStorage";
+import { MemeStorage } from "../features/settings/storage/MemeStorage";
+import { MemeGallery } from "../features/library/memes/MemeGallery";
 import { KnowledgeBrowser } from "../features/library/knowledge/KnowledgeBrowser";
 import { SettingsPage } from "../pages/SettingsPage";
 import { GeneralSettings } from "../features/settings/GeneralSettings";
@@ -114,6 +116,16 @@ export function WorkspacePage({
         />
       );
     case "memes":
+      if (modern)
+        return route.settings ? (
+          <MemeStorage {...configProps} />
+        ) : (
+          <MemeGallery
+            client={api}
+            act={act}
+            categories={(savedSettings ?? draft.config).meme.categories}
+          />
+        );
       return <MemesPage {...configProps} />;
     case "knowledge":
       if (modern)
