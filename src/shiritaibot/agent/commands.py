@@ -105,6 +105,11 @@ def help_sections(runtime, ctx) -> list[HelpSection]:
     ]
 
 
+async def cancel_web_queue(runtime, ctx):
+    if ctx.owner and ctx.session.startswith("web:"):
+        await runtime.store.cancel_web_queue(ctx.session)
+
+
 async def command(runtime, ctx, text):
     settings_only = ctx.session.startswith("web:") and is_settings_command(text)
     parts = text.strip()[1:].split(maxsplit=1)
@@ -151,6 +156,7 @@ async def command(runtime, ctx, text):
                 await asyncio.gather(actor.task, return_exceptions=True)
                 if runtime.actors.get(ctx.session) is actor:
                     runtime.actors.pop(ctx.session, None)
+            await cancel_web_queue(runtime, ctx)
             await runtime.store.reset_history(ctx.session, memory_profile=ctx.memory_profile)
             answer = t("commands.new.done")
         elif name == "stop":
@@ -158,6 +164,8 @@ async def command(runtime, ctx, text):
                 await goals.cancel(ctx, owner=ctx.owner)
             if actor:
                 await actor.submit(ctx, "/stop")
+            else:
+                await cancel_web_queue(runtime, ctx)
             answer = t("commands.stop.sent")
         elif name == "goal":
             answer = await runtime.goals.control(ctx, argument)

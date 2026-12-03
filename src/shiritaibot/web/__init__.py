@@ -25,7 +25,6 @@ from shiritaibot import __version__ as BOT_VERSION
 from shiritaibot.adapters.qq_official import MAX_CALLBACK_BYTES, CallbackError, QQOfficial
 from shiritaibot.agent.commands import help_section_titles, visible_builtin_commands
 from shiritaibot.agent.plan import read_plan
-from shiritaibot.api.event import MessageEvent
 from shiritaibot.app import Application
 from shiritaibot.config import (
     BUILTIN_MEMORY_PROFILES,
@@ -46,6 +45,7 @@ from shiritaibot.core import (
     canonical,
     logs,
     session_dir,
+    uid,
 )
 from shiritaibot.core.process import run_process
 from shiritaibot.i18n import Text, localize, normalize, t, use_locale
@@ -66,6 +66,7 @@ from shiritaibot.updater import Updater
 from shiritaibot.web.chat_files import upload_attachment, workspace_for, workspace_suggestions
 from shiritaibot.web.exchange_rates import ExchangeRates
 from shiritaibot.web.feishu_qr import FeishuQrApply, FeishuQrRegistration, FeishuQrStart
+from shiritaibot.web.inbox import WebInbox
 
 
 class SecretInput(Model):
@@ -78,6 +79,7 @@ class LogLevelInput(Model):
 
 class MessageInput(Model):
     stream_reply: bool = False
+    enqueue_only: bool = False
     client_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,80}$")
     text: str = Field(max_length=32000)
     session: str = Field(default="web:owner", pattern=r"^web:[a-zA-Z0-9_-]{1,80}$")
@@ -183,6 +185,7 @@ def create_app(
     desktop: bool = False,
 ) -> FastAPI:
     runtime = Application(home, desktop=desktop)
+    inbox = WebInbox(runtime)
     feishu_qr = FeishuQrRegistration(runtime)
     manager = logs.LogManager(home, log_level)
     web_log = logs.get_logger("WebUI")
@@ -218,6 +221,8 @@ def create_app(
         try:
             await runtime.start()
             try:
+                await inbox.recover()
+                runtime.tasks.append(asyncio.create_task(inbox.run()))
                 yield
             finally:
                 await feishu_qr.close()
@@ -720,7 +725,7 @@ def create_app(
             except OSError as exc:
                 raise HTTPException(422, t("web.workspaceUnavailable")) from exc
         async with runtime.runtime.submit_locks.setdefault(session, asyncio.Lock()):
-            if runtime.runtime.busy(session):
+            if runtime.runtime.busy(session) or await runtime.store.queued_web_receipts(session):
                 raise HTTPException(409, t("web.chatBusy"))
             if value:
                 try:
@@ -780,58 +785,73 @@ def create_app(
     @api.delete("/api/web-chats/{session}", dependencies=protected)
     async def delete_web_chat(session: WebChatId):
         async with runtime.runtime.submit_locks.setdefault(session, asyncio.Lock()):
-            if runtime.runtime.busy(session):
+            if runtime.runtime.busy(session) or await runtime.store.queued_web_receipts(session):
                 raise HTTPException(409, t("web.chatBusy"))
             await runtime.store.delete_web_chat(session)
         return {"ok": True}
 
+    @api.get("/api/web-chats/{session}/queue", dependencies=protected)
+    async def chat_queue(session: WebChatId):
+        items = []
+        for row in await runtime.store.queued_web_receipts(session):
+            data = row["payload"]
+            items.append({
+                "id": row["client_id"],
+                "text": data["text"],
+                "attachments": [{"id": f["id"], "name": f["name"]} for f in data["attachments"]],
+            })
+        return items
+
+    @api.delete("/api/web-chats/{session}/queue/{client_id}", dependencies=protected)
+    async def cancel_queued(session: WebChatId, client_id: str):
+        async with runtime.runtime.submit_locks.setdefault(session, asyncio.Lock()):
+            if not await runtime.store.cancel_web_queue(session, client_id):
+                raise HTTPException(409, t("web.chatAlreadyDispatched"))
+        return {"ok": True}
+
     @api.post("/api/messages", dependencies=protected)
     async def message(body: MessageInput):
-        if not body.text.strip() and not body.attachments:
-            raise HTTPException(422, t("web.chatEmptyMessage"))
-        text = body.text
-        if body.attachments:
-            workspace = await workspace_for(runtime.store, runtime.home, body.session)
-            attachments = []
-            for key in dict.fromkeys(body.attachments):
-                row = await runtime.store.get("web_attachment", key)
-                if not row or row["scope"] != body.session or row["workspace"] != str(workspace):
-                    raise HTTPException(422, t("web.chatAttachmentUnavailable"))
-                attachments.append(str(Path(row["path"]).relative_to(workspace).as_posix()))
-            text = "\n\n".join(filter(None, [text.strip(), t("web.chatAttachedFiles") + "\n" + "\n".join(
-                f"- {canonical(path)}" for path in attachments
-            )]))
-        where = "" if body.session == "web:owner" else body.session
-        web_log.log(logs.brief(body.text, 200), where, "web.log.owner")
-        event = MessageEvent(
-            session=body.session,
-            text=text.strip(),
-            sender_id="owner",
-            sender_name=runtime.config.value.owner_name,
-            platform="web",
-            message_id=body.client_id or "",
-            is_owner=True,
-        )
-        # Plugin replies use the chat's language, not the browser's.
-        locale, _ = await runtime.runtime.session_locale(body.session)
-        with use_locale(locale):
-            if await runtime.plugins.hooks.dispatch(event):
-                # Consumed messages bypass the runtime's session registration.
-                await runtime.store.update_web_chat(body.session, None, None)
-                return {"status": "plugin"}
-        return {
-            "status": await runtime.runtime.submit(
-                Context(
-                    body.session,
-                    "owner",
-                    "agent",
-                    True,
-                    web_message_ids=(body.client_id,) if body.client_id else (),
-                    stream_reply=desktop or body.stream_reply,
-                ),
-                text,
+        session, key = body.session, body.client_id or uid()
+        receipt_id = f"{session}/{key}"
+        async with runtime.runtime.submit_locks.setdefault(session, asyncio.Lock()):
+            if receipt := await runtime.store.get("web_receipt", receipt_id):
+                status = receipt["status"]
+                if status in {"failed", "interrupted"}:
+                    raise HTTPException(409, t("web.chatDispatchFailed"))
+                return {"status": "queued" if status == "waiting" else status}
+            if not body.text.strip() and not body.attachments:
+                raise HTTPException(422, t("web.chatEmptyMessage"))
+            files = []
+            if body.attachments:
+                workspace = await workspace_for(runtime.store, runtime.home, session)
+                for file_id in dict.fromkeys(body.attachments):
+                    row = await runtime.store.get("web_attachment", file_id)
+                    if not row or row["scope"] != session or row["workspace"] != str(workspace):
+                        raise HTTPException(422, t("web.chatAttachmentUnavailable"))
+                    files.append({
+                        "id": file_id, "name": row["name"],
+                        "path": Path(row["path"]).relative_to(workspace).as_posix(),
+                    })
+            locale, _ = await runtime.runtime.session_locale(session)
+            payload = {
+                "text": body.text, "attachments": files,
+                "stream_reply": desktop or body.stream_reply,
+                "locale": locale, "memory_profile": runtime.config.value.session_memory(session),
+            }
+            receipt = await runtime.store.put(
+                "web_receipt", receipt_id, {"client_id": key, "status": "waiting", "payload": payload}, session,
             )
-        }
+            web_log.log(logs.brief(body.text, 200), "" if session == "web:owner" else session, "web.log.owner")
+            if body.enqueue_only:
+                runtime.bus.emit({"kind": "chat_queue", "session": session})
+                runtime.runtime.web_queue_wake.set()
+                return {"status": "queued"}
+            try:
+                status = await inbox.dispatch(receipt)
+            except Exception:
+                await inbox.save(receipt, "failed", terminal=True)
+                raise
+            return {"status": status}
 
     @api.post("/api/approvals/{key}", dependencies=protected)
     async def approval(key: str, body: ApprovalInput):

@@ -1,15 +1,14 @@
 """Run after npm run build with Python Playwright and its Chromium installed."""
 
+import re
+import unittest
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import re
 from threading import Thread
-import unittest
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
-
 
 TEST_CONFIG = {
     "proactive": {"timezone": "UTC"},
@@ -29,7 +28,7 @@ class StaticFiles(SimpleHTTPRequestHandler):
 
 
 class WorkspaceEntryTest(unittest.TestCase):
-    def test_new_chat_is_created_on_first_send(self):
+    def test_first_send_and_server_queue(self):
         dist = Path(__file__).resolve().parents[1] / "dist"
         with ThreadingHTTPServer(
             ("127.0.0.1", 0), partial(StaticFiles, directory=dist)
@@ -39,8 +38,8 @@ class WorkspaceEntryTest(unittest.TestCase):
             try:
                 for edition in ("modern", "legacy"):
                     with self.subTest(edition=edition):
-                        page = browser.new_page(viewport={"width": 1280, "height": 800})
-                        page.add_init_script(
+                        context = browser.new_context(viewport={"width": 1280, "height": 800})
+                        context.add_init_script(
                             'sessionStorage.setItem("shiritaibot-token", "fixture");'
                             'localStorage.setItem("shiritaibot.onboarding.v1", JSON.stringify({status:"completed",version:1}));'
                             'sessionStorage.setItem("shiritaibot-chat-session", "web:owner");'
@@ -49,14 +48,48 @@ class WorkspaceEntryTest(unittest.TestCase):
                         )
                         chats = [{"id": "web:owner", "title": "Existing", "pinned": True}]
                         messages, histories = [], []
+                        turns, queue_attempts, cancellations = [], [], []
+                        server_queue = {}
+                        queue_text = "Run after this turn"
 
                         def respond(route):
-                            path = urlsplit(route.request.url).path
+                            path = unquote(urlsplit(route.request.url).path)
                             method = route.request.method
                             if method == "PUT" and re.fullmatch(r"/api/web-chats/[^/]+", path):
                                 self.fail("New chat must be created by the first message")
+                            queue_url = re.fullmatch(r"/api/web-chats/([^/]+)/queue(?:/([^/]+))?", path)
+                            if queue_url:
+                                session, key = queue_url.groups()
+                                if method == "GET" and key is None:
+                                    route.fulfill(json=[row for (owner, _), row in server_queue.items()
+                                                        if owner == session])
+                                elif method == "DELETE" and (session, key) in server_queue:
+                                    del server_queue[session, key]
+                                    cancellations.append((session, key))
+                                    route.fulfill(json={"ok": True})
+                                else:
+                                    route.fulfill(status=409, json={"detail": "Not queued"})
+                                return
                             if path == "/api/messages":
                                 message = route.request.post_data_json
+                                if message.get("enqueue_only"):
+                                    queue_attempts.append(message)
+                                    key = message["client_id"]
+                                    server_queue[message["session"], key] = {
+                                        "id": key, "text": message["text"], "attachments": [],
+                                    }
+                                    # The backend accepted the first attempt, but its acknowledgement was lost.
+                                    if len(queue_attempts) == 1:
+                                        route.fulfill(status=503, json={"detail": "Unavailable"})
+                                    else:
+                                        route.fulfill(json={"status": "pending", "client_id": key})
+                                    return
+                                if message["text"] == "/stop":
+                                    for item in list(server_queue):
+                                        if item[0] == message["session"]:
+                                            del server_queue[item]
+                                    route.fulfill(json={"status": "command"})
+                                    return
                                 if message["text"] == "Retry me":
                                     route.fulfill(status=503, json={"detail": "Unavailable"})
                                     return
@@ -68,11 +101,13 @@ class WorkspaceEntryTest(unittest.TestCase):
                             route.fulfill(json={
                                 "/api/web-chats": chats,
                                 "/api/messages": {"status": "queued"},
+                                "/api/records/turn": turns,
                                 "/api/health": {"version": "1", "instance_id": "test"},
                                 "/api/config": TEST_CONFIG,
                             }.get(path, []))
 
-                        page.route("**/api/**", respond)
+                        context.route("**/api/**", respond)
+                        page = context.new_page()
                         page.goto(f"http://127.0.0.1:{server.server_port}/")
                         heading = page.get_by_role("heading", level=1)
                         entry = page.locator("textarea:visible")
@@ -110,7 +145,55 @@ class WorkspaceEntryTest(unittest.TestCase):
                         if edition == "modern":
                             page.reload()
                             expect(heading).to_have_text("Created")
+                        session = chats[1]["id"]
+                        turns.append({"id": "turn-1", "scope": session, "status": "running"})
+                        expect(page.get_by_role("button", name="Stop the current task")).to_be_visible()
+                        page.get_by_role("button", name="Send mode", exact=True).click()
+                        option = "menuitemradio" if edition == "modern" else "option"
+                        page.get_by_role(option, name=re.compile(r"^Queue\b")).click()
+                        entry.fill(queue_text)
+                        with page.expect_response(lambda response: response.status == 503):
+                            entry.press("Enter")
+                        expect(entry).to_have_value(queue_text)
+                        expect(entry.locator("xpath=ancestor::form[1]")).not_to_have_attribute("inert", "")
+                        entry.press("Enter")
+                        expect(entry).to_have_value("")
+                        remove_label = "Remove queued message: " + queue_text
+                        expect(page.get_by_role("button", name=remove_label)).to_have_count(1)
+                        self.assertEqual(len(queue_attempts), 2)
+                        key = queue_attempts[0]["client_id"]
+                        self.assertTrue(key)
+                        for attempt in queue_attempts:
+                            self.assertEqual((attempt["session"], attempt["client_id"]), (session, key))
+                            self.assertIs(attempt["enqueue_only"], True)
+                        self.assertEqual(list(server_queue), [(session, key)])
+                        page.get_by_role("button", name="Existing", exact=True).first.click()
+                        expect(heading).to_have_text("Existing")
+                        expect(page.get_by_role("button", name=remove_label)).to_have_count(0)
+                        idle_text = "Queue while idle"
+                        entry.fill(idle_text)
+                        entry.press("Enter")
+                        idle_remove = page.get_by_role("button", name="Remove queued message: " + idle_text)
+                        expect(idle_remove).to_be_visible()
+                        self.assertEqual(queue_attempts[-1]["session"], "web:owner")
+                        self.assertIs(queue_attempts[-1]["enqueue_only"], True)
+                        entry.fill("/stop")
+                        with page.expect_request(lambda req: urlsplit(req.url).path == "/api/messages") as stop:
+                            entry.press("Enter")
+                        self.assertFalse(stop.value.post_data_json.get("enqueue_only"))
+                        self.assertEqual(stop.value.post_data_json["text"], "/stop")
+                        expect(idle_remove).to_have_count(0)
                         page.close()
+                        page = context.new_page()
+                        page.goto(f"http://127.0.0.1:{server.server_port}/")
+                        page.get_by_role("button", name=re.compile(r"^Created\b")).first.click()
+                        remove = page.get_by_role("button", name=remove_label)
+                        expect(remove).to_be_visible()
+                        remove.click()
+                        expect(remove).to_have_count(0)
+                        self.assertEqual(cancellations, [(session, key)])
+                        self.assertEqual(server_queue, {})
+                        context.close()
             finally:
                 browser.close()
                 server.shutdown()

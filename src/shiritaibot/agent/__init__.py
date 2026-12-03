@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 from zoneinfo import ZoneInfo
 
-from shiritaibot.agent.commands import command
+from shiritaibot.agent.commands import cancel_web_queue, command
 from shiritaibot.agent.context import (
     ContextManager,
     context_chars,
@@ -249,6 +249,7 @@ class SessionActor:
                 self.queue.put_nowait(item)
             if retained:
                 self.wake.set()
+            await cancel_web_queue(self.runtime, ctx)
             return "cancelled"
         if (
             self.current
@@ -311,6 +312,10 @@ class SessionActor:
         self.buffered = []
         self.first_buffered = None
         self.wake.set()
+
+    def _wake_web_queue(self) -> None:
+        if self.session.startswith("web:"):
+            self.runtime.web_queue_wake.set()
 
     @staticmethod
     def _merge_batch(batch: list[tuple[Context, str]]) -> tuple[Context, str]:
@@ -383,10 +388,12 @@ class SessionActor:
                     self.steering.clear()
                     self.ready.appendleft([(replace(ctx, web_message_ids=ids, goal_id=""), followup)])
                     self.wake.set()
+                self._wake_web_queue()
         finally:
             if self.current:
                 self.current.cancel()
                 await asyncio.gather(self.current, return_exceptions=True)
+            self._wake_web_queue()
 
 
 class AgentRuntime:
@@ -415,6 +422,7 @@ class AgentRuntime:
         self.emotion = emotion
         self.skills = skills
         self.actors: dict[str, SessionActor] = {}
+        self.web_queue_wake = asyncio.Event()
         # shiritaibot.plugin.core.hooks.HookBus: plugin LLM / agent lifecycle hooks.
         self.hooks: Any = None
         self.submit_locks: dict[str, asyncio.Lock] = {}
@@ -450,9 +458,10 @@ class AgentRuntime:
     async def submit(self, ctx: Context, text: str) -> str:
         session = runtime_session(ctx)
         async with self.submit_locks.setdefault(session, asyncio.Lock()):
-            return await self._submit(ctx, text, actor_session=session)
+            return await self.submit_locked(ctx, text, actor_session=session)
 
-    async def _submit(self, ctx: Context, text: str, *, actor_session: str) -> str:
+    async def submit_locked(self, ctx: Context, text: str, *, actor_session: str) -> str:
+        """Submit while the caller holds the matching session's submit lock."""
         if not self.config.value.adapter_context_valid(ctx):
             return "ignored"
 
@@ -499,9 +508,9 @@ class AgentRuntime:
         actor = self.actors.get(session)
         if actor is None:
             return False
-        if actor.current is not None and not actor.current.done():
+        if actor.current is not None:
             return True
-        return bool(actor.goal_wake or actor.buffered or actor.ready or not actor.queue.empty())
+        return bool(actor.goal_wake or actor.steering or actor.buffered or actor.ready or not actor.queue.empty())
 
     async def cancel_reconfigured_sessions(self, previous) -> None:
         cfg = self.config.value

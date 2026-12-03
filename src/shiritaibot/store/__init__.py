@@ -9,12 +9,17 @@ import aiosqlite
 
 from shiritaibot.core import EventBus, PublicError, canonical, now, uid
 from shiritaibot.core.logs import get_logger
-from shiritaibot.i18n import Text, t
+from shiritaibot.i18n import Locale, Text, normalize, t
 
 # Call sites log a readable line themselves; this keeps the raw activity kind for debugging.
 log = get_logger("chats.log.source")
 GROUP_MESSAGES_KEPT = 2000
 MEMORY_PROFILE_FILTER = "COALESCE(json_extract(data,'$._memory_profile'),'default')=?"
+FINISH_WEB_RECEIPTS = (
+    "UPDATE records SET data=json_remove(json_set(data,'$.status',?),'$.payload'),updated=? "
+    "WHERE kind='web_receipt' AND scope=? "
+)
+ACTIVE_WEB_RECEIPT = "AND json_extract(data,'$.status') IN ('waiting','dispatching','executing','queued','steering') "
 
 
 def is_settings_command(text: str | None) -> bool:
@@ -36,6 +41,15 @@ def memory_context_key(session: str, profile: str) -> str:
 
 def owner_memory_scope(profile: str) -> str:
     return "owner" if profile == "default" else f"memory:{profile}"
+
+
+def web_input_text(payload: dict, *, locale: Locale | None = None) -> str:
+    text = payload["text"]
+    if files := payload.get("attachments"):
+        paths = "\n".join("- " + canonical(file["path"]) for file in files)
+        attachments = t("web.chatAttachedFiles", locale=locale) + "\n" + paths
+        text = "\n\n".join(filter(None, (text.strip(), attachments)))
+    return text
 
 
 class Store:
@@ -162,15 +176,96 @@ class Store:
         if memory_profile is not None:
             message = {**message, "_memory_profile": memory_profile}
         sql = "INSERT INTO messages(session,turn,data,created) SELECT ?,?,?,?"
-        args = (session, turn, canonical(message), now().timestamp())
+        stamp = now().timestamp()
+        args = (session, turn, canonical(message), stamp)
         if require_turn:
             # A delayed plugin reply must not recreate a chat deleted since dispatch.
             sql += " WHERE EXISTS (SELECT 1 FROM messages WHERE session=? AND turn=?)"
             args += (session, turn)
+        ids = message.get("_client_ids") if session.startswith("web:") and message.get("role") == "user" else None
         async with self.lock:
-            cur = await self.db.execute(sql, args)
-            await self.db.commit()
-            return cur.lastrowid if cur.rowcount else None
+            try:
+                cur = await self.db.execute(sql, args)
+                if cur.rowcount and isinstance(ids, (list, tuple)) and ids:
+                    await self.db.execute(
+                        FINISH_WEB_RECEIPTS + ACTIVE_WEB_RECEIPT + "AND id IN (SELECT value FROM json_each(?))",
+                        ("archived", stamp, session, canonical([f"{session}/{key}" for key in ids])),
+                    )
+                await self.db.commit()
+                return cur.lastrowid if cur.rowcount else None
+            except BaseException:
+                await self.db.rollback()
+                raise
+
+    async def has_web_message(self, session: str, client_id: str) -> bool:
+        rows = await self.query(
+            "SELECT 1 FROM messages m WHERE m.session=? AND json_extract(m.data,'$.role')='user' "
+            "AND json_type(m.data,'$._client_ids')='array' "
+            "AND EXISTS (SELECT 1 FROM json_each(m.data,'$._client_ids') WHERE value=?) "
+            "ORDER BY m.seq DESC LIMIT 1",
+            (session, client_id),
+        )
+        return bool(rows)
+
+    async def queued_web_receipts(self, session: str | None = None) -> list[dict]:
+        sql = (
+            "SELECT data FROM records WHERE kind='web_receipt' AND json_type(data,'$.payload')='object' "
+            "AND json_extract(data,'$.status')='waiting'"
+        )
+        if session is not None:
+            sql += " AND scope=?"
+        rows = await self.query(sql + " ORDER BY rowid", () if session is None else (session,))
+        return [json.loads(row["data"]) for row in rows]
+
+    async def recoverable_web_receipts(self) -> list[dict]:
+        rows = await self.query(
+            "SELECT data FROM records WHERE kind='web_receipt' AND json_extract(data,'$.status')!='waiting' "
+            "AND json_type(data,'$.payload')='object' ORDER BY created,rowid"
+        )
+        return [json.loads(row["data"]) for row in rows]
+
+    async def cancel_web_queue(self, session: str, client_id: str | None = None) -> bool:
+        sql = FINISH_WEB_RECEIPTS
+        args: tuple = ("cancelled", now().timestamp(), session)
+        if client_id is not None:
+            sql += "AND json_extract(data,'$.status')='waiting' AND id=?"
+            args += (f"{session}/{client_id}",)
+        else:
+            sql += "AND json_extract(data,'$.status') IN ('waiting','queued','steering')"
+        changed = await self.execute(sql, args)
+        if changed:
+            self.bus.emit({"kind": "chat_queue", "session": session})
+        return bool(changed)
+
+    async def fail_web_receipt(self, row: dict, notice: str, status: str = "failed") -> bool:
+        if not (payload := row.get("payload")):
+            return False
+        session, key = row["scope"], row["id"]
+        turn, stamp = uid(), now().timestamp()
+        profile = payload.get("memory_profile", "default")
+        user = {
+            "role": "user", "content": web_input_text(payload, locale=normalize(payload.get("locale"))),
+            "_client_ids": [key.removeprefix(session + "/")], "_memory_profile": profile,
+        }
+        reply = {"role": "assistant", "content": notice, "_memory_profile": profile}
+        async with self.lock:
+            try:
+                cur = await self.db.execute(
+                    FINISH_WEB_RECEIPTS + ACTIVE_WEB_RECEIPT + "AND id=?", (status, stamp, session, key)
+                )
+                if cur.rowcount:
+                    await self.db.executemany(
+                        "INSERT INTO messages(session,turn,data,created) VALUES(?,?,?,?)",
+                        [(session, turn, canonical(item), stamp) for item in (user, reply)],
+                    )
+                await self.db.commit()
+            except BaseException:
+                await self.db.rollback()
+                raise
+        if cur.rowcount:
+            self.bus.emit({"kind": "chat_history", "session": session})
+            self.bus.emit({"kind": "chat_queue", "session": session})
+        return bool(cur.rowcount)
 
     async def history(
         self,
@@ -355,7 +450,7 @@ class Store:
                 await self.db.execute("DELETE FROM messages WHERE session=?", (session,))
                 await self.db.execute(
                     "DELETE FROM records WHERE kind IN "
-                    "('tool_diff','artifact','help_image','web_workspace','web_attachment','web_context',"
+                    "('tool_diff','artifact','help_image','web_workspace','web_attachment','web_context','web_receipt',"
                     "'session_tasks','session_goals','goal_archive','task_plan_archive','turn_context') AND scope=?",
                     (session,),
                 )

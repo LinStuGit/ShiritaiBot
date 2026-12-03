@@ -117,7 +117,7 @@ export function Composer(props: ComposerProps) {
   return (
     <form
       className="thread-composer"
-      inert={props.submitting}
+      inert={props.submitting || state.queue.sending}
       onSubmit={(event) => {
         event.preventDefault();
         state.send();
@@ -143,9 +143,9 @@ export function Composer(props: ComposerProps) {
           {state.uploading && <li role="status">{t("uploading")}</li>}
         </DraftItems>
       )}
-      {state.queue.length > 0 && (
+      {state.queue.items.length > 0 && (
         <DraftItems label={t("queued")}>
-          {state.queue.map((item) => {
+          {state.queue.items.map((item) => {
             const summary = [
               item.text,
               ...item.attachments.map((file) => file.name),
@@ -157,11 +157,7 @@ export function Composer(props: ComposerProps) {
                 <span>{summary}</span>
                 <IconButton
                   label={t("removeQueued", { text: summary })}
-                  onClick={() =>
-                    state.setQueue((items) =>
-                      items.filter((row) => row.id !== item.id),
-                    )
-                  }
+                  onClick={() => void state.queue.remove(item.id)}
                 >
                   <X size={14} />
                 </IconButton>
@@ -232,7 +228,7 @@ export function Composer(props: ComposerProps) {
             act={props.act}
             session={props.session}
             disabled={Boolean(
-              props.running || state.uploading || state.queue.length,
+              props.running || state.uploading || state.queue.items.length,
             )}
             onChange={() => state.setAttachments([])}
           />
