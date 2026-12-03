@@ -5,6 +5,7 @@ import type { ApprovalRecord, HistoryMessage } from "../../api/types";
 import type { PageProps } from "../../pages/common";
 import { LoadingBar } from "../../components/LoadingBar";
 import { BrandWordmark } from "../../components/BrandWordmark";
+import { WelcomeAvatar } from "./avatar/WelcomeAvatar";
 import { MessageTimeline } from "./MessageTimeline";
 import { Composer } from "./Composer";
 import { ApprovalBanner } from "./ApprovalBanner";
@@ -108,7 +109,7 @@ export function ThreadView({
             !waiting &&
             !approvals.length && (
               <div className="thread-empty">
-                <img src="/icon.png" alt="" width="40" height="40" />
+                <WelcomeAvatar />
                 <h2>
                   {assistantName === "ShiritaiBot" ? (
                     <BrandWordmark />

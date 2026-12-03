@@ -46,6 +46,7 @@
     "waiting": "Waiting for the assistant to reply",
     "replying": "The assistant is replying",
     "greeting": "What would you like to do today? ⭐",
+    "playAvatar": "Play a ShiritaiBot animation",
     "historyFailed": "Couldn't load the chat: {error}",
     "loading": "Loading chats…",
     "webChatsFailed": "Couldn't load web chats: {error}",
