@@ -281,11 +281,14 @@ class Updater:
             return ARCHIVE + ref
         raise PublicError("update.kindUnknown")
 
+    def check_idle(self) -> None:
+        if self.inspecting or (self.task and not self.task.done()):
+            raise PublicError("update.busy")
+
     async def apply(self, kind: str, ref: str) -> dict:
         if reason := self.unavailable():
             raise PublicError(reason)
-        if self.inspecting or (self.task and not self.task.done()):
-            raise PublicError("update.busy")
+        self.check_idle()
         if self.mode == "git":
             self.check_git_target(kind, ref)
             self.output.clear()
@@ -297,10 +300,10 @@ class Updater:
             self.task = asyncio.create_task(self.run_git(ref))
             return self.status()
         archive = await self.archive(kind, ref)
+        self.check_idle()  # Another request may have started while resolving the release.
         staged, self.staged = self.staged, None
         if staged and (staged["kind"], staged["ref"]) != (kind, ref):
-            await asyncio.to_thread(shutil.rmtree, staged["stage"], True)
-            staged = None
+            staged = None  # run() cleans stale stages before downloading.
         self.output.clear()
         self.state = {
             "phase": "downloading",
@@ -314,8 +317,7 @@ class Updater:
         """Download the target source and report the local edits an update would erase."""
         if reason := self.unavailable():
             raise PublicError(reason)
-        if self.inspecting or (self.task and not self.task.done()):
-            raise PublicError("update.busy")
+        self.check_idle()
         if self.mode == "git":
             self.check_git_target(kind, ref)
             self.inspecting = True
@@ -327,6 +329,7 @@ class Updater:
             finally:
                 self.inspecting = False
         archive = await self.archive(kind, ref)
+        self.check_idle()
         self.inspecting, self.staged = True, None
         stage = self.work / ("stage-" + secrets.token_hex(4))
         try:
@@ -589,18 +592,36 @@ class Updater:
             (source / MARKER).write_text(json.dumps(marker, ensure_ascii=False), encoding="utf-8")
             self.step("deploying", t("update.step.replacing"))
             backup = stage / "previous"
-            await asyncio.to_thread(self.swap, source, backup)
+            backup.mkdir()
+            moves: list[tuple[Path, Path]] = []
+            sync_started = False
             try:
+                # Cancelling to_thread does not stop its worker. Let the last move finish
+                # before reversing it or cleaning up the stage.
+                swap = asyncio.create_task(asyncio.to_thread(self.swap, source, backup, moves))
+                try:
+                    await asyncio.shield(swap)
+                except asyncio.CancelledError:
+                    await swap
+                    raise
                 self.step("deploying", t("update.step.pythonDeps"))
+                sync_started = True
                 await self.sync()
                 self.step("deploying", t("update.step.configCheck"))
                 await self.validate_config(self.app_dir)
-            except BaseException:
+                self.keep_previous(backup, moves)
+            except BaseException as error:
                 self.step("deploying", t("update.step.rollback"))
-                await asyncio.to_thread(self.restore, backup, stage / "failed")
-                await asyncio.shield(self.sync(quiet=True))
+                try:
+                    await asyncio.to_thread(self.restore, backup, moves)
+                except OSError as recovery:
+                    raise PublicError(
+                        "update.installerRecoveryFailed", error=error, recovery=recovery, stage=stage
+                    ) from recovery
+                if sync_started:
+                    await asyncio.shield(self.sync(quiet=True))
                 raise
-            await asyncio.to_thread(self.keep_previous, backup)
+            await asyncio.to_thread(shutil.rmtree, self.work / "previous/web/node_modules", True)
             self.step("restarting", t("update.step.deployed"))
             assert self.restart is not None
             self.restart()
@@ -610,11 +631,17 @@ class Updater:
             self.output.append("✗ " + message)
             log.log(message)
         finally:
-            await asyncio.to_thread(shutil.rmtree, stage, True)
+            await asyncio.to_thread(self.cleanup_stage, stage)
 
     def cleanup_stages(self) -> None:
         for path in self.work.glob("stage-*"):
-            shutil.rmtree(path, ignore_errors=True)
+            self.cleanup_stage(path)
+
+    @staticmethod
+    def cleanup_stage(stage: Path) -> None:
+        # An interrupted or failed rollback may leave the only old copy here.
+        if not (stage / "previous").exists():
+            shutil.rmtree(stage, ignore_errors=True)
 
     async def download(self, url: str, stage: Path) -> tuple[Path, str]:
         await asyncio.to_thread(stage.mkdir, parents=True)
@@ -727,40 +754,34 @@ class Updater:
         log.log(Text("update.log.patchSaved", target=target))
         return target.relative_to(self.root).as_posix()
 
-    def swap(self, source: Path, backup: Path) -> None:
-        """Move current entries into backup, then the new source into place."""
-        backup.mkdir()
-        for entry in list(self.app_dir.iterdir()):
-            if entry.name not in KEEP:
-                entry.rename(backup / entry.name)
-        try:
-            for entry in list(source.iterdir()):
+    def swap(self, source: Path, backup: Path, moves: list[tuple[Path, Path]]) -> None:
+        """Record each completed rename, including the initial backup of the live tree."""
+        for origin, target in ((self.app_dir, backup), (source, self.app_dir)):
+            for entry in list(origin.iterdir()):
                 if entry.name not in KEEP:
-                    entry.rename(self.app_dir / entry.name)
-            # Concrete plugins live beside the host core; carry over those the release lacks.
-            old_plugins = backup / PLUGIN_DIR
-            new_plugins = self.app_dir / PLUGIN_DIR
-            if old_plugins.is_dir() and new_plugins.is_dir():
-                for plugin in old_plugins.iterdir():
-                    if plugin.is_dir() and not (new_plugins / plugin.name).exists():
-                        shutil.copytree(plugin, new_plugins / plugin.name, symlinks=True)
-        except BaseException:
-            self.restore(backup, source.parent / "failed")
-            raise
+                    moved = entry.rename(target / entry.name)
+                    moves.append((entry, moved))
+        # Concrete plugins live beside the host core; carry over those the release lacks.
+        old_plugins = backup / PLUGIN_DIR
+        new_plugins = self.app_dir / PLUGIN_DIR
+        if old_plugins.is_dir() and new_plugins.is_dir():
+            for plugin in old_plugins.iterdir():
+                if plugin.is_dir() and not (new_plugins / plugin.name).exists():
+                    shutil.copytree(plugin, new_plugins / plugin.name, symlinks=True)
 
-    def restore(self, backup: Path, discard: Path) -> None:
-        discard.mkdir(exist_ok=True)
-        for entry in list(self.app_dir.iterdir()):
-            if entry.name not in KEEP:
-                entry.rename(discard / entry.name)
-        for entry in list(backup.iterdir()):
-            entry.rename(self.app_dir / entry.name)
+    @staticmethod
+    def restore(backup: Path, moves: list[tuple[Path, Path]]) -> None:
+        for original, moved in reversed(moves):
+            if os.path.lexists(original):
+                raise FileExistsError(original)
+            moved.rename(original)
+        backup.rmdir()
 
-    def keep_previous(self, backup: Path) -> None:
-        """Retain one previous deployment (without node_modules) for manual rollback."""
+    def keep_previous(self, backup: Path, moves: list[tuple[Path, Path]]) -> None:
+        """Promote the backup, retaining the older snapshot until the deployment commits."""
         previous = self.work / "previous"
-        shutil.rmtree(previous, ignore_errors=True)
-        shutil.rmtree(backup / "web" / "node_modules", ignore_errors=True)
+        if previous.exists():
+            moves.append((previous, previous.rename(backup.parent / "older")))
         backup.rename(previous)
 
     def npm(self, *args: str) -> list[str]:
