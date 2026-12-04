@@ -145,6 +145,7 @@ class ContextManager:
         current_turn: str = "",
         memory_profile: str = "default",
         dialogue_only: bool = False,
+        history_budget: int | None = None,
     ) -> list[dict]:
         key = memory_context_key(session, memory_profile)
         epoch_seq, state, start = await context_window(
@@ -203,9 +204,12 @@ class ContextManager:
             else:
                 groups[-1].append({**data, "_seq": row["seq"]})
         summary = state.get("summary", "")
-        budget = cfg.policy.max_context_tokens - context_tokens([incoming]) - 200
+        incoming_cost = context_tokens([incoming]) + 200
+        budget = cfg.policy.max_context_tokens - incoming_cost
         if budget < 100:
             raise PublicError("agent.context.limit")
+        if history_budget is not None:
+            budget = min(budget, max(100, history_budget - incoming_cost))
 
         def size(items):
             return context_tokens([m for group in items for m in group])

@@ -180,6 +180,18 @@ def count_message_tokens(message: dict) -> int:
     """Count tokens for a single conversation message in any supported provider format."""
     if not isinstance(message, dict):
         return _count_value_tokens(message)
+    opaque = message.get("_opaque")
+    if isinstance(opaque, dict):
+        protocol = str(opaque.get("key", "")).partition(":")[0]
+        data = opaque.get("data")
+        # Structured replies replace the normalized text and tool calls on replay.
+        if isinstance(data, list):
+            if protocol in {"responses", "openai_subscription"}:
+                return sum(count_message_tokens(item) for item in data)
+            if protocol in {"anthropic", "gemini"}:
+                return MESSAGE_OVERHEAD + _count_value_tokens(data)
+        if protocol == "chat_completions" and isinstance(data, dict):
+            message = {**message, "reasoning_content": data.get("reasoning_content")}
     total = MESSAGE_OVERHEAD
     if "content" in message:
         total += _count_value_tokens(message["content"])
@@ -193,7 +205,7 @@ def count_message_tokens(message: dict) -> int:
                 total += _count_value_tokens(call)
                 continue
             fn = call.get("function", call)
-            total += TOOL_CALL_OVERHEAD
+            total += TOOL_CALL_OVERHEAD + _count_value_tokens(call.get("extra_content"))
             if isinstance(fn, dict):
                 total += count_text_tokens(str(fn.get("name", "")))
                 args = fn.get("arguments", "")
@@ -204,8 +216,11 @@ def count_message_tokens(message: dict) -> int:
         total += _count_value_tokens(message.get("arguments", ""))
     if message.get("type") == "function_call_output":
         total += _count_value_tokens(message.get("output", ""))
-    if "_opaque" in message and message["_opaque"] is not None:
-        total += _count_value_tokens(message["_opaque"])
+    if message.get("reasoning_content"):
+        total += _count_value_tokens(message["reasoning_content"])
+    if message.get("type") == "reasoning":
+        total += _count_value_tokens(message.get("encrypted_content"))
+        total += _count_value_tokens(message.get("summary"))
     return total
 
 
@@ -272,7 +287,7 @@ def _system_text_tokens(system: Any) -> int:
     if isinstance(system, str):
         return count_text_tokens(system) + MESSAGE_OVERHEAD
     if isinstance(system, list):
-        return sum(count_message_tokens(m) if isinstance(m, dict) else _count_value_tokens(m) for m in system)
+        return sum(count_message_tokens(m) if isinstance(m, dict) and "role" in m else _count_value_tokens(m) for m in system)
     if isinstance(system, dict):
         if "parts" in system:
             return _count_value_tokens(system["parts"]) + MESSAGE_OVERHEAD

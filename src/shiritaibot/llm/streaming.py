@@ -86,9 +86,10 @@ class ChatStream:
 
 
 class ResponseStreamError(ValueError):
-    def __init__(self, code):
+    def __init__(self, error):
         super().__init__("response failed")
-        self.code = code
+        self.error = error
+        self.code = error.get("code") if isinstance(error, dict) else None
 
 
 class ResponsesStream:
@@ -101,7 +102,7 @@ class ResponsesStream:
         kind = event["type"]
         if kind in {"response.failed", "response.cancelled"}:
             error = event.get("response", {}).get("error") or {}
-            raise ResponseStreamError(error.get("code"))
+            raise ResponseStreamError(error)
         if self.require_completed and kind == "response.incomplete":
             raise ResponseStreamError(None)
         if kind in {"response.completed", "response.incomplete"}:
@@ -207,7 +208,7 @@ async def collect_stream(protocol, response, started, on_text: TextDelta | None 
         event = json.loads(payload)
         if event.get("error") or event.get("type") == "error":
             error = event.get("error") or event
-            raise ResponseStreamError(error.get("code") if isinstance(error, dict) else None)
+            raise ResponseStreamError(error)
         if collector.add(event, on_text):
             last = arrived
             if first is None:

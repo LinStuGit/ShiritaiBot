@@ -412,7 +412,7 @@ def request_payload(
 
 def parse_reply(protocol: str, model: str, data: dict, *, opaque_key: str | None = None) -> Reply:
     if data.get("error") or data.get("status") in ("failed", "cancelled"):
-        raise ValueError("provider returned an unsuccessful completion")
+        raise ResponseStreamError(data.get("error"))
     key = opaque_key or f"{protocol}:{model}"
     calls, text = [], ""
     if protocol == "chat_completions":
@@ -479,6 +479,28 @@ def failure(provider_id: str, exc: Exception) -> str:
     return f"{provider_id}: {type(exc).__name__}"
 
 
+def context_rejected(exc: Exception) -> bool:
+    if isinstance(exc, ResponseStreamError):
+        error = exc.error
+    elif isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in {400, 413, 422}:
+        try:
+            data = exc.response.json()
+        except ValueError:
+            data = exc.response.text
+        error = data.get("error") if isinstance(data, dict) else data
+    else:
+        return False
+    if isinstance(error, dict):
+        if error.get("code") in ("context_length_exceeded", "model_context_window_exceeded", "prompt_too_long", "input_too_long"):
+            return True
+        error = error.get("message")
+    message = error.lower() if isinstance(error, str) else ""
+    return any(phrase in message for phrase in (
+        "maximum context length", "prompt is too long", "prompt too long", "input is too long",
+        "exceeds the context window",
+    )) or ("input token count" in message and "exceeds the maximum" in message)
+
+
 def response_error_code(response: httpx.Response) -> str | None:
     try:
         return response.json()["error"]["code"]
@@ -512,6 +534,44 @@ def subscription_body(body: dict, model: str) -> dict:
                 body["tool_choice"] = {**choice, "namespace": "shiritaibot"}
         body["tools"] = supported
     return body
+
+
+def input_limit(cfg, model, route, reserved_output):
+    if model.max_context:
+        return model.max_context - reserved_output
+    # With no declared physical window, the conversation policy caps input.
+    # Auxiliary calls (e.g. summarizing that history) have their own model route.
+    if route in {"agent", "agent_chat", "chat"}:
+        return cfg.policy.max_context_tokens
+    return None
+
+
+def model_payload(provider, model, system, messages, tools, *, tool_free=False):
+    """Build the provider input and its effective output reservation together."""
+    subscription = provider.protocol == PROTOCOL
+    protocol = "responses" if subscription else provider.protocol
+    opaque_key = f"{PROTOCOL}:{provider.id}:{model.model}" if subscription else None
+    path, body = request_payload(
+        protocol, model.model, system, messages, tools, model.max_output,
+        opaque_key=opaque_key, cache_ttl=model.cache_ttl,
+    )
+    body = merge_body(body, model_request_parameters(provider, model))
+    if tool_free:
+        for field in ("tools", "tool_choice", "parallel_tool_calls", "toolConfig", "tool_config"):
+            body.pop(field, None)
+    if protocol == "chat_completions" and "max_tokens" in model.extra_body:
+        body.pop("max_completion_tokens", None)
+    if subscription:
+        body = subscription_body(body, model.model)
+    generation = body.get("generationConfig")
+    output_limit = {
+        "chat_completions": body.get("max_tokens", body.get("max_completion_tokens")),
+        "responses": body.get("max_output_tokens"),
+        "anthropic": body.get("max_tokens"),
+        "gemini": generation.get("maxOutputTokens") if isinstance(generation, dict) else None,
+    }[protocol]
+    reserved = output_limit if isinstance(output_limit, int) and output_limit > 0 else model.max_output
+    return protocol, opaque_key, path, body, reserved
 
 
 class ProviderManager:
@@ -787,6 +847,25 @@ class ProviderManager:
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
             raise PublicError("llm.modelsUnreadable") from None
 
+    async def history_budget(self, cfg, route: str, system: str, tools: list[dict], *, tool_free=False) -> int | None:
+        """Raw history tokens that fit on at least one usable route candidate."""
+        await self._ensure_calibration()
+        limits = []
+        for model_id in cfg.routes.get(route, []):
+            model = next((m for m in cfg.models if m.id == model_id and m.enabled), None)
+            if not model or model.kind == "embedding":
+                continue
+            provider = next((p for p in cfg.providers if p.id == model.provider and p.enabled), None)
+            if not provider or provider.protocol == "systemone":
+                continue
+            _, _, _, body, reserved = model_payload(provider, model, system, [], tools, tool_free=tool_free)
+            available = input_limit(cfg, model, route, reserved)
+            if available is None:
+                return None
+            ratio = self.calibrator.ratio(f"{provider.id}/{model.model}")
+            limits.append(max(0, math.floor(available / ratio) - count_payload_tokens(body)))
+        return max(limits, default=None)
+
     async def complete(
         self,
         route: str,
@@ -832,60 +911,20 @@ class ProviderManager:
                 with record_usage_for(images.scope):
                     sent = await images.render(messages, model)
             subscription = provider.protocol == PROTOCOL
-            protocol = "responses" if subscription else provider.protocol
-            opaque_key = f"{PROTOCOL}:{provider.id}:{model.model}" if subscription else None
-            path, body = request_payload(
-                protocol,
-                model.model,
-                system,
-                sent,
-                tools,
-                model.max_output,
-                opaque_key=opaque_key,
-                cache_ttl=model.cache_ttl,
+            protocol, opaque_key, path, body, reserved_output = model_payload(
+                provider, model, system, sent, tools, tool_free=tool_free,
             )
-            body = merge_body(body, model_request_parameters(provider, model))
-            if tool_free:
-                for field in (
-                    "tools",
-                    "tool_choice",
-                    "parallel_tool_calls",
-                    "toolConfig",
-                    "tool_config",
-                ):
-                    body.pop(field, None)
-            if provider.protocol == "chat_completions" and "max_tokens" in model.extra_body:
-                body.pop("max_completion_tokens", None)
             if accepts_prompt_cache_key(provider):
-                # A key set in the model's custom parameters wins.
-                body.setdefault(
-                    "prompt_cache_key",
-                    prompt_cache_key(scope or model_usage_session.get(), route),
-                )
-            if subscription:
-                body = subscription_body(body, model.model)
-            generation = body.get("generationConfig")
-            output_limit = {
-                "chat_completions": body.get("max_tokens", body.get("max_completion_tokens")),
-                "responses": body.get("max_output_tokens"),
-                "anthropic": body.get("max_tokens"),
-                "gemini": generation.get("maxOutputTokens")
-                if isinstance(generation, dict)
-                else None,
-            }[protocol]
-            reserved_output = (
-                output_limit
-                if isinstance(output_limit, int) and output_limit > 0
-                else model.max_output
-            )
+                body.setdefault("prompt_cache_key", prompt_cache_key(scope or model_usage_session.get(), route))
             await self._ensure_calibration()
             model_key = f"{provider.id}/{model.model}"
             raw_estimate = count_payload_tokens(body)
             estimate = self.calibrator.calibrate(model_key, raw_estimate)
-            if model.max_context and estimate + reserved_output > model.max_context:
+            available = input_limit(cfg, model, route, reserved_output)
+            if available is not None and estimate > available:
                 context_skipped = True
                 log.warning(
-                    Text("llm.log.contextTooLong", display_name=model.display_name, max_context=model.max_context), route
+                    Text("llm.log.contextTooLong", display_name=model.display_name, max_context=model.max_context or available), route
                 )
                 await self.store.activity("provider.context_limit", model.display_name)
                 continue
@@ -973,6 +1012,11 @@ class ProviderManager:
             ) as exc:
                 if on_text:
                     on_text("")
+                if context_rejected(exc):
+                    context_skipped = True
+                    await self._record_call(model, provider.protocol, "failed", scope=scope)
+                    await self.store.activity("provider.context_limit", model.display_name)
+                    continue
                 if subscription and (
                     (isinstance(exc, ResponseStreamError) and exc.code == LIMIT_EXCEEDED)
                     or (

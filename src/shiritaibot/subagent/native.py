@@ -116,7 +116,8 @@ class NativeRunner:
         saved = await self.store.get("subagent_history", key) or {}
         history = repair_history(saved.get("messages", []), None)
         history.append({"role": "user", "content": prompt, "_turn_input": True})
-        history = repair_history(history, cfg.policy.max_context_tokens)
+        window = await execution.history_budget("agent", system, self.registry.specs(ctx))
+        history = repair_history(history, min(cfg.policy.max_context_tokens, window) if window is not None else cfg.policy.max_context_tokens)
         start = len(history) - 1
 
         async def checkpoint(messages=None, summary=None, through=0):
@@ -160,10 +161,12 @@ class NativeRunner:
                 not ctx.background and ctx.memory_profile != settings.session_memory(ctx.session)
             ):
                 raise PublicError("subagent.sourceChanged")
-            await execution.reduce(history, start, "", checkpoint)
+            tools = self.registry.specs(ctx)
+            window = await execution.history_budget("agent", system, tools)
+            await execution.reduce(history, start, system, checkpoint, window=window)
             execution.reserve_step()
             reply = await execution.work(
-                self.llm.complete, "agent", system, history, self.registry.specs(ctx),
+                execution.complete, "agent", system, history, tools,
                 settings=execution.cfg, scope=ctx.session,
             )
             message = {"role": "assistant", "content": reply.text, "_opaque": reply.opaque}

@@ -959,6 +959,10 @@ class AgentRuntime:
                 context = ContextManager(self.store, self.llm)
                 cutoff = None
                 if dialogue:
+                    if ctx.session.startswith("private:") and not is_feishu_session(ctx.session):
+                        chat_system += meme_prompt(cfg, tool_guidance=False)
+                    chat_system += prompt_text("WORK_HANDOFF", marker=WORK_HANDOFF)
+                    chat_window = await execution.history_budget(route, chat_system, [], tool_free=True)
                     _, _, cutoff = await context_window(
                         self.store, ctx.session, ctx.memory_profile, dialogue_only=True
                     )
@@ -1047,7 +1051,7 @@ class AgentRuntime:
                     try:
                         previous_chat = await context.prepare(
                             ctx.session, cfg, user, owner=ctx.owner, current_turn=ctx.turn,
-                            memory_profile=ctx.memory_profile, dialogue_only=True,
+                            memory_profile=ctx.memory_profile, dialogue_only=True, history_budget=chat_window,
                         )
                     except PublicError as exc:
                         prepare_error = exc
@@ -1096,17 +1100,16 @@ class AgentRuntime:
                 if dialogue:
                     steering = await collect_steering()
                     chat_history = repair_history(previous_chat, None)
-                    chat_history.extend(dialogue_message(message) for message in [user, *steering])
+                    chat_history.append({**dialogue_message(user), "_turn_input": True})
+                    chat_history.extend(dialogue_message(message) for message in steering)
                     if context_tokens(chat_history) > cfg.policy.max_context_tokens * 2:
                         raise PublicError("agent.contextLimit")
-                    if ctx.session.startswith("private:") and not is_feishu_session(ctx.session):
-                        chat_system += meme_prompt(cfg, tool_guidance=False)
                     # The tool-free request excludes plugin request injections as well as tool specs.
                     log.debug(Text("agent.log.agentChat", count=len(chat_history)))
                     chat_reply = await execution.work(
                         execution.complete,
                         route,
-                        chat_system + prompt_text("WORK_HANDOFF", marker=WORK_HANDOFF),
+                        chat_system,
                         chat_history,
                         [],
                         settings=cfg,
@@ -1140,6 +1143,8 @@ class AgentRuntime:
                     # Group chat is supplied per turn and never archived into the session history.
                     ambient = await self.group_context(ctx, cfg, tools)
                     current = {**user, "content": ambient + user["content"]} if ambient else user
+                    offered_tools = [] if actor is None else tools
+                    work_window = await execution.history_budget(route, system, offered_tools)
                     if actor is None or ctx.routine_event:
                         # Read the origin's history without altering its ongoing conversation.
                         history = repair_history(
@@ -1149,13 +1154,14 @@ class AgentRuntime:
                                 include_commands=False,
                                 memory_profile=ctx.memory_profile,
                             ),
-                            cfg.policy.max_context_tokens,
+                            min(cfg.policy.max_context_tokens, work_window) if work_window is not None else cfg.policy.max_context_tokens,
                         )
                     else:
                         try:
                             previous = await execution.work(
                                 context.prepare, ctx.session, cfg, current,
                                 owner=ctx.owner, current_turn=ctx.turn, memory_profile=ctx.memory_profile,
+                                history_budget=work_window,
                             )
                         except PublicError as exc:
                             if exc.args == ("agent.context.limit",):
@@ -1184,7 +1190,8 @@ class AgentRuntime:
                     if chat_reply is None:
                         subagent_anchor = await self.goals.results(attempt) if attempt else ""
                         history.extend(await collect_steering())
-                        await execution.reduce(history, current_start, system + goal_anchor, checkpoint)
+                        work_window = await execution.history_budget(route, system + goal_anchor, offered_tools)
+                        await execution.reduce(history, current_start, system + goal_anchor, checkpoint, window=work_window)
                         if execution.revision != shown_revision:
                             # Pruning or compaction may have dropped earlier notes.
                             shown_plan, shown_subagents = None, ""
