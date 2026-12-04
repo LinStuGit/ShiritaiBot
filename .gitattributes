@@ -1,5 +1,5 @@
-scripts/deploy-docker.sh text eol=lf
-scripts/docker-entrypoint.sh text eol=lf
+*.sh text eol=lf
+install.cmd text eol=crlf
 
 # Match the line endings used by the WebUI formatter on all platforms.
 web/src/**/*.ts text eol=lf

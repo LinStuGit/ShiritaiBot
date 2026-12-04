@@ -103,15 +103,24 @@
             if (-not (Test-ShiritaiSource $app)) { throw "Existing app is not complete ShiritaiBot source: $app" }
             Write-Host 'Using existing ShiritaiBot source.'
         } else {
-            Write-Host '[1/4] Downloading ShiritaiBot'
+            $releaseInfo = Join-Path $staging 'release.json'
+            Invoke-ShiritaiDownload 'https://api.github.com/repos/ShiritaiBot-Devs/ShiritaiBot/releases/latest' $releaseInfo
+            $release = Get-Content -LiteralPath $releaseInfo -Raw -Encoding UTF8 | ConvertFrom-Json
+            $tag = $release.tag_name
+            if ($release.draft -or $release.prerelease -or $tag -cnotmatch '^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,99}\z') {
+                throw 'Could not find a stable GitHub release to install.'
+            }
+            Write-Host "[1/4] Downloading ShiritaiBot release $tag"
             $archive = Join-Path $staging 'source.zip'
-            Invoke-ShiritaiDownload 'https://github.com/XCM42-Orion/ShiritaiBot/archive/refs/heads/main.zip' $archive
+            Invoke-ShiritaiDownload "https://github.com/ShiritaiBot-Devs/ShiritaiBot/archive/refs/tags/$tag.zip" $archive
             $sourceStage = Join-Path $staging 'source'
             Expand-Archive -LiteralPath $archive -DestinationPath $sourceStage
             $sourceFolders = @(Get-ChildItem -LiteralPath $sourceStage -Directory)
             if ($sourceFolders.Count -ne 1 -or -not (Test-ShiritaiSource $sourceFolders[0].FullName)) {
                 throw 'Downloaded source is incomplete.'
             }
+            $marker = Join-Path $sourceFolders[0].FullName '.shiritaibot-release.json'
+            [IO.File]::WriteAllText($marker, (@{ kind = 'release'; ref = $tag } | ConvertTo-Json -Compress))
             Move-Item -LiteralPath $sourceFolders[0].FullName -Destination $app
         }
 

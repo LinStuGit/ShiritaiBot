@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.md)
 
-The website's home page and Quick Start guide give commands to copy for each system. The script prepares the runtime, gets the source, installs dependencies, builds the admin console, and then starts the service in the current terminal.
+For a fresh deployment, copy your platform’s command from the [quick start](../README.en.md#one-click-stable-release-install). The entry script is maintained in the repository. It installs the Bot version tagged as the Latest stable GitHub Release. The native installer prints the selected tag, prepares the runtime, installs dependencies, builds the WebUI, and starts the service in the current terminal.
 
 If you already have the source, run:
 
@@ -10,7 +10,7 @@ If you already have the source, run:
 bash scripts/install.sh
 ```
 
-Windows PowerShell:
+On Windows, double-click `install.cmd` in the repository root or run this in PowerShell:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1
@@ -37,7 +37,7 @@ The install output shows the admin page address, the restart command, and the co
 
 On macOS / Linux, a `shiritaibot` shortcut is also added to `~/.local/bin`. If that folder is on your PATH, `shiritaibot token` from any folder always gets the installed instance's token, and `shiritaibot` starts the same instance again. An existing command with the same name is never overwritten. Use `SHIRITAI_COMMAND_DIR` to choose the shortcut folder. On Windows, keep using `start.ps1 -Token`.
 
-The script downloads the source from this repository's `main`, prepares Python through uv following the project's `.python-version`, and reuses a compatible Node.js or downloads the official Node.js 24 with its SHA256 checked. New environments go in the install folder; system packages, shell configuration, and the global PowerShell execution policy are left alone. Detection actually runs Node.js and its npm, trying each candidate on PATH in turn. On Windows, the native `node.exe` runs `npm-cli.js` directly, which works with the built-in PowerShell 5.1. A working existing environment is reused; a broken installer-private Node is kept in `runtime/.node-backup-*` before being replaced.
+A fresh install downloads the tagged release source, prepares Python through uv following that release's `.python-version`, and reuses a compatible Node.js or downloads the official Node.js 24 with its SHA256 checked. New environments go in the install folder; system packages, shell configuration, and the global PowerShell execution policy are left alone. Detection actually runs Node.js and its npm, trying each candidate on PATH in turn. On Windows, the native `node.exe` runs `npm-cli.js` directly, which works with the built-in PowerShell 5.1. A working existing environment is reused; a broken installer-private Node is kept in `runtime/.node-backup-*` before being replaced.
 
 The implementation follows the [uv installation docs](https://docs.astral.sh/uv/getting-started/installation/), [uv Python management](https://docs.astral.sh/uv/concepts/python-versions/), and [official Node.js releases](https://nodejs.org/download/release/latest-v24.x/). No third-party installer source was copied.
 
@@ -49,7 +49,15 @@ bash -n scripts/install.sh
 
 ## Docker deployment
 
-On a Linux host with Docker Engine and the Compose plugin, run this from the source folder:
+Start Docker Engine on Linux and check that your user can run `docker info`. You'll need Compose with `up --wait-timeout` support, Git, curl, and flock. To deploy the latest stable release, run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ShiritaiBot-Devs/ShiritaiBot/main/scripts/deploy-docker.sh | bash
+```
+
+The checkout defaults to `${XDG_DATA_HOME:-$HOME/.local/share}/shiritaibot-docker`. Set `SHIRITAI_DOCKER_DIR` before running to choose another location. To update, rerun the same command with the same environment variables. The script checks for local changes and switches to the latest stable tag before rebuilding the container.
+
+To build a particular source checkout, run this from its root:
 
 ```bash
 bash scripts/deploy-docker.sh
@@ -62,6 +70,6 @@ SHIRITAI_PORT=8766 SHIRITAI_DATA_DIR=/srv/shiritaibot \
   SHIRITAI_ALLOWED_HOSTS="bot.example.com" bash scripts/deploy-docker.sh
 ```
 
-Read the admin token with `docker compose exec bot shiritaibot token --home /data`, and view logs with `docker compose logs -f bot`. After updating the source, rerun the script with the same environment variables.
+In the deployment directory, read the admin token with `docker compose exec bot shiritaibot token --home /data` and view logs with `docker compose logs -f bot`. Run `docker compose stop` to stop the service and keep its data. For a custom data directory, use an absolute path outside the checkout.
 
 To migrate an existing install, first stop any process using that data folder, then point `SHIRITAI_DATA_DIR` at it. The image includes the repository's built-in plugins; standalone plugins load from `plugins/` in the mounted data folder.

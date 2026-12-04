@@ -63,11 +63,37 @@ ShiritaiBot践行“一切皆工具(和Skill，未来方向)”的理念，希�
 
 ## 快速部署
 
-可以使用 [一键部署脚本](scripts/README.md)，也可以采用下方的手动部署方式。Linux 上使用 Docker 时，在源码目录运行 `bash scripts/deploy-docker.sh`。
+### 一键部署正式版
+
+选一条适合自己系统的命令即可，无须提前克隆仓库。命令从 `main` 获取安装脚本，脚本按 GitHub Releases 上标为 Latest 的正式标签安装 ShiritaiBot。
+
+**Windows · PowerShell**（已有新版源码也可以双击根目录的 `install.cmd`）
+
+```powershell
+irm -UseBasicParsing https://raw.githubusercontent.com/ShiritaiBot-Devs/ShiritaiBot/main/scripts/install.ps1 | iex
+```
+
+**macOS / Linux · 直接运行**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ShiritaiBot-Devs/ShiritaiBot/main/scripts/install.sh | bash
+```
+
+这两种方式会准备 Python 和 Node.js、构建 WebUI，并在当前终端启动服务。打开 <http://127.0.0.1:8765>，按终端提示获取登录令牌。
+
+**Linux 服务器 · Docker 后台运行**（需要 Git、curl、flock 和已启动的 Docker Engine，以及支持 `up --wait-timeout` 的 Compose 插件）
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ShiritaiBot-Devs/ShiritaiBot/main/scripts/deploy-docker.sh | bash
+```
+
+Docker 会从发行版标签构建镜像，等待健康检查通过后输出访问地址和令牌命令，关闭终端后继续运行。自定义端口、数据目录和更新步骤见[部署指南](scripts/README.md)。Windows 和 macOS 的桌面安装包见 [GitHub Releases](https://github.com/ShiritaiBot-Devs/ShiritaiBot/releases/latest)。
 
 部署后可连接 OneBot、[QQ 官方机器人](docs/QQ-OFFICIAL.md)或[飞书应用机器人](docs/FEISHU.md)。
 
-手动部署需要 Python 3.12+、[uv](https://docs.astral.sh/uv/) 和 Node.js 20.19+。
+### 从源码手动部署
+
+需要 Python 3.12+、[uv](https://docs.astral.sh/uv/) 和 Node.js 20.19+。
 
 ```bash
 git clone https://github.com/ShiritaiBot-Devs/ShiritaiBot.git
@@ -89,7 +115,7 @@ shiritaibot token             # 一键安装（macOS / Linux）
 
 > 服务默认只监听本机。远程访问建议使用 SSH 端口转发，如果要暴露到公网，请在启动命令后加上 `--allowed-host <域名>`。
 
-在 WebUI 点击「检查更新」即可更新并重启（需通过 `shiritaibot run` 启动）。一键部署继续支持选择发布版本或最新开发版；手动 Git 部署更新到当前分支所跟踪的远程分支最新提交。Git 更新要求工作区干净，包含未跟踪文件在内的本地修改需先提交或移走；有本地独有提交、分支分叉、detached HEAD 或未设置 upstream 时会停止并提示。被 Git 忽略的数据、虚拟环境和独立插件会保留。
+原生安装或手动 Git 部署时，在 WebUI 点击「检查更新」即可更新并重启（需通过 `shiritaibot run` 启动）。原生安装支持选择发布版本或最新开发版；手动 Git 部署更新到当前分支所跟踪的远程分支最新提交。Git 更新要求工作区干净，包含未跟踪文件在内的本地修改需先提交或移走；有本地独有提交、分支分叉、detached HEAD 或未设置 upstream 时会停止并提示。被 Git 忽略的数据、虚拟环境和独立插件会保留。
 
 两种部署都会构建 WebUI、同步 Python 依赖，并在重启前用新版代码检查当前配置；配置不兼容时取消重启并尝试恢复旧版，具体原因见更新日志。
 

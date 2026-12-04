@@ -94,15 +94,33 @@ The goal is simple: by the time you think to ask, ShiritaiBot has already done t
 
 ## Quick start
 
-### Option 1: One-click install
+### One-click stable release install
 
-Use the [one-click install script](scripts/README.en.md). On Linux with Docker, run this from the source directory instead:
+Run one command for your platform from any directory. The command downloads the installer from `main`. For a fresh install, it uses the ShiritaiBot version tagged as the Latest stable GitHub Release.
 
-```bash
-bash scripts/deploy-docker.sh
+**Windows · PowerShell** (in a current source checkout, you can also double-click `install.cmd`)
+
+```powershell
+irm -UseBasicParsing https://raw.githubusercontent.com/ShiritaiBot-Devs/ShiritaiBot/main/scripts/install.ps1 | iex
 ```
 
-### Option 2: Manual install
+**macOS / Linux · Native install**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ShiritaiBot-Devs/ShiritaiBot/main/scripts/install.sh | bash
+```
+
+Both installers prepare Python and Node.js, build the WebUI, and start the service in the current terminal. Open <http://127.0.0.1:8765> and use the token command printed by the installer to sign in.
+
+**Linux server · Docker in the background** (requires Git, curl, flock, a running Docker Engine, and Compose with `up --wait-timeout` support)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ShiritaiBot-Devs/ShiritaiBot/main/scripts/deploy-docker.sh | bash
+```
+
+Docker builds the image from the release tag and prints the WebUI address and token command once the service is healthy. The service keeps running after you close the terminal. For custom ports, data locations, and updates, see the [deployment guide](scripts/README.en.md). Windows and macOS desktop installers are available on [GitHub Releases](https://github.com/ShiritaiBot-Devs/ShiritaiBot/releases/latest).
+
+### Manual install from source
 
 You'll need Python 3.12+, [uv](https://docs.astral.sh/uv/), and Node.js 20.19+.
 
@@ -137,9 +155,9 @@ shiritaibot token             # if you used the one-click install (macOS / Linux
 
 ### Updating
 
-Click **Check for updates** [检查更新] in the WebUI to update and restart. This only works if you started ShiritaiBot with `shiritaibot run`.
+For native and manual Git installs, click **Check for updates** [检查更新] in the WebUI to update and restart. This requires starting ShiritaiBot with `shiritaibot run`.
 
-- **One-click installs** let you choose a release version or the latest development build.
+- **Native one-click installs** let you choose a release version or the latest development build.
 - **Manual Git installs** update to the latest commit on the remote branch your current branch tracks. Your working tree must be clean, so commit or move any local changes first, including untracked files. The update stops with an explanation if you have local-only commits, a diverged branch, a detached HEAD, or no upstream branch. Git-ignored data, virtual environments, and standalone plugins are kept.
 
 Both methods rebuild the WebUI, sync Python dependencies, and check your current configuration against the new code before restarting. If the configuration isn't compatible, the restart is cancelled and ShiritaiBot tries to roll back to the previous version. The update log explains why.

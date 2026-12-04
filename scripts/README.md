@@ -2,8 +2,7 @@
 
 [English](README.en.md) · **简体中文**
 
-官网首页与快速开始文档提供可复制的系统命令。脚本准备运行环境、获取源码、
-安装依赖并构建管理后台，完成后在当前终端启动服务。
+首次部署可直接复制[首页对应系统的命令](../README.md#一键部署正式版)。入口脚本随仓库维护，实际安装的 Bot 版本取自 GitHub Releases 的 Latest 正式标签。原生安装器会显示所选标签，准备运行环境、安装依赖、构建 WebUI，然后在当前终端启动服务。
 
 已有源码时可以直接执行：
 
@@ -11,7 +10,7 @@
 bash scripts/install.sh
 ```
 
-Windows PowerShell：
+Windows 可以双击仓库根目录的 `install.cmd`，或在 PowerShell 中运行：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1
@@ -49,7 +48,7 @@ macOS / Linux 还会在 `~/.local/bin` 添加 `shiritaibot` 快捷入口。
 安装实例的令牌；`shiritaibot` 可重新启动同一实例。已有的其他同名命令不会被覆盖。
 可用 `SHIRITAI_COMMAND_DIR` 指定快捷入口目录。Windows 继续使用 `start.ps1 -Token`。
 
-脚本从当前仓库 `main` 下载源码，通过 uv 遵循项目 `.python-version` 准备 Python，
+首次安装从正式版标签下载源码，通过 uv 遵循该版本的 `.python-version` 准备 Python，
 复用兼容的 Node.js 或下载校验过 SHA256 的官方 Node.js 24。新增环境放在安装目录，
 无须修改系统包、Shell 配置或全局 PowerShell 执行策略。
 检测会实际运行 Node.js 与配套 npm，并逐个尝试 PATH 中的候选项。Windows 使用
@@ -69,7 +68,15 @@ bash -n scripts/install.sh
 
 ## Docker 部署
 
-在装有 Docker Engine 和 Compose 插件的 Linux 主机上，从源码目录运行：
+在 Linux 主机上启动 Docker Engine，确认当前用户能运行 `docker info`。使用支持 `up --wait-timeout` 的 Compose 插件，并准备 Git、curl 和 flock。运行以下命令部署最新正式版：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ShiritaiBot-Devs/ShiritaiBot/main/scripts/deploy-docker.sh | bash
+```
+
+发行版源码默认保存在 `${XDG_DATA_HOME:-$HOME/.local/share}/shiritaibot-docker`。可在运行前导出 `SHIRITAI_DOCKER_DIR` 指定目录。更新时使用同一组环境变量，再次执行上面的命令。脚本会检查本地修改、切换到最新正式标签，再重新构建容器。
+
+如需构建手头的源码版本，在仓库根目录运行：
 
 ```bash
 bash scripts/deploy-docker.sh
@@ -82,6 +89,6 @@ SHIRITAI_PORT=8766 SHIRITAI_DATA_DIR=/srv/shiritaibot \
   SHIRITAI_ALLOWED_HOSTS="bot.example.com" bash scripts/deploy-docker.sh
 ```
 
-使用 `docker compose exec bot shiritaibot token --home /data` 读取管理令牌，使用 `docker compose logs -f bot` 查看日志。更新源码后用同一组环境变量重跑脚本。
+在部署目录中运行 `docker compose exec bot shiritaibot token --home /data` 读取管理令牌，运行 `docker compose logs -f bot` 查看日志。`docker compose stop` 可停止服务并保留数据。自定义数据目录建议使用源码目录外的绝对路径。
 
 迁移已有安装时，先停止使用该数据目录的进程，再令 `SHIRITAI_DATA_DIR` 指向该目录。镜像打包仓库内置插件，独立插件从挂载数据目录的 `plugins/` 加载。

@@ -101,12 +101,22 @@ shiritai_install() {
   elif [ -e "$target/app" ]; then
     shiritai_say 'app 路径已被其他文件占用。' 'Something else is already at the app path.' >&2; return 1
   else
-    shiritai_say '[1/4] 下载 ShiritaiBot' '[1/4] Downloading ShiritaiBot'
-    shiritai_download 'https://github.com/XCM42-Orion/ShiritaiBot/archive/refs/heads/main.tar.gz' "$temp_dir/source.tar.gz"
+    local project='https://github.com/ShiritaiBot-Devs/ShiritaiBot' release_url tag
+    release_url=$(curl --fail --silent --show-error --head --location --retry 2 --connect-timeout 20 \
+      --output /dev/null --write-out '%{url_effective}' "$project/releases/latest")
+    tag=${release_url#"$project/releases/tag/"}
+    tag=${tag//%2[Bb]/+}
+    if [[ $tag == "$release_url" || ! $tag =~ ^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,99}$ ]]; then
+      shiritai_say '未找到可安装的正式发行版。' 'Could not find a stable GitHub release to install.' >&2
+      return 1
+    fi
+    shiritai_say '[1/4] 下载 ShiritaiBot 正式版 %s' '[1/4] Downloading ShiritaiBot release %s' "$tag"
+    shiritai_download "$project/archive/refs/tags/$tag.tar.gz" "$temp_dir/source.tar.gz"
     mkdir "$temp_dir/app"
     tar -xzf "$temp_dir/source.tar.gz" -C "$temp_dir/app" --strip-components=1
     [ -f "$temp_dir/app/src/shiritaibot/cli.py" ] && [ -f "$temp_dir/app/uv.lock" ] &&
       [ -f "$temp_dir/app/web/package-lock.json" ] || { shiritai_say '下载的源码不完整。' 'The downloaded source is incomplete.' >&2; return 1; }
+    printf '{"kind":"release","ref":"%s"}\n' "$tag" > "$temp_dir/app/.shiritaibot-release.json"
     mv "$temp_dir/app" "$target/app"
   fi
 
