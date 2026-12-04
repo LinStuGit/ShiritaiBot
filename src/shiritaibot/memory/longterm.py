@@ -23,6 +23,8 @@ from shiritaibot.store import MEMORY_PROFILE_FILTER
 
 log = get_logger("memory.longterm.log.source")
 
+DateBounds = tuple[float | None, float | None]
+
 REF = re.compile(r"^([efvc])(\d+)$")
 TABLES = {"e": "mem_entity", "f": "mem_fact", "v": "mem_event", "c": "mem_conflict"}
 TYPES = {"e": "entity", "f": "fact", "v": "event", "c": "conflict"}
@@ -49,6 +51,35 @@ STOPWORDS = set(
 
 def ref(prefix: str, key: int) -> str:
     return f"{prefix}{key}"
+
+
+def date_filter(column: str, bounds: DateBounds) -> tuple[str, tuple[float, ...]]:
+    start, end = bounds
+    clause = ""
+    args: list[float] = []
+    if start is not None:
+        clause += f" AND {column}>=?"
+        args.append(start)
+    if end is not None:
+        clause += f" AND {column}<=?"
+        args.append(end)
+    return clause, tuple(args)
+
+
+def dated_refs(bounds: DateBounds, kind: str, include_history: bool) -> tuple[str, tuple]:
+    """The dated records both keyword and vector retrieval may rank for this search."""
+    selects, args = [], []
+    for prefix, column, live in (
+        ("f", "as_of", "status IN ('active','conflicted')"),
+        ("v", "occurred_at", "status='active'"),
+    ):
+        if kind and kind != TYPES[prefix]:
+            continue
+        dates, params = date_filter(column, bounds)
+        status = "1=1" if include_history else live
+        selects.append(f"SELECT '{prefix}'||id AS ref FROM {TABLES[prefix]} WHERE {status}{dates}")
+        args.extend(params)
+    return " UNION ALL ".join(selects) or "SELECT NULL AS ref WHERE 0", tuple(args)
 
 
 def parse_ref(value: str, prefixes: str = "efvc") -> tuple[str, int]:
@@ -479,14 +510,20 @@ class MemoryManager:
                     )
         self.wake.set()
 
-    async def bm25(self, words: list[str], limit: int = 30) -> list[tuple[str, int]]:
+    async def bm25(
+        self, words: list[str], limit: int = 30, *, candidates: tuple[str, tuple] | None = None
+    ) -> list[tuple[str, int]]:
         """(ref, matched keyword count), best BM25 first."""
         if not words:
             return []
         match = " OR ".join('"' + w.replace('"', '""') + '"' for w in words[:32])
+        where, args = "", ()
+        if candidates is not None:
+            subquery, args = candidates
+            where = f" AND id IN ({subquery})"
         rows = await self.rows(
-            "SELECT id,tokens FROM mem_fts WHERE mem_fts MATCH ? ORDER BY bm25(mem_fts) LIMIT ?",
-            (match, limit),
+            f"SELECT id,tokens FROM mem_fts WHERE mem_fts MATCH ?{where} ORDER BY bm25(mem_fts) LIMIT ?",
+            (match, *args, limit),
         )
         result = []
         for row in rows:
@@ -667,24 +704,30 @@ class MemoryManager:
             return t("memory.longterm.render.event", event_text=self.event_text(item), ref=item['ref'])
         return t("memory.longterm.render.pending", ref=item['ref'], note=item['note'])
 
-    async def card_facts(self, entity: int, limit: int = CARD_FACTS) -> list[str]:
+    async def card_facts(
+        self, entity: int, limit: int = CARD_FACTS, *, bounds: DateBounds = (None, None)
+    ) -> list[str]:
+        where, args = date_filter("as_of", bounds)
         rows = await self.rows(
             "SELECT id FROM mem_fact WHERE subject=? AND status IN ('active','conflicted') "
-            "ORDER BY as_of DESC LIMIT ?",
-            (entity, limit),
+            f"{where} ORDER BY as_of DESC LIMIT ?",
+            (entity, *args, limit),
         )
         return [ref("f", row["id"]) for row in rows]
 
-    async def entity_events(self, entities: list[int], limit: int = 5) -> list[str]:
+    async def entity_events(
+        self, entities: list[int], limit: int = 5, *, bounds: DateBounds = (None, None)
+    ) -> list[str]:
         """Events involving the entities: most shared participants first, then newest."""
         if not entities:
             return []
         marks = ",".join("?" * len(entities))
+        where, args = date_filter("v.occurred_at", bounds)
         rows = await self.rows(
             "SELECT v.id, COUNT(*) AS shared FROM mem_participant p JOIN mem_event v "
             f"ON v.id=p.event WHERE p.entity IN ({marks}) AND v.status='active' "
-            "GROUP BY v.id ORDER BY shared DESC, COALESCE(v.occurred_at, v.created) DESC LIMIT ?",
-            (*entities, limit),
+            f"{where} GROUP BY v.id ORDER BY shared DESC, COALESCE(v.occurred_at, v.created) DESC LIMIT ?",
+            (*entities, *args, limit),
         )
         return [ref("v", row["id"]) for row in rows]
 
@@ -1331,6 +1374,9 @@ class MemoryManager:
     ) -> dict:
         start = parse_bound(since, self.zone, end=False) if since else None
         end = parse_bound(until, self.zone, end=True) if until else None
+        bounds = (start, end)
+        fact_dates, date_args = date_filter("as_of", bounds)
+        event_dates, _ = date_filter("occurred_at", bounds)
         ranked: dict[str, float] = {}
 
         def add(refs: list[str]) -> None:
@@ -1342,38 +1388,49 @@ class MemoryManager:
             add(
                 [
                     ref("e", key),
-                    *await self.card_facts(key, 50),
-                    *await self.entity_events([key], 50),
+                    *await self.card_facts(key, 50, bounds=bounds),
+                    *await self.entity_events([key], 50, bounds=bounds),
                 ]
             )
             if include_history:
                 rows = await self.rows(
-                    "SELECT id FROM mem_fact WHERE subject=? AND status IN ('superseded','archived')",
-                    (key,),
+                    f"SELECT id FROM mem_fact WHERE subject=? AND status IN ('superseded','archived'){fact_dates}",
+                    (key, *date_args),
                 )
                 add([ref("f", r["id"]) for r in rows])
         if query:
             linked = self.link(query)
             add([ref("e", e) for e in linked])
-            add(await self.entity_events(linked, 20))
-            add([key for key, _ in await self.bm25(keywords(await self.tokens(query)))])
-            add([key for key, score in await self.vectors.search(query) if score >= 0.3])
+            add(await self.entity_events(linked, 20, bounds=bounds))
+            candidates = dated_refs(bounds, kind, include_history) if bounds != (None, None) else None
+            words = keywords(await self.tokens(query))
+            add([key for key, _ in await self.bm25(words, candidates=candidates)])
+            if candidates is not None and self.vectors.key() is not None:
+                allowed = {row["ref"] for row in await self.rows(*candidates)}
+                vectors = await self.vectors.search(query, allowed=allowed)
+            else:
+                vectors = await self.vectors.search(query)
+            add([key for key, score in vectors if score >= 0.3])
             if include_history:
                 pattern = f"%{query.strip()}%"
-                for prefix in "fv":
+                for prefix, dates in (("f", fact_dates), ("v", event_dates)):
                     rows = await self.rows(
                         f"SELECT id FROM {TABLES[prefix]} WHERE status IN ('superseded','archived') "
-                        "AND content LIKE ? ORDER BY updated DESC LIMIT 20",
-                        (pattern,),
+                        f"AND content LIKE ?{dates} ORDER BY updated DESC LIMIT 20",
+                        (pattern, *date_args),
                     )
                     add([ref(prefix, r["id"]) for r in rows])
         if not entity and not query:
             rows = await self.rows(
-                "SELECT id FROM mem_event WHERE status='active' ORDER BY COALESCE(occurred_at,created) DESC LIMIT 50"
+                f"SELECT id FROM mem_event WHERE status='active'{event_dates} "
+                "ORDER BY COALESCE(occurred_at,created) DESC LIMIT 50",
+                date_args,
             )
             add([ref("v", r["id"]) for r in rows])
             rows = await self.rows(
-                "SELECT id FROM mem_fact WHERE status IN ('active','conflicted') ORDER BY as_of DESC LIMIT 50"
+                f"SELECT id FROM mem_fact WHERE status IN ('active','conflicted'){fact_dates} "
+                "ORDER BY as_of DESC LIMIT 50",
+                date_args,
             )
             add([ref("f", r["id"]) for r in rows])
         items = await self.load(sorted(ranked, key=lambda k: -ranked[k]))
@@ -1392,14 +1449,9 @@ class MemoryManager:
                 if item["type"] == "fact"
                 else None
             )
-            if (start is not None or end is not None) and item["type"] != "entity":
-                if (
-                    stamp is None
-                    or (start is not None and stamp < start)
-                    or (end is not None and stamp > end)
-                ):
-                    continue
-            elif (start is not None or end is not None) and item["type"] == "entity":
+            if bounds != (None, None) and (
+                stamp is None or (start is not None and stamp < start) or (end is not None and stamp > end)
+            ):
                 continue
             if item["type"] == "fact" and any(f"#{item['ref']}" in r["text"] for r in results):
                 continue  # Already listed inside its entity's card.

@@ -76,10 +76,12 @@ class VectorIndex:
         pending = len(await self.stale(documents, key))
         return {"model": key, "indexed": len(documents) - pending, "pending": pending}
 
-    async def search(self, text: str, limit: int = 20) -> list[tuple[str, float]]:
+    async def search(
+        self, text: str, limit: int = 20, *, allowed: set[str] | None = None
+    ) -> list[tuple[str, float]]:
         """(ref, cosine) best first; empty when embeddings are unavailable or fail."""
         key = self.key()
-        if key is None:
+        if key is None or (allowed is not None and not allowed):
             return []
         try:
             used, vectors = await self.llm.embed([text], query=True)
@@ -96,7 +98,11 @@ class VectorIndex:
         if query.shape[0] != matrix.shape[1]:
             return []
         scores = await asyncio.to_thread(self._score, matrix, query)
-        best = np.argsort(-scores)[:limit]
+        if allowed is None:
+            best = np.argsort(-scores)[:limit]
+        else:
+            eligible = np.fromiter((i for i, key in enumerate(refs) if key in allowed), dtype=np.intp)
+            best = eligible[np.argsort(-scores[eligible])[:limit]]
         return [(refs[i], float(scores[i])) for i in best]
 
     async def forget(self, ref: str) -> None:

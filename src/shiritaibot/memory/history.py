@@ -159,41 +159,50 @@ class HistoryIndex:
         use the same memory profile; ``hidden_only`` skips what the context window still
         shows. Best keyword coverage first, then newest, unless ``newest_first``.
         """
-        if not words and not phrase:
+        if limit <= 0 or (not words and not phrase):
             return []
         cutoff = await self.window_start(session, memory_profile) if hidden_only else 1 << 62
         scope = (
             "COALESCE(json_extract(m.data,'$._memory_profile'),'default')=? "
-            "AND (?=0 OR m.seq<?) AND NOT (m.session=? AND m.seq>?) "
+            "AND NOT (m.session=? AND m.seq>?) "
             "AND (m.session=? OR ((m.session GLOB 'private:*' OR m.session GLOB 'web:*') "
             "AND EXISTS (SELECT 1 FROM records t WHERE t.kind='turn' AND t.id=m.turn "
             "AND json_extract(t.data,'$.memory_scope')=?)))"
         )
         args = (
             memory_profile,
-            before_seq,
-            before_seq,
             session,
             cutoff,
             session,
             owner_memory_scope(memory_profile),
         )
-        rows: list[dict] = []
+        hits = []
         if words:
             match = " OR ".join('"' + word.replace('"', '""') + '"' for word in words)
-            rows = await self.store.query(
-                "SELECT m.seq,m.session,m.data,m.created,message_fts.tokens AS tokens "
-                "FROM message_fts JOIN messages m ON m.seq=message_fts.rowid "
-                f"WHERE message_fts MATCH ? AND {scope} "
-                "ORDER BY bm25(message_fts) LIMIT ?",
-                (match, *args, CANDIDATES),
-            )
-        hits = []
-        for row in rows:
-            present = set(row["tokens"].casefold().split())
-            matched = sum(word in present for word in words)
-            if matched >= need:
-                hits.append((matched, row))
+            order = "message_fts.rowid DESC" if newest_first else "bm25(message_fts)"
+            cursor = before_seq
+            batch_size = min(limit, CANDIDATES) if newest_first else CANDIDATES
+            while True:
+                before = "AND message_fts.rowid < ?" if cursor else ""
+                bounds = (cursor,) if cursor else ()
+                rows = await self.store.query(
+                    "SELECT m.seq,m.session,m.data,m.created,message_fts.tokens AS tokens "
+                    "FROM message_fts JOIN messages m ON m.seq=message_fts.rowid "
+                    f"WHERE message_fts MATCH ? AND {scope} {before} "
+                    f"ORDER BY {order} LIMIT ?",
+                    (match, *args, *bounds, batch_size),
+                )
+                for row in rows:
+                    present = set(row["tokens"].casefold().split())
+                    matched = sum(word in present for word in words)
+                    if matched >= need:
+                        hits.append((matched, row))
+                if not newest_first or len(hits) >= limit or len(rows) < batch_size:
+                    break
+                # FTS can match fewer distinct keywords than requested. Keep looking
+                # behind this batch rather than dropping older qualifying matches.
+                cursor = rows[-1]["seq"]
+                batch_size = CANDIDATES
         if not hits and phrase:
             # Tokenization can split a name differently over time; fall back to a substring.
             rows = await self.store.query(
@@ -202,11 +211,13 @@ class HistoryIndex:
                 "AND COALESCE(json_extract(m.data,'$._command'),0)=0 "
                 "AND instr(lower(COALESCE(json_extract(m.data,'$._original_content'),"
                 f"json_extract(m.data,'$.content'),'')),lower(?))>0 AND {scope} "
+                "AND (?=0 OR m.seq<?) "
                 "ORDER BY m.seq DESC LIMIT ?",
-                (phrase, *args, limit),
+                (phrase, *args, before_seq, before_seq, limit),
             )
             hits = [(1, row) for row in rows]
-        hits.sort(key=lambda hit: (-hit[1]["seq"],) if newest_first else (-hit[0], -hit[1]["seq"]))
+        if not newest_first:
+            hits.sort(key=lambda hit: (-hit[0], -hit[1]["seq"]))
         result = []
         for matched, row in hits:
             message = json.loads(row["data"])
