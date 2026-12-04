@@ -771,6 +771,12 @@ export interface WebChat {
   workspace: string | null;
 }
 
+export interface OneBotGroup {
+  id: string;
+  name: string;
+  enabled: boolean;
+}
+
 export interface ChatWorkspaceInfo {
   path: string;
   custom: boolean;

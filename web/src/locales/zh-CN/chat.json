@@ -46,6 +46,7 @@
     "waiting": "等待助手回复",
     "replying": "助手正在回复",
     "greeting": "今天想做些什么？⭐",
+    "emptyGroupHistory": "这个群在本机还没有对话记录。",
     "playAvatar": "播放一个 ShiritaiBot 小动画",
     "historyFailed": "读取会话失败：{error}",
     "loading": "正在读取会话…",

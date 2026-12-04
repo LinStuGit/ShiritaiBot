@@ -14,6 +14,13 @@
 .thread-composer:focus-within {
   border-color: var(--border-strong);
 }
+.thread-group-disabled {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 .thread-composer textarea,
 .thread-composer textarea:focus {
   width: 100%;

@@ -13,6 +13,7 @@
     "officialFailed": "QQ 官方回复未成功（{exc}）",
     "qqOfficialStart": "启动 QQ 官方机器人 Webhook",
     "ignoredGroup": "忽略未启用群 {target} 的消息",
+    "disabledGroupCommand": "群 {target} 未列入本实例的「启用的群号」，已忽略 @ 机器人的指令",
     "officialNoInbound": "QQ 官方回复缺少对应的入站消息，已跳过",
     "queueFull": "事件队列已满，丢弃一条 OneBot 事件",
     "mayInterject": "群聊观察：可能插话（{speaker}）",

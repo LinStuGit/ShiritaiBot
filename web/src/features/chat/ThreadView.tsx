@@ -19,12 +19,14 @@ export function ThreadView({
   client,
   act,
   session,
+  groupEnabled,
   running,
   approvals,
   loadError,
   onCreateSession,
 }: PageProps & {
   session: string;
+  groupEnabled?: boolean;
   running: boolean;
   approvals: ApprovalRecord[];
   loadError?: string;
@@ -110,11 +112,17 @@ export function ThreadView({
             !waiting &&
             !approvals.length && (
               <div className="thread-empty">
-                <WelcomeAvatar />
-                <h2>
-                  <BrandWordmark />
-                </h2>
-                <p>{t("workspace.greeting")}</p>
+                {session.startsWith("group:") ? (
+                  <p>{t("workspace.emptyGroupHistory")}</p>
+                ) : (
+                  <>
+                    <WelcomeAvatar />
+                    <h2>
+                      <BrandWordmark />
+                    </h2>
+                    <p>{t("workspace.greeting")}</p>
+                  </>
+                )}
               </div>
             )}
           <MessageTimeline client={client} history={messages} />
@@ -156,7 +164,12 @@ export function ThreadView({
           }}
         />
       ) : (
-        <ReadOnlyComposer key={session} client={client} session={session} />
+        <ReadOnlyComposer
+          key={session}
+          client={client}
+          session={session}
+          groupEnabled={groupEnabled}
+        />
       )}
     </>
   );

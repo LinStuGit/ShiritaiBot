@@ -21,6 +21,7 @@
   "justNow": "Just now",
   "background": "Background task {id}",
   "group": "Group {id}",
+  "namedGroup": "{name} ({id})",
   "chat": "Chat {name}",
   "defaultChat": "Default chat"
 }

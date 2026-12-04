@@ -46,6 +46,7 @@
     "waiting": "Waiting for the assistant to reply",
     "replying": "The assistant is replying",
     "greeting": "What would you like to do today? ⭐",
+    "emptyGroupHistory": "No conversations with this group have been recorded here yet.",
     "playAvatar": "Play a ShiritaiBot animation",
     "historyFailed": "Couldn't load the chat: {error}",
     "loading": "Loading chats…",

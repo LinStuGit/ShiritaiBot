@@ -6,15 +6,19 @@ import type { ApiClient } from "../../api/client";
 import { PRESETS } from "../../lib/composer";
 import { matchPreset } from "../../lib/permissions";
 import { ContextGauge } from "./Composer";
+import { useModernWorkspace } from "../../ui/workspace";
 
 export function ReadOnlyComposer({
   client,
   session,
+  groupEnabled,
 }: {
   client: ApiClient;
   session: string;
+  groupEnabled?: boolean;
 }) {
-  const { t } = useTranslation(["composer", "chat"]);
+  const { t } = useTranslation(["composer", "chat", "shell", "fields"]);
+  const modern = useModernWorkspace();
   const { data, error, isPending } = useQuery({
     queryKey: ["session-composer", session],
     queryFn: () => client.sessionComposer(session),
@@ -32,6 +36,21 @@ export function ReadOnlyComposer({
   const label = t("sessionConfig");
   return (
     <div className="thread-composer">
+      {groupEnabled === false && (
+        <p className="thread-group-disabled" role="status">
+          {t("groupDisabled", {
+            adapter: session.split(":")[1],
+            id: session.split(":")[2],
+            settings: t("shell:pages.settings.label"),
+            channels: t(
+              modern
+                ? "shell:workspace.channels"
+                : "shell:pages.adapters.label",
+            ),
+            field: t("fields:onebot.groups.label"),
+          })}
+        </p>
+      )}
       <textarea
         disabled
         rows={1}

@@ -18,6 +18,7 @@ from shiritaibot.adapters.onebot11 import (
     describe,
     file_ref,
     forward_node,
+    mentions_bot,
     qq_download_url,
     segments,
 )
@@ -347,6 +348,7 @@ def qq_tools(app) -> list[Tool]:
                 "name": sender.get("card") or sender.get("nickname", ""),
             },
             "text": describe(parts),
+            **({"mentions_bot": mentions_bot(parts, bot.self_id)} if group_id else {}),
             "reply_to": reply,
             "files": files,
         }
@@ -553,12 +555,14 @@ def qq_tools(app) -> list[Tool]:
     # --- groups ---
 
     async def group_list(ctx, args):
-        groups = await bot_for(ctx, args).call("get_group_list", {})
+        bot = bot_for(ctx, args)
+        groups = await bot.call("get_group_list", {})
         return [
             {
                 "group_id": g.get("group_id"),
                 "name": g.get("group_name"),
                 "members": g.get("member_count"),
+                "enabled": str(g.get("group_id")) in bot.config.groups,
             }
             for g in groups
         ]

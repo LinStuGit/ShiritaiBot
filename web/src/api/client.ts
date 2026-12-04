@@ -44,6 +44,7 @@ import type {
   UpdateInspect,
   UpdateStatus,
   WebChat,
+  OneBotGroup,
   ChatAttachment,
   QueuedChatMessage,
   ChatContextUsage,
@@ -128,6 +129,7 @@ export interface ApiClient {
   history(session: string): Promise<HistoryMessage[]>;
   taskPlan(session: string): Promise<PlanStep[]>;
   webChats(): Promise<WebChat[]>;
+  onebotGroups(): Promise<OneBotGroup[]>;
   chatWorkspace(session: string): Promise<ChatWorkspaceInfo>;
   setChatWorkspace(
     session: string,
@@ -423,6 +425,7 @@ export function createClient(getToken: () => string): ApiClient {
     helpMenuImage: (id) =>
       requestBlob("/help-images/" + encodeURIComponent(id)),
     webChats: () => request<WebChat[]>("/web-chats"),
+    onebotGroups: () => request<OneBotGroup[]>("/onebot/groups"),
     chatWorkspace: (id) =>
       request("/web-chats/" + encodeURIComponent(id) + "/workspace"),
     setChatWorkspace: (id, path, create = false) =>

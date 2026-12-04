@@ -1,6 +1,6 @@
 import { LoadingBar } from "./LoadingBar";
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   Check,
   Circle,
@@ -10,25 +10,19 @@ import {
   SkipForward,
 } from "lucide-react";
 import type { ApiClient } from "../api/client";
-import type { HistoryMessage, WebChat } from "../api/types";
-import { draftKey, modelKey, writeValue } from "../lib/composer";
+import type { HistoryMessage } from "../api/types";
 import { AgentTimeline } from "./AgentTimeline";
 import { ApprovalCard } from "./ApprovalCard";
 import { BrandWordmark } from "./BrandWordmark";
 import { ChatComposer } from "./ChatComposer";
 import { NewChatComposer } from "../features/chat/NewChatComposer";
 import { ReadOnlyComposer } from "../features/chat/ReadOnlyComposer";
+import { useThreadDirectory } from "../features/chat/threadDirectory";
 import { ChatSidebar } from "./ChatSidebar";
 import { useChatOutbox } from "../hooks/useChatOutbox";
-import { discardQueueDraft } from "../hooks/useChatQueue";
 import { QueryErrorNotice } from "./QueryErrorNotice";
 import type { Action } from "../pages/common";
-import {
-  runningSessions,
-  sessionActivity,
-  sessionGroups,
-  sessionTitle,
-} from "../lib/sessions";
+import { sessionTitle } from "../lib/sessions";
 import i18n from "../i18n";
 
 const planIcons = {
@@ -66,23 +60,8 @@ export function ChatWorkspace({
   const scrollRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
-  const cache = useQueryClient();
-  const webChats = useQuery({
-    queryKey: ["web-chats"],
-    queryFn: () => client.webChats(),
-    refetchInterval: 10000,
-  });
-
-  const sessions = useQuery({
-    queryKey: ["records", "session"],
-    queryFn: () => client.records("session"),
-    refetchInterval: 10000,
-  });
-  const turns = useQuery({
-    queryKey: ["records", "turn"],
-    queryFn: () => client.records("turn"),
-    refetchInterval: 2500,
-  });
+  const directory = useThreadDirectory(client, draftSessions, session);
+  const { chats: webChats, titles, groups, running } = directory;
   const history = useQuery({
     queryKey: ["history", session],
     queryFn: () => client.history(session),
@@ -104,25 +83,6 @@ export function ChatWorkspace({
     !history.data?.some((row) => row._stream_id === preview._stream_id)
       ? preview
       : null;
-  const approvals = useQuery({
-    queryKey: ["records", "approval"],
-    queryFn: () => client.records("approval"),
-    refetchInterval: 4000,
-  });
-
-  const ids = Array.from(
-    new Set([
-      ...draftSessions,
-      ...(webChats.data ?? []).map((row) => row.id),
-      ...(sessions.data ?? [])
-        .map((row) => row.id)
-        .filter((id) => !id.startsWith("web:")),
-      ...(session ? [session] : []),
-    ]),
-  );
-  const activity = sessionActivity(turns.data ?? []);
-  const titles = new Map(webChats.data?.map((row) => [row.id, row]));
-  const groups = sessionGroups(ids, activity, titles);
   useEffect(() => {
     if (
       !webChats.data ||
@@ -135,18 +95,8 @@ export function ChatWorkspace({
       webChats.data.find((row) => row.pinned) ?? webChats.data[0];
     onSelectSession(fallback?.id ?? "");
   }, [webChats.data, session, draftSessions, onSelectSession]);
-  const running = runningSessions(turns.data ?? []);
-  const pending = new Set(
-    (approvals.data ?? [])
-      .filter((row) => row.status === "pending" && row.reviewer !== "model")
-      .map((row) => row.scope),
-  );
-  const current = (approvals.data ?? []).filter(
-    (row) =>
-      row.status === "pending" &&
-      row.reviewer !== "model" &&
-      row.scope === session,
-  );
+  const pending = new Set(directory.pending.map((row) => row.scope));
+  const current = directory.pending.filter((row) => row.scope === session);
   const { pending: outgoing, send } = useChatOutbox(
     client,
     act,
@@ -178,7 +128,7 @@ export function ChatWorkspace({
     const element = scrollRef.current;
     if (!element || !stickRef.current || empty) return;
     element.scrollTop = element.scrollHeight;
-  }, [history.data, approvals.data, session, outgoing.length, waiting, empty]);
+  }, [history.data, current.length, session, outgoing.length, waiting, empty]);
 
   function resolve(id: string, allow: boolean) {
     setBusy(true);
@@ -195,28 +145,6 @@ export function ChatWorkspace({
     setDrawerOpen(false);
   }
 
-  async function updateChat(
-    id: string,
-    patch: Partial<Pick<WebChat, "title" | "pinned">>,
-  ) {
-    await client.updateWebChat(id, patch);
-    await cache.invalidateQueries({ queryKey: ["web-chats"] });
-  }
-
-  async function removeChat(id: string) {
-    await client.deleteWebChat(id);
-    onForgetSession(id);
-    writeValue(draftKey(id), "");
-    writeValue(modelKey(id), "");
-    discardQueueDraft(id);
-    for (const prefix of ["chat-outbox", "chat-queue", "history"])
-      cache.removeQueries({ queryKey: [prefix, id], exact: true });
-    cache.setQueryData<WebChat[]>(["web-chats"], (rows) =>
-      rows?.filter((row) => row.id !== id),
-    );
-    await cache.invalidateQueries({ queryKey: ["records", "session"] });
-  }
-
   return (
     <div className={"chat-workspace" + (drawerOpen ? " drawer-open" : "")}>
       <ChatSidebar
@@ -225,8 +153,11 @@ export function ChatWorkspace({
         running={running}
         pending={pending}
         onSelect={select}
-        onUpdate={updateChat}
-        onDelete={removeChat}
+        onUpdate={directory.update}
+        onDelete={async (id) => {
+          await directory.remove(id);
+          onForgetSession(id);
+        }}
         onSettings={onOpenSettings}
         onNew={() => {
           setNewChatKey((key) => key + 1);
@@ -281,10 +212,16 @@ export function ChatWorkspace({
             {empty && (
               <div className="chat-empty">
                 <div className="chat-greeting">
-                  <h2>
-                    Hi I'm <BrandWordmark />
-                  </h2>
-                  <p>{i18n.t("chat:workspace.greeting")}</p>
+                  {session.startsWith("group:") ? (
+                    <p>{i18n.t("chat:workspace.emptyGroupHistory")}</p>
+                  ) : (
+                    <>
+                      <h2>
+                        Hi I'm <BrandWordmark />
+                      </h2>
+                      <p>{i18n.t("chat:workspace.greeting")}</p>
+                    </>
+                  )}
                 </div>
               </div>
             )}
@@ -372,7 +309,12 @@ export function ChatWorkspace({
             running={running.has(session)}
           />
         ) : (
-          <ReadOnlyComposer key={session} client={client} session={session} />
+          <ReadOnlyComposer
+            key={session}
+            client={client}
+            session={session}
+            groupEnabled={directory.groupEnabled}
+          />
         )}
       </main>
     </div>

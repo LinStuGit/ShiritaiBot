@@ -5,9 +5,12 @@ import {
   sessionActivity,
   sessionGroups,
   runningSessions,
+  sessionTitle,
+  type SessionItem,
 } from "../../lib/sessions";
 import { draftKey, modelKey, writeValue } from "../../lib/composer";
 import { discardQueueDraft } from "../../hooks/useChatQueue";
+import i18n from "../../i18n";
 
 export function useThreadDirectory(
   client: ApiClient,
@@ -25,6 +28,11 @@ export function useThreadDirectory(
     queryFn: () => client.records("session"),
     refetchInterval: 10000,
   });
+  const roster = useQuery({
+    queryKey: ["onebot-groups"],
+    queryFn: () => client.onebotGroups(),
+    refetchInterval: 60000,
+  });
   const turns = useQuery({
     queryKey: ["records", "turn"],
     queryFn: () => client.records("turn"),
@@ -38,7 +46,15 @@ export function useThreadDirectory(
   const pending = (approvals.data ?? []).filter(
     (row) => row.status === "pending" && row.reviewer !== "model",
   );
-  const titles = new Map(chats.data?.map((row) => [row.id, row]));
+  const titles = new Map<string, SessionItem>(
+    chats.data?.map((row) => [row.id, row]),
+  );
+  for (const { id, name } of roster.data ?? []) {
+    const title = name
+      ? i18n.t("sessions:namedGroup", { name, id: id.split(":")[2] })
+      : sessionTitle(id);
+    titles.set(id, { id, title });
+  }
   const ids = new Set([
     ...(selected ? [selected] : []),
     ...drafts,
@@ -69,6 +85,7 @@ export function useThreadDirectory(
   return {
     chats,
     titles,
+    groupEnabled: roster.data?.find((group) => group.id === selected)?.enabled,
     groups: sessionGroups([...ids], sessionActivity(turns.data ?? []), titles),
     running: runningSessions(turns.data ?? []),
     pending,

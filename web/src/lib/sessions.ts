@@ -1,4 +1,4 @@
-import type { AdapterConfig, TurnRecord, WebChat } from "../api/types";
+import type { AdapterConfig, TurnRecord } from "../api/types";
 import i18n from "../i18n";
 import { dateFormat } from "./utils";
 
@@ -212,18 +212,18 @@ export function latestTurnStatus(
 export function sessionGroups(
   ids: string[],
   activity: Record<string, number>,
-  webChats?: Map<string, WebChat>,
+  directory?: ReadonlyMap<string, SessionItem>,
 ): SessionGroup[] {
   const buckets = new Map<SessionGroupKey, SessionItem[]>();
   for (const id of ids) {
-    const chat = webChats?.get(id);
+    const chat = directory?.get(id);
     const key = chat?.pinned ? "pinned" : sessionRole(id);
     const items = buckets.get(key) ?? [];
     items.push(
       chat ?? {
         id,
         title:
-          webChats && id.startsWith("web:")
+          directory && id.startsWith("web:")
             ? i18n.t("sessions:newChat")
             : sessionTitle(id),
       },

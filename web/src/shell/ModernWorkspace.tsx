@@ -286,6 +286,7 @@ export function ModernWorkspace({
             <ThreadView
               key={session || newChatKey}
               {...chat}
+              groupEnabled={directory.groupEnabled}
               running={directory.running.has(session)}
               approvals={directory.pending.filter(
                 (row) => row.scope === session,

@@ -22,6 +22,7 @@ from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from shiritaibot import __version__ as BOT_VERSION
+from shiritaibot.adapters.onebot11 import OneBot
 from shiritaibot.adapters.qq_official import MAX_CALLBACK_BYTES, CallbackError, QQOfficial
 from shiritaibot.agent.commands import help_section_titles, visible_builtin_commands
 from shiritaibot.agent.context import context_usage
@@ -707,6 +708,22 @@ def create_app(
     @api.get("/api/web-chats", dependencies=protected)
     async def web_chats():
         return await runtime.store.web_chats()
+
+    @api.get("/api/onebot/groups", dependencies=protected)
+    async def onebot_groups() -> list[dict[str, str | bool]]:
+        instances = runtime.adapters.instances
+        bots = [(bot, bot.self_id) for bot in instances.values() if isinstance(bot, OneBot)]
+        directories = await asyncio.gather(*(bot.group_names() for bot, _ in bots))
+        return [
+            {
+                "id": bot.config.session(group_id, group=True),
+                "name": name,
+                "enabled": group_id in bot.config.groups,
+            }
+            for (bot, account), groups in zip(bots, directories, strict=True)
+            if instances.get(bot.config.id) is bot and bot.self_id == account
+            for group_id, name in groups.items()
+        ]
 
     @api.get("/api/web-chats/{session}/workspace", dependencies=protected)
     async def get_workspace(session: WebChatId):

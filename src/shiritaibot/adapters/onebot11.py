@@ -63,6 +63,13 @@ def segments(value) -> list[dict]:
     return result
 
 
+def mentions_bot(parts: list[dict], self_id: str) -> bool:
+    return any(
+        part.get("type") == "at" and str(part.get("data", {}).get("qq")) == self_id
+        for part in parts
+    )
+
+
 def describe(parts: list[dict], references: dict[int, str] | None = None) -> str:
     """Readable plain text for group context, keeping placeholders for non-text segments."""
     labels = {"image": t("markers.image"), "face": t("markers.face"), "record": t("markers.voice"), "video": t("markers.video")}
@@ -226,6 +233,8 @@ class OneBot:
         self.events: asyncio.Queue = asyncio.Queue(maxsize=256)
         self.log = get_logger(config.id)
         self._friends: tuple[float, frozenset[str]] = (0.0, frozenset())
+        self._group_names: tuple[str, dict[str, str]] = ("", {})
+        self._group_names_lock = asyncio.Lock()
         # Auto-start bookkeeping: when the failure streak began and the next allowed attempt.
         self.failed_since: float | None = None
         self.next_auto_start = 0.0
@@ -249,7 +258,8 @@ class OneBot:
     def action_data(action: str, result: dict) -> Any:
         if result.get("status") != "ok" or result.get("retcode", 0) != 0:
             raise OneBotActionError(action, result)
-        return result.get("data") or {}
+        data = result.get("data")
+        return data if isinstance(data, list) else data or {}
 
     async def get_file(self, file_id: str, max_bytes: int) -> dict:
         # NapCat may return the whole file as base64 in one response. A separate
@@ -296,6 +306,29 @@ class OneBot:
 
     def invalidate_friends(self) -> None:
         self._friends = (0.0, frozenset())
+
+    async def group_names(self) -> dict[str, str]:
+        """Read group membership for the dashboard, keeping the last successful list per login."""
+        refresh_in_progress = self._group_names_lock.locked()
+        async with self._group_names_lock:
+            account = self.self_id
+            if self.status == "connected" and not refresh_in_progress:
+                try:
+                    async with asyncio.timeout(5):
+                        rows = await self.call("get_group_list", {})
+                    if isinstance(rows, list) and self.self_id == account:
+                        names = {}
+                        for row in rows:
+                            if not isinstance(row, dict):
+                                continue
+                            group_id = str(row.get("group_id", ""))
+                            if re.fullmatch(r"[1-9][0-9]*", group_id):
+                                names[group_id] = str(row.get("group_name") or "").strip()
+                        self._group_names = (account, names)
+                except Exception as exc:
+                    self.log.debug("get_group_list", exc=exc)
+            cached_account, groups = self._group_names
+            return groups if cached_account == self.self_id else {}
 
     async def consume(self) -> None:
         while True:
@@ -602,9 +635,6 @@ class AdapterHub:
         target = str(event.get("group_id")) if group else user
         sender = event.get("sender") or {}
         speaker = f"{sender.get('card') or sender.get('nickname') or user}({user})"
-        if group and target not in cfg.groups:
-            bot.log.debug(Text("adapters.log.ignoredGroup", target=target), speaker)
-            return
         if (
             not group
             and user != cfg.owner_id
@@ -618,9 +648,13 @@ class AdapterHub:
         text = "".join(
             str(s.get("data", {}).get("text", "")) for s in parts if s.get("type") == "text"
         ).strip()
-        mentioned = any(
-            s.get("type") == "at" and str(s.get("data", {}).get("qq")) == bot.self_id for s in parts
-        )
+        mentioned = mentions_bot(parts, bot.self_id)
+        if group and target not in cfg.groups:
+            if mentioned and text.startswith("/"):
+                bot.log.log(Text("adapters.log.disabledGroupCommand", target=target))
+            else:
+                bot.log.debug(Text("adapters.log.ignoredGroup", target=target), speaker)
+            return
         settings = self.config.value
         keyword = settings.matches_wake_keyword(text)
         flow = (

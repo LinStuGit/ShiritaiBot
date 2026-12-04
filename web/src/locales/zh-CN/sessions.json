@@ -19,6 +19,7 @@
   "justNow": "刚刚",
   "background": "后台任务 {id}",
   "group": "群 {id}",
+  "namedGroup": "{name}（{id}）",
   "chat": "对话 {name}",
   "defaultChat": "默认对话"
 }
