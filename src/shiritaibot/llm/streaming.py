@@ -55,12 +55,24 @@ class ChatStream:
                     self.message[key] = self.message.get(key, "") + delta[key]
                     output = True
             for part in delta.get("tool_calls") or []:
+                index = part.get("index")
+                if index is None:
+                    # Gemini's OpenAI endpoint sends each call whole and omits the index.
+                    index = next(
+                        (i for i, c in self.calls.items() if part.get("id") and c["id"] == part["id"]),
+                        max(self.calls, default=-1) + 1,
+                    )
                 call = self.calls.setdefault(
-                    part["index"],
+                    index,
                     {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
                 )
                 if part.get("id"):
                     call["id"] = part["id"]
+                # Provider extensions such as Gemini's extra_content.google.thought_signature
+                # must be replayed with the call on the next request.
+                for key, value in part.items():
+                    if key not in {"index", "id", "type", "function"} and value is not None:
+                        call[key] = value
                 for key in ("name", "arguments"):
                     if value := (part.get("function") or {}).get(key):
                         call["function"][key] += value

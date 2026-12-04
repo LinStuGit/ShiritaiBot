@@ -233,6 +233,22 @@ def accepts_prompt_cache_key(provider) -> bool:
         return False
 
 
+def chat_tool_calls(calls: list[dict], gemini: bool) -> list[dict]:
+    """Gemini rejects replayed tool calls without a thought signature; others may reject the field."""
+    if not gemini:
+        return [{k: v for k, v in call.items() if k != "extra_content"} for call in calls]
+    if any(((call.get("extra_content") or {}).get("google") or {}).get("thought_signature") for call in calls):
+        return calls
+    # Cross-model and legacy history has no signature; Gemini documents this bypass value.
+    return [
+        merge_body(
+            call,
+            {"extra_content": {"google": {"thought_signature": "skip_thought_signature_validator"}}},
+        )
+        for call in calls
+    ]
+
+
 def request_payload(
     protocol: str,
     model: str,
@@ -246,12 +262,15 @@ def request_payload(
 ) -> tuple[str, dict]:
     key = opaque_key or f"{protocol}:{model}"
     if protocol == "chat_completions":
+        gemini = "gemini" in model.lower()
         history = []
         for message in messages:
             data = plain(message)
             opaque = message.get("_opaque", {})
             if opaque.get("key") == key and "reasoning_content" in opaque.get("data", {}):
                 data["reasoning_content"] = opaque["data"]["reasoning_content"]
+            if data.get("tool_calls"):
+                data["tool_calls"] = chat_tool_calls(data["tool_calls"], gemini)
             history.append(data)
         body = {
             "model": model,
