@@ -1,4 +1,9 @@
 {
+  "readOnly": "Read-only conversation",
+  "sessionConfig": "Session configuration",
+  "budgetValue": "Context budget · {count, number} tokens",
+  "noModels": "No models configured",
+  "configUnavailable": "Session configuration unavailable",
   "usage": {
     "previous": "Last usage",
     "system": "System prompt",

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { AgentTimeline } from "../components/AgentTimeline";
 import { ChatComposer } from "../components/ChatComposer";
+import { ReadOnlyComposer } from "../features/chat/ReadOnlyComposer";
 import { EmptyState } from "../components/EmptyState";
 import { SessionOptions } from "../components/SessionPicker";
 import { useChatOutbox } from "../hooks/useChatOutbox";
@@ -86,7 +87,7 @@ export function ChatPage({
           session={session}
         />
       ) : (
-        <p className="muted">{i18n.t("chat:webOnly")}</p>
+        <ReadOnlyComposer key={session} client={client} session={session} />
       )}
     </>
   );

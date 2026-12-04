@@ -54,6 +54,7 @@ from shiritaibot.llm.subscription import LOGIN_SECONDS
 from shiritaibot.llm.subscription import PROTOCOL as SUBSCRIPTION_PROTOCOL
 from shiritaibot.meme.core import MAX_MEME_BYTES
 from shiritaibot.plugin.core.packages import MAX_ARCHIVE, download_github, validate_id
+from shiritaibot.proactive import PREPARE_SESSION
 from shiritaibot.routine import RoutineItem
 from shiritaibot.skill import MAX_ARCHIVE as MAX_SKILL_ARCHIVE
 from shiritaibot.store.statistics import (
@@ -553,10 +554,7 @@ def create_app(
     async def feishu_qr_apply(session_id: str, body: FeishuQrApply):
         return await feishu_qr.apply(session_id, body)
 
-    @api.get("/api/tools", dependencies=protected)
-    async def tools(response: Response, session: str = "web:owner"):
-        if not session.startswith(("web:", "private:", "group:")):
-            raise HTTPException(422, t("web.mainOnly"))
+    async def main_session_context(session: str):
         row = await runtime.store.get("session", session) or {}
         settings = runtime.config.value
         group = session.startswith("group:")
@@ -584,23 +582,29 @@ def create_app(
             if session.startswith("private:"):
                 owner = owner or any(session == a.owner_session() for a in settings.adapters)
         ctx = Context(session, actor, owner=owner, group=group, memory_profile=memory_profile)
-        ctx = runtime.permissions.context(ctx)
+        return runtime.permissions.context(ctx), active
+
+    @api.get("/api/tools", dependencies=protected)
+    async def tools(response: Response, session: str = "web:owner"):
+        if not session.startswith(("web:", "private:", "group:")):
+            raise HTTPException(422, t("web.mainOnly"))
+        ctx, active = await main_session_context(session)
         # Keep the application revision independent of proxy ETag transformations.
         response.headers["X-Config-Revision"] = config_etag()
         response.headers["ETag"] = config_etag()
         return {
             "session": session,
             "platform": "feishu"
-            if feishu
+            if is_feishu_session(session)
             else "qq_official"
-            if official
+            if is_qq_official_session(session)
             else "web"
             if session.startswith("web:")
             else "qq",
             "active": active,
             "config_version": runtime.config.version,
             "policy": runtime.permissions.session_policy(ctx).model_dump(),
-            "source": "session" if session in settings.policy.sessions else "default",
+            "source": "session" if session in runtime.config.value.policy.sessions else "default",
             "tools": [
                 {
                     "name": tool.name,
@@ -755,6 +759,39 @@ def create_app(
     @api.get("/api/web-chats/{session}/context", dependencies=protected)
     async def web_chat_context(session: WebChatId):
         return await context_usage(runtime.store, session, runtime.config.value.policy.max_context_tokens)
+
+    @api.get("/api/session-context", dependencies=protected)
+    async def session_context(session: str):
+        return await context_usage(runtime.store, session, runtime.config.value.policy.max_context_tokens)
+
+    @api.get("/api/session-composer", dependencies=protected)
+    async def session_composer(session: str):
+        settings = runtime.config.value
+        if session.startswith("background:"):
+            row = await runtime.store.get("session", session) or {}
+            ctx = Context(session, "owner", owner=True, background=True, tool_policy=row.get("tool_policy"))
+            if session.startswith(PREPARE_SESSION):
+                event = await runtime.proactive.get_event(session.removeprefix(PREPARE_SESSION))
+                if event:
+                    ctx = await runtime.proactive.task_context(event)
+            if ctx is None:
+                return {"budget": settings.policy.max_context_tokens, "config": None}
+            ctx = runtime.permissions.context(ctx)
+        else:
+            ctx, _ = await main_session_context(session)
+        selected = await runtime.store.get("session_model", ctx.session) or {}
+        routes = settings.with_session_routes(ctx.session).routes
+        keys = ["chat"] if ctx.mode == "chat" else ["agent"]
+        if ctx.mode == "agent" and settings.agent_split and not (ctx.background or ctx.routine_event) and routes.get("agent_chat"):
+            keys.append("agent_chat")
+        return {
+            "budget": settings.policy.max_context_tokens,
+            "config": {
+                "mode": ctx.mode,
+                "routes": {key: [selected["model"]] if selected.get("model") else routes.get(key, []) for key in keys},
+                "risks": runtime.permissions.tool_policy(ctx).risks,
+            },
+        }
 
     @api.get("/api/help-images/{key}", dependencies=protected)
     async def help_image(key: str):

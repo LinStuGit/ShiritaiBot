@@ -20,12 +20,13 @@ import { WorkspaceChip } from "./WorkspaceChip";
 import { useComposer, type ComposerProps } from "./useComposer";
 import "./thread-composer.css";
 
-function ContextGauge({
+export function ContextGauge({
   client,
   session,
-}: Pick<ComposerProps, "client" | "session">) {
+  budget,
+}: Pick<ComposerProps, "client" | "session"> & { budget?: number }) {
   const { t } = useTranslation("composer");
-  const { data } = useQuery({
+  const { data, error } = useQuery({
     queryKey: ["chat-context", session],
     queryFn: () => client.chatContext(session),
     refetchInterval: 3000,
@@ -65,6 +66,10 @@ function ContextGauge({
           sideOffset={8}
           align="end"
         >
+          {error && <span role="alert">{error.message}</span>}
+          {budget !== undefined && !data && (
+            <span>{t("budgetValue", { count: budget })}</span>
+          )}
           <ContextUsageDetails usage={data} />
         </Popover.Content>
       </Popover.Portal>

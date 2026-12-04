@@ -741,11 +741,6 @@ class AgentRuntime:
             self.registry.permissions.context(ctx), turn=ctx.turn if actor is None else uid()
         )
         execution_session = runtime_session(ctx)
-        usage_options = (
-            {"track_context": True}
-            if actor is not None and not ctx.background and not ctx.routine_event
-            else {}
-        )
         proactive = execution_session.startswith(PREPARE_SESSION)
         outstanding: dict[str, None] = {}
 
@@ -864,6 +859,7 @@ class AgentRuntime:
         final = ""
         execution = TurnExecution(
             cfg, self.llm, ctx.session,
+            context_session=execution_session if actor is not None else "",
             steps=remaining(attempt.goal, "steps") if attempt else None,
             seconds=remaining(attempt.goal, "seconds") if attempt else None,
             exhausted=(lambda: not remaining(attempt.goal, "tokens")) if attempt else None,
@@ -917,7 +913,7 @@ class AgentRuntime:
             elif preview_timer is None:
                 preview_timer = asyncio.get_running_loop().call_later(0.04, emit_preview)
 
-        stream = bool(usage_options) and execution_session.startswith("web:") and ctx.stream_reply
+        stream = actor is not None and not ctx.background and execution_session.startswith("web:") and ctx.stream_reply
         # Response hooks can rewrite the entire output before it becomes visible.
         stream_text = stream and (hooks is None or not hooks.has("llm_response"))
 
@@ -1076,7 +1072,7 @@ class AgentRuntime:
                     # The tool-free request excludes plugin request injections as well as tool specs.
                     log.debug(Text("agent.log.agentChat", count=len(chat_history)))
                     chat_reply = await execution.work(
-                        self.llm.complete,
+                        execution.complete,
                         route,
                         chat_system + prompt_text("WORK_HANDOFF", marker=WORK_HANDOFF),
                         chat_history,
@@ -1084,7 +1080,6 @@ class AgentRuntime:
                         settings=cfg,
                         scope=ctx.session,
                         tool_free=True,
-                        **usage_options,
                         **({"on_text": partial(preview, handoff=True)} if stream_text else {}),
                     )
                     if chat_reply.text.strip() == WORK_HANDOFF and not chat_reply.calls:
@@ -1109,8 +1104,7 @@ class AgentRuntime:
                     if self.skills and any(t["function"]["name"] == "skill_read" for t in tools):
                         skill_prompt = await self.skills.prompt()
                         system += skill_prompt
-                        if usage_options and skill_prompt:
-                            usage_options["skill_prompt"] = skill_prompt
+                        execution.skill_prompt = skill_prompt
                     # Group chat is supplied per turn and never archived into the session history.
                     ambient = await self.group_context(ctx, cfg, tools)
                     current = {**user, "content": ambient + user["content"]} if ambient else user
@@ -1190,14 +1184,13 @@ class AgentRuntime:
                             request.messages, request.tools = deepcopy(history), deepcopy(tools)
                             await hooks.call("llm_request", info, request)
                         reply = await execution.work(
-                            self.llm.complete,
+                            execution.complete,
                             route,
                             request.system_prompt,
                             request.messages,
                             [] if actor is None else request.tools,
                             settings=cfg,
                             scope=ctx.session,
-                            **usage_options,
                             **({"on_text": preview} if stream_text else {}),
                         )
                         sent_tail = history[-1] if history else None
@@ -1361,7 +1354,7 @@ class AgentRuntime:
             body["status"] = TurnState.WRAPPING_UP
             await self.store.put("turn", ctx.turn, body, execution_session)
             try:
-                final = await execution.wrap(str(limit), route, system + anchors, history, repair_history, **usage_options)
+                final = await execution.wrap(str(limit), route, system + anchors, history, repair_history)
                 body["status"] = execution.state
             except asyncio.CancelledError:
                 body["status"] = TurnState.CANCELLED

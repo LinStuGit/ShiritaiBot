@@ -546,32 +546,16 @@ class ProactiveEngine:
             await self.short_term.record(key, "discarded", decision.reason)
             return
         event = row["event"]
-        ctx = Context(PREPARE_SESSION + key, "owner", "agent", True, background=True)
-        scoped_routine = False
-        scoped_subagent = False
-        if delegated(event):
-            # Results go back to the session that spawned the run; owner-origin runs
-            # keep the classic background loop and notify the owner.
-            if target := await self.subagent_target(event):
-                origin_ctx = await self.routine_context(target, "", key)
-                if origin_ctx is not None:
-                    ctx = origin_ctx
-                    scoped_subagent = True
-        if event["source"] == "routine" and event["kind"] in ROUTINE_KINDS:
-            session, actor = await self.routine_origin(row)
-            if session != "owner":
-                scoped_routine = True
-                origin_ctx = await self.routine_context(session, actor, key)
-                if origin_ctx is None:
-                    reason = t("proactive.routineSessionGone")
-                    row.update(status="discarded", action="drop", reason=reason)
-                    await self.store.put("event", key, row)
-                    await self.short_term.record(key, "discarded", reason)
-                    return
-                ctx = origin_ctx
+        ctx = await self.task_context(row)
+        if ctx is None:
+            reason = t("proactive.routineSessionGone")
+            row.update(status="discarded", action="drop", reason=reason)
+            await self.store.put("event", key, row)
+            await self.short_term.record(key, "discarded", reason)
+            return
         recipient = t(
             "proactive.recipient.session"
-            if scoped_routine or scoped_subagent
+            if ctx.routine_event
             else "proactive.recipient.owner"
         )
         must = (
@@ -608,6 +592,17 @@ class ProactiveEngine:
         except Exception as exc:
             event_log(key).error(Text("proactive.log.agentFailed", name=type(exc).__name__), exc=exc)
             await self.finish(row, "", failed=True)
+
+    async def task_context(self, row: dict) -> Context | None:
+        key, event = row["id"], row["event"]
+        if event["source"] == "routine" and event["kind"] in ROUTINE_KINDS:
+            session, actor = await self.routine_origin(row)
+            if session != "owner":
+                return await self.routine_context(session, actor, key)
+        if delegated(event) and (target := await self.subagent_target(event)):
+            if ctx := await self.routine_context(target, "", key):
+                return ctx
+        return Context(PREPARE_SESSION + key, "owner", "agent", True, background=True)
 
     async def subagent_target(self, event: dict) -> str:
         """Session that spawned a delegated subagent run; "" keeps the owner-bound path."""

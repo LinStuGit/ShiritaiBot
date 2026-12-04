@@ -89,6 +89,7 @@ class ReplyAnchor:
 
 current_reply: ContextVar[ReplyAnchor | None] = ContextVar("current_reply", default=None)
 model_usage_session: ContextVar[str] = ContextVar("model_usage_session", default="")
+turn_context_usage: ContextVar[tuple[str, str]] = ContextVar("turn_context_usage", default=("", ""))
 
 
 @contextmanager

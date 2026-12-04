@@ -8,6 +8,7 @@ import { BrandWordmark } from "../../components/BrandWordmark";
 import { WelcomeAvatar } from "./avatar/WelcomeAvatar";
 import { MessageTimeline } from "./MessageTimeline";
 import { Composer } from "./Composer";
+import { ReadOnlyComposer } from "./ReadOnlyComposer";
 import { NewChatComposer } from "./NewChatComposer";
 import { ApprovalBanner } from "./ApprovalBanner";
 import { useChatOutbox } from "../../hooks/useChatOutbox";
@@ -158,7 +159,7 @@ export function ThreadView({
           }}
         />
       ) : (
-        <p className="thread-readonly">{t("webOnly")}</p>
+        <ReadOnlyComposer key={session} client={client} session={session} />
       )}
     </>
   );

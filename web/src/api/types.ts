@@ -791,6 +791,15 @@ export interface ChatContextUsage extends ContextUsageSnapshot {
   modes?: Partial<Record<"chat" | "work", ContextUsageSnapshot>>;
 }
 
+export interface SessionComposerInfo {
+  budget: number;
+  config: {
+    mode: "agent" | "chat";
+    routes: Record<string, string[]>;
+    risks: RiskPolicy;
+  } | null;
+}
+
 export type ContextBreakdownKey =
   | "system"
   | "skills"

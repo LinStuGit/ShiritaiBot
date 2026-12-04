@@ -17,6 +17,7 @@ import { ApprovalCard } from "./ApprovalCard";
 import { BrandWordmark } from "./BrandWordmark";
 import { ChatComposer } from "./ChatComposer";
 import { NewChatComposer } from "../features/chat/NewChatComposer";
+import { ReadOnlyComposer } from "../features/chat/ReadOnlyComposer";
 import { ChatSidebar } from "./ChatSidebar";
 import { useChatOutbox } from "../hooks/useChatOutbox";
 import { discardQueueDraft } from "../hooks/useChatQueue";
@@ -374,7 +375,7 @@ export function ChatWorkspace({
             running={running.has(session)}
           />
         ) : (
-          <p className="muted chat-readonly">{i18n.t("chat:webOnly")}</p>
+          <ReadOnlyComposer key={session} client={client} session={session} />
         )}
       </main>
     </div>

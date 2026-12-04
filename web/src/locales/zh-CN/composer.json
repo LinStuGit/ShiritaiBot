@@ -1,4 +1,9 @@
 {
+  "readOnly": "当前会话只读",
+  "sessionConfig": "会话配置",
+  "budgetValue": "上下文预算 · {count, number} tokens",
+  "noModels": "未配置模型",
+  "configUnavailable": "暂无会话配置",
   "usage": {
     "previous": "上次用量",
     "system": "系统提示词",

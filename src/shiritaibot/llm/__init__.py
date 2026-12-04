@@ -18,6 +18,7 @@ from shiritaibot.core import (
     canonical,
     model_usage_session,
     record_usage_for,
+    turn_context_usage,
     uid,
 )
 from shiritaibot.core.logs import get_logger
@@ -801,6 +802,10 @@ class ProviderManager:
         on_text: TextDelta | None = None,
     ) -> Reply:
         """Use scope for attribution and image resolution. An empty delta discards a preview."""
+        # Media captioning can make nested calls on a separate route.
+        context_session, turn_skills = turn_context_usage.get() if route in {"chat", "agent", "agent_chat"} else ("", "")
+        if track_context:
+            context_session = context_session or scope
         cfg = settings or self.config.value
         candidates = cfg.routes.get(route, [])
         if not candidates:
@@ -939,15 +944,15 @@ class ProviderManager:
                 used = tokens(reply.usage or {}, protocol)["input_tokens"]
                 if used and raw_estimate:
                     await self._observe_calibration(model_key, raw_estimate, used)
-                if track_context and scope:
+                if context_session:
                     mode = "work" if route == "agent" else "chat"
-                    await self.store.record_context_usage(scope, mode, {
+                    await self.store.record_context_usage(context_session, mode, {
                         "model": model.display_name or model.model,
                         "used": used or estimate,
                         "limit": model.max_context or None,
                         "limit_source": "window" if model.max_context else "budget",
                         "estimated": not used,
-                        "breakdown": input_breakdown(body, used or estimate, skill_prompt),
+                        "breakdown": input_breakdown(body, used or estimate, skill_prompt or turn_skills),
                         "reserved_output": reserved_output if model.max_context else 0,
                     })
                 log.debug(

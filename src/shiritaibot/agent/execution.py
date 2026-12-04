@@ -7,7 +7,7 @@ import json
 from enum import StrEnum
 
 from shiritaibot.agent.context import context_tokens
-from shiritaibot.core import PublicError, canonical, fingerprint
+from shiritaibot.core import PublicError, canonical, fingerprint, turn_context_usage
 from shiritaibot.i18n import t
 from shiritaibot.tokens import count_text_tokens, truncate_to_tokens
 
@@ -41,8 +41,10 @@ class TurnLimit(Exception):
 
 
 class TurnExecution:
-    def __init__(self, cfg, llm, session, *, seconds=None, steps=None, exhausted=None, time_limited=True):
+    def __init__(self, cfg, llm, session, *, seconds=None, steps=None, exhausted=None, time_limited=True, context_session=""):
         self.cfg, self.llm, self.session = cfg, llm, session
+        self.context_session = context_session
+        self.skill_prompt = ""
         self.state = TurnState.PREPARING
         self.steps = 0
         self.max_steps = min(cfg.policy.max_steps, steps) if steps is not None else cfg.policy.max_steps
@@ -62,6 +64,13 @@ class TurnExecution:
         self.pruned_rounds = 0
         self.last_repeat = ""
         self.repeat_count = 0
+
+    async def complete(self, *args, **kwargs):
+        token = turn_context_usage.set((self.context_session, self.skill_prompt))
+        try:
+            return await self.llm.complete(*args, **kwargs)
+        finally:
+            turn_context_usage.reset(token)
 
     def check(self):
         if self.exhausted and self.exhausted():
@@ -226,7 +235,7 @@ class TurnExecution:
             "evidence": list(reversed(evidence)),
         }
         async with asyncio.timeout_at(self.deadline):
-            reply = await self.llm.complete(
+            reply = await self.complete(
                 route, system + "\n\n" + t("agent.execution.wrap"),
                 [{"role": "user", "content": canonical(material)}], [],
                 settings=self.cfg, scope=self.session, tool_free=True, **usage_options,

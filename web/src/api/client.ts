@@ -47,6 +47,7 @@ import type {
   ChatAttachment,
   QueuedChatMessage,
   ChatContextUsage,
+  SessionComposerInfo,
   ChatWorkspaceInfo,
 } from "./types";
 import i18n, { currentLocale } from "../i18n";
@@ -139,6 +140,7 @@ export interface ApiClient {
   chatQueue(session: string): Promise<QueuedChatMessage[]>;
   cancelQueuedMessage(session: string, id: string): Promise<unknown>;
   chatContext(session: string): Promise<ChatContextUsage | null>;
+  sessionComposer(session: string): Promise<SessionComposerInfo>;
   updateWebChat(
     session: string,
     patch: Partial<Pick<WebChat, "title" | "pinned">>,
@@ -438,7 +440,9 @@ export function createClient(getToken: () => string): ApiClient {
         file,
       ),
     chatContext: (id) =>
-      request("/web-chats/" + encodeURIComponent(id) + "/context"),
+      request("/session-context?" + new URLSearchParams({ session: id })),
+    sessionComposer: (id) =>
+      request("/session-composer?" + new URLSearchParams({ session: id })),
     chatQueue: (id) =>
       request("/web-chats/" + encodeURIComponent(id) + "/queue"),
     cancelQueuedMessage: (id, clientId) =>
