@@ -30,7 +30,8 @@ function UsageBar({
             key={key}
             data-part={key}
             style={{
-              width: (total > 0 ? Math.min(100, (100 * count) / total) : 0) + "%",
+              width:
+                (total > 0 ? Math.min(100, (100 * count) / total) : 0) + "%",
             }}
           />
         ))}
