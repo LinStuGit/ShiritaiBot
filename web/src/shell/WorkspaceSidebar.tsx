@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronRight, Pin, Plus, Search } from "lucide-react";
 import type { SessionGroupKey } from "../lib/sessions";
 import type { useThreadDirectory } from "../features/chat/threadDirectory";
 import { ChatSessionActions } from "../components/ChatSessionActions";
+import { SessionGroupRows } from "../components/SessionGroupRows";
 import { BrandWordmark } from "../components/BrandWordmark";
 import { Collapse } from "../ui/Collapse";
 import { IconButton } from "../ui/workspace";
@@ -124,40 +125,44 @@ export function WorkspaceSidebar({
                   <small>{group.items.length}</small>
                 </button>
                 <Collapse open={!folded}>
-                  {group.items.map((item) => (
-                    <div
-                      className="studio-thread"
-                      key={item.id}
-                      data-current={route.session === item.id}
-                    >
-                      <button
-                        title={item.title}
-                        aria-current={
-                          route.session === item.id ? "page" : undefined
-                        }
-                        onClick={() => go(chatPath(item.id))}
+                  <SessionGroupRows group={group}>
+                    {(item) => (
+                      <div
+                        className="studio-thread"
+                        key={item.id}
+                        data-current={route.session === item.id}
                       >
-                        {item.pinned && <Pin size={12} />}
-                        <span>{item.title}</span>
-                        {directory.running.has(item.id) && (
-                          <i
-                            className="studio-dirty"
-                            aria-label={t("sidebar.running")}
+                        <button
+                          title={item.title}
+                          aria-current={
+                            route.session === item.id ? "page" : undefined
+                          }
+                          onClick={() => go(chatPath(item.id))}
+                        >
+                          {item.pinned && <Pin size={12} />}
+                          <span>{item.title}</span>
+                          {directory.running.has(item.id) && (
+                            <i
+                              className="studio-dirty"
+                              aria-label={t("sidebar.running")}
+                            />
+                          )}
+                          {directory.pending.some(
+                            (row) => row.scope === item.id,
+                          ) && (
+                            <small aria-label={t("sidebar.pending")}>!</small>
+                          )}
+                        </button>
+                        {item.id.startsWith("web:") && (
+                          <ChatSessionActions
+                            item={item}
+                            onDelete={onDelete}
+                            onUpdate={directory.update}
                           />
                         )}
-                        {directory.pending.some(
-                          (row) => row.scope === item.id,
-                        ) && <small aria-label={t("sidebar.pending")}>!</small>}
-                      </button>
-                      {item.id.startsWith("web:") && (
-                        <ChatSessionActions
-                          item={item}
-                          onDelete={onDelete}
-                          onUpdate={directory.update}
-                        />
-                      )}
-                    </div>
-                  ))}
+                      </div>
+                    )}
+                  </SessionGroupRows>
                 </Collapse>
               </section>
             );

@@ -767,6 +767,7 @@ export interface WebChat {
   id: string;
   title: string;
   pinned: boolean;
+  workspace: string | null;
 }
 
 export interface ChatWorkspaceInfo {

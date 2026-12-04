@@ -20,6 +20,7 @@ export interface SessionItem {
   id: string;
   title: string;
   pinned?: boolean;
+  workspace?: string | null;
 }
 
 export interface SessionGroup {

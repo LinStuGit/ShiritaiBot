@@ -49,6 +49,7 @@ export function ChatWorkspacePicker({
           if (result.path !== workspace.data?.path) onChange();
           cache.setQueryData(key, result);
           dialog.current?.close();
+          await cache.invalidateQueries({ queryKey: ["web-chats"] });
         }
       }, "");
     } finally {

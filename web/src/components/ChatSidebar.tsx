@@ -4,6 +4,7 @@ import type { SessionGroup, SessionGroupKey } from "../lib/sessions";
 import { BrandWordmark } from "./BrandWordmark";
 import { ChatSessionActions, type ChatActions } from "./ChatSessionActions";
 import { DesktopSidebarDrag } from "./DesktopTitleBar";
+import { SessionGroupRows } from "./SessionGroupRows";
 import i18n from "../i18n";
 
 interface ChatSidebarProps extends ChatActions {
@@ -78,55 +79,57 @@ export function ChatSidebar({
               </button>
             </h2>
             <div id={`chat-list-${group.key}`} hidden={closed.has(group.key)}>
-              {group.items.map((item) => (
-                <div
-                  className={
-                    "chat-row" + (item.id === selected ? " active" : "")
-                  }
-                  key={item.id}
-                >
-                  <button
-                    type="button"
-                    className="chat-session"
-                    aria-current={item.id === selected ? "page" : undefined}
-                    title={item.title}
-                    aria-label={item.title}
-                    aria-description={
-                      item.pinned ? i18n.t("chat:sidebar.pinned") : undefined
+              <SessionGroupRows group={group}>
+                {(item) => (
+                  <div
+                    className={
+                      "chat-row" + (item.id === selected ? " active" : "")
                     }
-                    onClick={() => onSelect(item.id)}
+                    key={item.id}
                   >
-                    {item.pinned && (
-                      <Pin
-                        size={12}
-                        aria-label={i18n.t("chat:sidebar.pinned")}
+                    <button
+                      type="button"
+                      className="chat-session"
+                      aria-current={item.id === selected ? "page" : undefined}
+                      title={item.title}
+                      aria-label={item.title}
+                      aria-description={
+                        item.pinned ? i18n.t("chat:sidebar.pinned") : undefined
+                      }
+                      onClick={() => onSelect(item.id)}
+                    >
+                      {item.pinned && (
+                        <Pin
+                          size={12}
+                          aria-label={i18n.t("chat:sidebar.pinned")}
+                        />
+                      )}
+                      <span className="chat-session-title">{item.title}</span>
+                      {running.has(item.id) && (
+                        <span
+                          className="session-dot"
+                          aria-label={i18n.t("chat:sidebar.running")}
+                        />
+                      )}
+                      {pending.has(item.id) && (
+                        <span
+                          className="session-badge"
+                          aria-label={i18n.t("chat:sidebar.pending")}
+                        >
+                          !
+                        </span>
+                      )}
+                    </button>
+                    {item.id.startsWith("web:") && (
+                      <ChatSessionActions
+                        item={item}
+                        onUpdate={onUpdate}
+                        onDelete={onDelete}
                       />
                     )}
-                    <span className="chat-session-title">{item.title}</span>
-                    {running.has(item.id) && (
-                      <span
-                        className="session-dot"
-                        aria-label={i18n.t("chat:sidebar.running")}
-                      />
-                    )}
-                    {pending.has(item.id) && (
-                      <span
-                        className="session-badge"
-                        aria-label={i18n.t("chat:sidebar.pending")}
-                      >
-                        !
-                      </span>
-                    )}
-                  </button>
-                  {item.id.startsWith("web:") && (
-                    <ChatSessionActions
-                      item={item}
-                      onUpdate={onUpdate}
-                      onDelete={onDelete}
-                    />
-                  )}
-                </div>
-              ))}
+                  </div>
+                )}
+              </SessionGroupRows>
             </div>
           </div>
         ))}

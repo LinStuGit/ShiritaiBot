@@ -50,6 +50,7 @@ export function WorkspaceChip({
           if (result.path !== data?.path) onChange();
           cache.setQueryData(key, result);
           setOpen(false);
+          await cache.invalidateQueries({ queryKey: ["web-chats"] });
         }
       }, "");
     } finally {

@@ -1,0 +1,33 @@
+.session-folder-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.session-folder-toggle:hover {
+  background: var(--panel-strong);
+}
+
+.session-folder-toggle svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.session-folder-toggle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-folder-rows {
+  padding-inline-start: 23px;
+}

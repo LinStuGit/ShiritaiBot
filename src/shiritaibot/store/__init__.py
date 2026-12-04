@@ -7,7 +7,7 @@ from typing import Any
 
 import aiosqlite
 
-from shiritaibot.core import EventBus, PublicError, canonical, now, uid
+from shiritaibot.core import EventBus, PublicError, canonical, now, session_dir, uid
 from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import Locale, Text, normalize, t
 
@@ -411,6 +411,7 @@ class Store:
                 UNION SELECT DISTINCT session FROM messages WHERE session GLOB 'web:*'
             )
             SELECT i.id, c.title, coalesce(c.pinned,0) AS pinned,
+                json_extract(w.data,'$.path') AS workspace,
                 (SELECT substr(coalesce(json_extract(data,'$._original_content'),
                                         json_extract(data,'$.content')),1,120)
                  FROM messages WHERE session=i.id AND json_extract(data,'$.role')='user'
@@ -418,6 +419,7 @@ class Store:
                       OR NOT is_settings_command(json_extract(data,'$.content')))
                  ORDER BY seq LIMIT 1) AS opening
             FROM ids i LEFT JOIN web_chat c ON c.id=i.id
+            LEFT JOIN records w ON w.kind='web_workspace' AND w.id=i.id
             WHERE coalesce(c.deleted,0)=0 OR EXISTS (SELECT 1 FROM messages WHERE session=i.id)
             ORDER BY i.id
         """)
@@ -427,6 +429,8 @@ class Store:
                 t("chats.defaultChat") if row["id"] == "web:owner" else opening[:48] or t("chats.newChat")
             )
             row["pinned"] = bool(row["pinned"])
+            if row["workspace"] and Path(row["workspace"]) == session_dir(self.home, "workspaces", row["id"]):
+                row["workspace"] = None
         return rows
 
     async def update_web_chat(self, session: str, title: str | None, pinned: bool | None) -> None:

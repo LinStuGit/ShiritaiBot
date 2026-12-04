@@ -1,0 +1,60 @@
+import { useId, useState, type ReactNode } from "react";
+import { Folder, FolderOpen } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import type { SessionGroup, SessionItem } from "../lib/sessions";
+import "./session-folders.css";
+
+function SessionFolder({
+  path,
+  children,
+}: {
+  path: string;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation("composer");
+  const [open, setOpen] = useState(true);
+  const id = useId();
+  const label =
+    path.split(/[\\/]/).filter(Boolean).at(-1) || path || t("defaultWorkspace");
+  const Icon = open ? FolderOpen : Folder;
+  return (
+    <div className="session-folder">
+      <button
+        type="button"
+        className="session-folder-toggle"
+        aria-expanded={open}
+        aria-controls={id}
+        title={path || label}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Icon size={15} aria-hidden="true" />
+        <span>{label}</span>
+      </button>
+      <div id={id} className="session-folder-rows" hidden={!open}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function SessionGroupRows({
+  group,
+  children,
+}: {
+  group: SessionGroup;
+  children: (item: SessionItem) => ReactNode;
+}) {
+  if (group.key !== "local") return group.items.map(children);
+  const folders = new Map<string, SessionItem[]>();
+  for (const item of group.items) {
+    const path = item.workspace ?? "";
+    const rows = folders.get(path);
+    if (rows) rows.push(item);
+    else folders.set(path, [item]);
+  }
+  return Array.from(folders, ([path, rows]) => (
+    <SessionFolder key={path} path={path}>
+      {rows.map(children)}
+    </SessionFolder>
+  ));
+}
