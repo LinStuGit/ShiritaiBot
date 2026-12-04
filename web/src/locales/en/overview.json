@@ -31,17 +31,5 @@
     "title": "Connections"
   },
   "deniedOnce": "Denied this call.",
-  "allowedOnce": "Allowed this call.",
-  "setup": {
-    "go": "Set up",
-    "todo": "Not done",
-    "done": "Done",
-    "hint": "Finish these steps in order and the assistant can start receiving messages.",
-    "title": "Get started",
-    "adapter": "Connect QQ or Feishu (adapter)",
-    "webSearch": "Enter a web search key (optional)",
-    "routes": "Choose models for the chat / agent routes",
-    "model": "Add and enable a model",
-    "provider": "Add and enable a provider (API key)"
-  }
+  "allowedOnce": "Allowed this call."
 }

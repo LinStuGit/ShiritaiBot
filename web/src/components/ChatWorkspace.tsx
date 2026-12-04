@@ -1,5 +1,5 @@
 import { LoadingBar } from "./LoadingBar";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
@@ -48,7 +48,6 @@ export interface ChatWorkspaceProps {
   onForgetSession: (id: string) => void;
   draftSessions: string[];
   onOpenSettings: () => void;
-  setup?: ReactNode;
 }
 
 export function ChatWorkspace({
@@ -60,7 +59,6 @@ export function ChatWorkspace({
   onForgetSession,
   draftSessions,
   onOpenSettings,
-  setup,
 }: ChatWorkspaceProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [newChatKey, setNewChatKey] = useState(0);
@@ -288,7 +286,6 @@ export function ChatWorkspace({
                   </h2>
                   <p>{i18n.t("chat:workspace.greeting")}</p>
                 </div>
-                {setup}
               </div>
             )}
             <AgentTimeline

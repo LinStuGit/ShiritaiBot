@@ -16,7 +16,6 @@ import {
 import type { ChatWorkspaceProps } from "../components/ChatWorkspace";
 import { PageTabs } from "../components/PageTabs";
 import { CAPABILITY_TABS, type PageId } from "../navigation";
-import { FirstRunChecklist } from "../components/FirstRunChecklist";
 
 import { desktop } from "../components/DesktopTitleBar";
 import { SaveBar } from "../components/SaveBar";
@@ -291,14 +290,6 @@ export function WorkspaceShell() {
       setDrafts((prev) => prev.filter((item) => item !== id)),
     draftSessions: drafts,
     onOpenSettings: () => openConsole("settings"),
-    setup:
-      desktop && savedSettings && (!session || session.startsWith("web:")) ? (
-        <FirstRunChecklist
-          config={savedSettings}
-          compact
-          onNavigate={openConsole}
-        />
-      ) : undefined,
   };
   if (!modern && mode === "chat") return <ChatWorkspace {...chat} />;
   const appearance = modern ? (

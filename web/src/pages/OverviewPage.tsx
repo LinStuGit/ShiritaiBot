@@ -3,10 +3,8 @@ import { LoadingBar } from "../components/LoadingBar";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, ArrowUpRight, Network } from "lucide-react";
 import type { ApiClient } from "../api/client";
-import type { Settings } from "../api/types";
 import { ApprovalCard } from "../components/ApprovalCard";
 import { EmptyState } from "../components/EmptyState";
-import { FirstRunChecklist } from "../components/FirstRunChecklist";
 import type { Action } from "./common";
 import type { NavigationProps } from "./common";
 import { Dashboard } from "./Dashboard";
@@ -17,11 +15,9 @@ export function OverviewPage({
   client,
   act,
   onNavigate,
-  setupConfig,
 }: {
   client: ApiClient;
   act: Action;
-  setupConfig?: Settings;
 } & NavigationProps) {
   const health = useQuery({
     queryKey: ["health"],
@@ -45,9 +41,6 @@ export function OverviewPage({
 
   return (
     <>
-      {setupConfig && (
-        <FirstRunChecklist config={setupConfig} onNavigate={onNavigate} />
-      )}
       <div className="metrics">
         {(
           [

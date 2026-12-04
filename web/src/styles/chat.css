@@ -429,19 +429,6 @@
   width: min(100%, 460px);
 }
 
-.chat-setup {
-  margin-top: 24px;
-}
-
-.chat-setup h2 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.chat-setup .checklist {
-  margin-top: 4px;
-}
-
 .chat-greeting {
   text-align: center;
   animation: chat-arrive 360ms ease-out both;

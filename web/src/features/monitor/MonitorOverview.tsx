@@ -8,8 +8,6 @@ import { ApprovalBanner } from "../chat/ApprovalBanner";
 import { useState } from "react";
 import "./monitor.css";
 import { UsageStatistics } from "./UsageStatistics";
-import { FirstRunChecklist } from "../../components/FirstRunChecklist";
-import { desktop } from "../../components/DesktopTitleBar";
 
 export function MonitorOverview({
   client,
@@ -122,9 +120,6 @@ export function MonitorOverview({
         </section>
       ) : null}
       <UsageStatistics client={client} models={config?.models ?? []} />
-      {!desktop && config && (
-        <FirstRunChecklist config={config} onNavigate={onNavigate} />
-      )}
     </div>
   );
 }

@@ -18,7 +18,6 @@ import type { Action } from "../pages/common";
 
 import { useTranslation } from "react-i18next";
 import { LoadingBar } from "../components/LoadingBar";
-import { desktop } from "../components/DesktopTitleBar";
 import { useAuth } from "../providers/AuthProvider";
 import { useWorkspaceDraft } from "../providers/ConfigDraftProvider";
 
@@ -41,7 +40,6 @@ export function LegacyPage({
 }) {
   const { client: api } = useAuth();
   const draft = useWorkspaceDraft();
-  const savedSettings = draft.saved?.settings;
   const { t } = useTranslation("shell");
   if (!draft.config) {
     return draft.loading ? <LoadingBar label={t("config.loading")} /> : null;
@@ -54,14 +52,7 @@ export function LegacyPage({
   };
   switch (page) {
     case "overview":
-      return (
-        <OverviewPage
-          client={api}
-          act={act}
-          onNavigate={navigate}
-          setupConfig={desktop ? undefined : savedSettings}
-        />
-      );
+      return <OverviewPage client={api} act={act} onNavigate={navigate} />;
     case "chat":
       return (
         <ChatPage

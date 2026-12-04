@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { ApprovalRecord, HistoryMessage } from "../../api/types";
@@ -21,14 +21,12 @@ export function ThreadView({
   session,
   running,
   approvals,
-  setup,
   loadError,
   onCreateSession,
 }: PageProps & {
   session: string;
   running: boolean;
   approvals: ApprovalRecord[];
-  setup?: ReactNode;
   loadError?: string;
   onCreateSession: (id: string) => void;
 }) {
@@ -117,7 +115,6 @@ export function ThreadView({
                   <BrandWordmark />
                 </h2>
                 <p>{t("workspace.greeting")}</p>
-                {setup}
               </div>
             )}
           <MessageTimeline client={client} history={messages} />

@@ -31,17 +31,5 @@
     "title": "连接状态"
   },
   "deniedOnce": "已拒绝本次调用",
-  "allowedOnce": "已允许本次调用",
-  "setup": {
-    "go": "去设置",
-    "todo": "未完成",
-    "done": "已完成",
-    "hint": "按顺序完成下面几项，助手就能接消息了。",
-    "title": "开始使用",
-    "adapter": "连接 QQ 或飞书（适配器）",
-    "webSearch": "填写网页搜索密钥（可选）",
-    "routes": "给 chat / agent 路由选模型",
-    "model": "添加并启用模型",
-    "provider": "添加并启用提供商（API Key）"
-  }
+  "allowedOnce": "已允许本次调用"
 }
