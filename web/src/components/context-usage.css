@@ -113,6 +113,7 @@
 .usage-details [data-part="skills"] {
   --part-color: #cf598e;
 }
+.usage-details [data-part="used"],
 .usage-details [data-part="reserved"] {
   --part-color: var(--muted);
 }

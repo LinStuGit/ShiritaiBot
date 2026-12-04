@@ -10,6 +10,28 @@ const categories = [
   "skills",
 ] as const;
 
+function UsageBar({
+  segments,
+  total,
+}: {
+  segments: { key: string; count: number }[];
+  total: number;
+}) {
+  return (
+    <div className="usage-bar" aria-hidden="true">
+      {segments
+        .filter(({ count }) => count > 0)
+        .map(({ key, count }) => (
+          <i
+            key={key}
+            data-part={key}
+            style={{ width: Math.min(100, (100 * count) / total) + "%" }}
+          />
+        ))}
+    </div>
+  );
+}
+
 export function ContextUsageDetails({
   usage,
 }: {
@@ -64,7 +86,7 @@ function UsageColumn({
     return count ? [{ key, count }] : [];
   });
   const segments =
-    tokens && parts.length ? parts : [{ key: "messages", count: used }];
+    tokens && parts.length ? parts : [{ key: "used", count: used }];
   function row(
     key: (typeof categories)[number] | "reserved" | "free",
     count: number,
@@ -106,17 +128,10 @@ function UsageColumn({
           {number.format(used)} / {number.format(limit)}
         </span>
       </div>
-      <div className="usage-bar" aria-hidden="true">
-        {[...segments, { key: "reserved", count: reserve }].map(
-          ({ key, count }) => (
-            <i
-              key={key}
-              data-part={key}
-              style={{ width: Math.min(100, (100 * count) / limit) + "%" }}
-            />
-          ),
-        )}
-      </div>
+      <UsageBar
+        segments={[...segments, { key: "reserved", count: reserve }]}
+        total={limit}
+      />
       <div className="usage-caption">
         {t(tokens ? "usage.window" : "usage.charBudget")}
       </div>
@@ -132,6 +147,9 @@ function UsageColumn({
               {number.format(input)}
             </span>
           </div>
+          {input > 0 && parts.length > 0 && (
+            <UsageBar segments={parts} total={input} />
+          )}
           {parts.map(({ key, count }) => row(key, count, input, true))}
         </>
       )}
