@@ -30,6 +30,7 @@
   "noPages": "WebUI 构建没有生成页面",
   "configIncompatible": "新版本无法加载配置文件 {value}，已取消重启，请查看更新日志",
   "recoveryFailed": "{error}；自动恢复失败，请手动检查 Git 和依赖状态；备份保留于 {stage}",
+  "installerRecoveryFailed": "更新失败（{error}），自动恢复也失败（{recovery}）。恢复所需文件保存在 {stage}。",
   "branchChanged": "分支已被其他操作改变",
   "branchMoved": "构建期间当前分支或提交发生变化，已取消更新",
   "remoteChanged": "远程最新提交已变化，请重新检查更新",
