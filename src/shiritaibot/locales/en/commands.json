@@ -2,17 +2,19 @@
   "context": {
     "description": "Show context usage for this session.",
     "empty": "No context usage yet.",
-    "window": "Model window",
-    "charBudget": "History characters",
+    "window": "Model window (tokens)",
+    "tokenBudget": "Context budget (tokens)",
     "input": "Input tokens",
     "estimate": "estimated",
     "free": "Free space",
     "reserved": "Reserved output",
-    "messages": "Messages",
-    "mcpTools": "MCP tools",
-    "tools": "Other tools",
     "system": "System prompt",
-    "skills": "Skill catalog"
+    "skills": "Skill catalog",
+    "tools": "Built-in tools",
+    "mcpTools": "MCP tools",
+    "memory": "Memory & summary",
+    "messages": "Dialogue",
+    "toolResults": "Tool results"
   },
   "goal": {
     "description": "Set a long-running goal or manage it with status, pause, resume, or clear.",

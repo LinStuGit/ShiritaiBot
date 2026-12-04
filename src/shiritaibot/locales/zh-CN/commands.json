@@ -2,17 +2,19 @@
   "context": {
     "description": "查看当前会话的上下文用量。",
     "empty": "暂无上下文用量。",
-    "window": "模型窗口",
-    "charBudget": "历史字符",
+    "window": "模型窗口（tokens）",
+    "tokenBudget": "上下文上限（tokens）",
     "input": "输入 token",
     "estimate": "估算",
     "free": "剩余空间",
     "reserved": "输出预留",
-    "messages": "消息",
-    "mcpTools": "MCP 工具",
-    "tools": "其他工具",
     "system": "系统提示词",
-    "skills": "技能目录"
+    "skills": "技能目录",
+    "tools": "内置工具",
+    "mcpTools": "MCP 工具",
+    "memory": "记忆与摘要",
+    "messages": "对话消息",
+    "toolResults": "工具结果"
   },
   "goal": {
     "description": "启动长程目标，或用 status、pause、resume、clear 管理目标。",

@@ -11,7 +11,6 @@ from typing import Any
 
 import httpx
 
-from shiritaibot.agent.context import context_chars
 from shiritaibot.agent.goals import GOAL_USAGE
 from shiritaibot.core import (
     PublicError,
@@ -34,6 +33,14 @@ from shiritaibot.llm.subscription import (
     SubscriptionError,
 )
 from shiritaibot.store.statistics import tokens
+from shiritaibot.tokens import (
+    IMAGE_TOKENS as IMAGE_TOKENS,
+)
+from shiritaibot.tokens import (
+    TokenCalibrator,
+    count_payload_tokens,
+    input_breakdown,
+)
 
 log = get_logger("llm.log.source")
 
@@ -81,10 +88,6 @@ def model_request_parameters(provider, model) -> dict:
     return extra
 
 
-# Providers bill an image by its pixels, not its base64 length; this is a typical cost.
-IMAGE_TOKENS = 1600
-
-
 def listed_pricing(pricing) -> dict | None:
     """Per-million USD prices from an OpenRouter-style `pricing` object (USD per token).
 
@@ -112,72 +115,7 @@ def listed_pricing(pricing) -> dict | None:
 
 
 def estimated_tokens(body: Any) -> int:
-    # A shared heuristic, not a provider tokenizer: ASCII ~4 chars/token,
-    # other characters ~1 token. Include system text, tool schemas and opaque state.
-    images = 0
-
-    def strip(value: Any) -> Any:
-        nonlocal images
-        if isinstance(value, str) and value.startswith("data:image/"):
-            images += 1
-            return ""
-        if isinstance(value, dict):
-            if "data" in value and value.keys() & {"media_type", "mimeType"}:
-                images += 1
-                return {}
-            return {k: strip(v) for k, v in value.items()}
-        if isinstance(value, list):
-            return [strip(v) for v in value]
-        return value
-
-    text = json.dumps(strip(body), ensure_ascii=False)
-    ascii_chars = sum(character.isascii() for character in text)
-    return math.ceil(ascii_chars / 4) + len(text) - ascii_chars + images * IMAGE_TOKENS
-
-
-def input_breakdown(body: dict, total: int, skill_prompt: str) -> dict[str, int]:
-    """Apportion input tokens using the serialized sections of the final request."""
-    messages = body.get("messages", body.get("input", body.get("contents", [])))
-    system = body.get("instructions") or body.get("system") or body.get("systemInstruction")
-    if isinstance(messages, list):
-        system_messages = [m for m in messages if isinstance(m, dict) and m.get("role") == "system"]
-        if system_messages:
-            system = system_messages
-            messages = [m for m in messages if not (isinstance(m, dict) and m.get("role") == "system")]
-    weights = {}
-    if messages:
-        weights["messages"] = estimated_tokens(messages)
-    if system:
-        weight = estimated_tokens(system)
-        if skill_prompt and json.dumps(skill_prompt, ensure_ascii=False)[1:-1] in json.dumps(system, ensure_ascii=False):
-            skills = min(weight, estimated_tokens(skill_prompt))
-            weights["skills"] = skills
-            weight -= skills
-        weights["system"] = weight
-
-    def count_tool(tool):
-        if not isinstance(tool, dict):
-            return
-        for field in ("functionDeclarations", "tools"):
-            if isinstance(tool.get(field), list):
-                for nested in tool[field]:
-                    count_tool(nested)
-                return
-        spec = tool.get("function", tool)
-        name = spec.get("name", "") if isinstance(spec, dict) else ""
-        category = "mcpTools" if str(name).startswith("mcp_") else "tools"
-        weights[category] = weights.get(category, 0) + estimated_tokens(tool)
-
-    for tool in body.get("tools") or []:
-        count_tool(tool)
-    weight_sum = sum(weights.values())
-    if not weight_sum:
-        return {"messages": total}
-    counts = {key: total * weight // weight_sum for key, weight in weights.items()}
-    remainder = total - sum(counts.values())
-    for key in sorted(weights, key=lambda k: total * weights[k] % weight_sum, reverse=True)[:remainder]:
-        counts[key] += 1
-    return counts
+    return count_payload_tokens(body)
 
 
 def content_parts(protocol: str, content: str | list[dict]) -> list[dict]:
@@ -581,9 +519,23 @@ class ProviderManager:
         self.client = httpx.AsyncClient(follow_redirects=False, timeout=120)
         self.semaphore = asyncio.Semaphore(config.value.concurrency)
         self.subscriptions = SubscriptionAccounts(vault, store)
+        self.calibrator = TokenCalibrator()
+        self._calibration_loaded = False
         # Recent call failures per provider, so the WebUI can warn before extraction
         # quietly backs off for half an hour with no visible sign.
         self.failures: dict[str, deque[float]] = defaultdict(deque)
+
+    async def _ensure_calibration(self) -> None:
+        if self._calibration_loaded:
+            return
+        self._calibration_loaded = True
+        if self.store is not None:
+            saved = await self.store.get("token_calibration", "models")
+            self.calibrator.load(saved)
+
+    async def _observe_calibration(self, model_key: str, raw_estimate: int, actual_tokens: int) -> None:
+        if self.calibrator.observe(model_key, raw_estimate, actual_tokens) is not None and self.store is not None:
+            await self.store.put("token_calibration", "models", self.calibrator.export())
 
     def record_failure(self, provider_id: str) -> None:
         now_ = time.monotonic()
@@ -921,7 +873,10 @@ class ProviderManager:
                 if isinstance(output_limit, int) and output_limit > 0
                 else model.max_output
             )
-            estimate = estimated_tokens(body) if model.max_context or track_context else 0
+            await self._ensure_calibration()
+            model_key = f"{provider.id}/{model.model}"
+            raw_estimate = count_payload_tokens(body)
+            estimate = self.calibrator.calibrate(model_key, raw_estimate)
             if model.max_context and estimate + reserved_output > model.max_context:
                 context_skipped = True
                 log.warning(
@@ -981,17 +936,19 @@ class ProviderManager:
                     response.extensions.get("model_timing"),
                     scope=scope,
                 )
+                used = tokens(reply.usage or {}, protocol)["input_tokens"]
+                if used and raw_estimate:
+                    await self._observe_calibration(model_key, raw_estimate, used)
                 if track_context and scope:
-                    used = tokens(reply.usage or {}, protocol)["input_tokens"]
                     mode = "work" if route == "agent" else "chat"
                     await self.store.record_context_usage(scope, mode, {
                         "model": model.display_name or model.model,
                         "used": used or estimate,
                         "limit": model.max_context or None,
+                        "limit_source": "window" if model.max_context else "budget",
                         "estimated": not used,
                         "breakdown": input_breakdown(body, used or estimate, skill_prompt),
                         "reserved_output": reserved_output if model.max_context else 0,
-                        "context_chars": context_chars(messages) if not model.max_context else None,
                     })
                 log.debug(
                     t("llm.replied", display_name=model.display_name, value=time.monotonic() - started)

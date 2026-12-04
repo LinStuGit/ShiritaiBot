@@ -86,10 +86,10 @@ export function Conversation({ config, setConfig, client }: ConfigPageProps) {
           value={config.policy}
           fields={[
             {
-              key: "max_context_chars",
+              key: "max_context_tokens",
               kind: "number",
-              label: "settings:context.maxChars",
-              min: 4000,
+              label: "settings:context.maxTokens",
+              min: 2000,
               max: 1000000,
             },
           ]}

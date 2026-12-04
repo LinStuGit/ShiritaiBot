@@ -41,7 +41,7 @@
 }
 .usage-heading,
 .usage-summary,
-.usage-input {
+.usage-structure-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -62,14 +62,37 @@
 .usage-summary strong {
   color: var(--text-strong);
 }
-.usage-input {
-  border-top: 1px solid var(--border);
-  padding-top: 6px;
-  margin-top: 3px;
-}
 .usage-caption {
   color: var(--muted);
   font-size: 11px;
+}
+.usage-structure {
+  display: grid;
+  gap: 5px;
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+  margin-top: 2px;
+}
+.usage-structure-head {
+  font-size: 11px;
+  color: var(--muted);
+}
+.usage-section {
+  display: grid;
+  gap: 3px;
+  margin-top: 2px;
+}
+.usage-section-label {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.usage-capacity {
+  display: grid;
+  gap: 3px;
+  border-top: 1px solid var(--border);
+  padding-top: 5px;
+  margin-top: 2px;
 }
 .usage-bar {
   display: flex;
@@ -98,20 +121,26 @@
 .usage-row i {
   background: var(--part-color);
 }
-.usage-details [data-part="messages"] {
-  --part-color: #388cde;
-}
-.usage-details [data-part="mcpTools"] {
-  --part-color: #df762d;
-}
-.usage-details [data-part="tools"] {
-  --part-color: #219886;
-}
 .usage-details [data-part="system"] {
   --part-color: #d6a32d;
 }
 .usage-details [data-part="skills"] {
   --part-color: #cf598e;
+}
+.usage-details [data-part="tools"] {
+  --part-color: #219886;
+}
+.usage-details [data-part="mcpTools"] {
+  --part-color: #df762d;
+}
+.usage-details [data-part="memory"] {
+  --part-color: #8b6ce8;
+}
+.usage-details [data-part="messages"] {
+  --part-color: #388cde;
+}
+.usage-details [data-part="toolResults"] {
+  --part-color: #4ba3c3;
 }
 .usage-details [data-part="used"],
 .usage-details [data-part="reserved"] {

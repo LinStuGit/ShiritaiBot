@@ -70,7 +70,7 @@
     "defaultHint": "Use /personas to see names and IDs, /persona <ID> to switch persona for the current session, and /persona default to go back. Only the owner can switch, and it takes effect from the next turn."
   },
   "context": {
-    "maxChars": "Context character limit",
+    "maxTokens": "Context token budget",
     "useLight": "Use the light route",
     "model": "Context compression model",
     "compress": "Compress old turns into a summary",

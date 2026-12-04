@@ -475,7 +475,7 @@ export interface Policy {
   shell_command: string[];
   max_steps: number;
   max_turn_seconds: number;
-  max_context_chars: number;
+  max_context_tokens: number;
   dynamic_subagent: boolean;
   dynamic_subagent_model_override: boolean;
   debounce_enabled: boolean;
@@ -791,18 +791,26 @@ export interface ChatContextUsage extends ContextUsageSnapshot {
   modes?: Partial<Record<"chat" | "work", ContextUsageSnapshot>>;
 }
 
+export type ContextBreakdownKey =
+  | "system"
+  | "skills"
+  | "tools"
+  | "mcpTools"
+  | "memory"
+  | "messages"
+  | "toolResults";
+
 export interface ContextUsageSnapshot {
   model: string;
   used: number;
   limit: number;
-  unit: "tokens" | "characters";
+  unit: "tokens";
+  limit_source?: "window" | "budget";
   estimated: boolean;
   input_tokens?: number;
   input_estimated?: boolean;
   reserved_output?: number;
-  breakdown?: Partial<
-    Record<"messages" | "mcpTools" | "tools" | "system" | "skills", number>
-  >;
+  breakdown?: Partial<Record<ContextBreakdownKey, number>>;
 }
 
 export interface TurnRecord {

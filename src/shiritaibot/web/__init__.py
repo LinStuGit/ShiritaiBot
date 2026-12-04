@@ -754,7 +754,7 @@ def create_app(
 
     @api.get("/api/web-chats/{session}/context", dependencies=protected)
     async def web_chat_context(session: WebChatId):
-        return await context_usage(runtime.store, session, runtime.config.value.policy.max_context_chars)
+        return await context_usage(runtime.store, session, runtime.config.value.policy.max_context_tokens)
 
     @api.get("/api/help-images/{key}", dependencies=protected)
     async def help_image(key: str):

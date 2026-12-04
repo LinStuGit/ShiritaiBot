@@ -726,10 +726,10 @@ export const POLICY_FIELDS: FieldSpec[] = [
     max: 7200,
   },
   {
-    key: "max_context_chars",
-    label: "fields:policy.max_context_chars.label",
+    key: "max_context_tokens",
+    label: "fields:policy.max_context_tokens.label",
     kind: "number",
-    min: 4000,
+    min: 2000,
     max: 1000000,
   },
   {

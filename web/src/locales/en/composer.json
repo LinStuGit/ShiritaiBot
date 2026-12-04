@@ -1,20 +1,26 @@
 {
   "usage": {
     "previous": "Last usage",
-    "messages": "Messages",
-    "mcpTools": "MCP tools",
-    "tools": "Other tools",
     "system": "System prompt",
     "skills": "Skill catalog",
+    "tools": "Built-in tools",
+    "mcpTools": "MCP tools",
+    "memory": "Memory & summary",
+    "messages": "Dialogue",
+    "toolResults": "Tool results",
     "reserved": "Reserved output",
     "free": "Free space",
-    "input": "Input tokens",
-    "charBudget": "History characters",
-    "window": "Model window",
+    "structure": "Context structure (tokens)",
+    "section": {
+      "prefix": "System & tool injection",
+      "conversation": "Memory & dialogue"
+    },
+    "tokenBudget": "Context budget (tokens)",
+    "window": "Model window (tokens)",
     "used": "{percent} used",
-    "estimateHint": "Category counts are estimates based on the last request.",
-    "charHint": "History uses the global character limit. Category percentages below use the last input token count.",
-    "tokenHint": "Category percentages use the model window.",
+    "estimateHint": "Category counts are estimated from the last request structure.",
+    "budgetHint": "Uses the global context token budget; breakdown percentages are shares of input tokens.",
+    "tokenHint": "Top bar reflects model window usage; breakdown percentages are shares of input tokens.",
     "empty": "No usage yet"
   },
   "workspace": "Workspace",
@@ -34,8 +40,6 @@
   "contextWindow": "Context window",
   "contextTokens": "{percent} used · {used} of {total} input tokens",
   "estimatedContextTokens": "{percent} used · about {used} of {total} input tokens",
-  "contextCharacters": "{percent} used · {used} of {total} characters (global limit)",
-  "estimatedContextCharacters": "{percent} used · about {used} of {total} characters (global limit)",
   "noContextUsage": "Usage appears after the first model response.",
   "sendModes": {
     "steer": {

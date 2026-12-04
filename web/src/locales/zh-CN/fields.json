@@ -386,8 +386,8 @@
     "max_turn_seconds": {
       "label": "单轮时限（秒）"
     },
-    "max_context_chars": {
-      "label": "上下文字符上限"
+    "max_context_tokens": {
+      "label": "上下文 Token 上限"
     },
     "dynamic_subagent": {
       "label": "允许动态内置子代理",

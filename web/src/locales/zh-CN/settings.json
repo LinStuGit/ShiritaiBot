@@ -70,7 +70,7 @@
     "defaultHint": "使用 /personas 查看名称和标识，/persona 标识 为当前会话切换人格；/persona default 恢复默认。仅主人可切换，下一轮生效。"
   },
   "context": {
-    "maxChars": "上下文字符上限",
+    "maxTokens": "上下文 Token 上限",
     "useLight": "使用 light 路由",
     "model": "上下文压缩模型",
     "compress": "压缩旧轮次为摘要",

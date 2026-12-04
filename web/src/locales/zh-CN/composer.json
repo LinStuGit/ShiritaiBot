@@ -1,20 +1,26 @@
 {
   "usage": {
     "previous": "上次用量",
-    "messages": "消息",
-    "mcpTools": "MCP 工具",
-    "tools": "其他工具",
     "system": "系统提示词",
     "skills": "技能目录",
+    "tools": "内置工具",
+    "mcpTools": "MCP 工具",
+    "memory": "记忆与摘要",
+    "messages": "对话消息",
+    "toolResults": "工具结果",
     "reserved": "输出预留",
     "free": "剩余空间",
-    "input": "输入 token",
-    "charBudget": "历史字符",
-    "window": "模型窗口",
+    "structure": "上下文结构（tokens）",
+    "section": {
+      "prefix": "系统与工具注入",
+      "conversation": "记忆与对话"
+    },
+    "tokenBudget": "上下文上限（tokens）",
+    "window": "模型窗口（tokens）",
     "used": "已用 {percent}",
-    "estimateHint": "分项按本次请求的内容估算。",
-    "charHint": "历史记录使用全局字符上限；下方分项占比按本次输入 token 计算。",
-    "tokenHint": "分项占比按模型窗口计算。",
+    "estimateHint": "分项按本次请求上下文结构估算。",
+    "budgetHint": "使用全局上下文 token 上限；下方分项占比按本次输入 token 计算。",
+    "tokenHint": "顶部为模型窗口占用；下方分项占比按本次输入 token 计算。",
     "empty": "暂无用量"
   },
   "workspace": "工作目录",
@@ -34,8 +40,6 @@
   "contextWindow": "上下文窗口",
   "contextTokens": "已用 {percent} · {used} / {total} 个输入 token",
   "estimatedContextTokens": "已用 {percent} · 约 {used} / {total} 个输入 token",
-  "contextCharacters": "已用 {percent} · {used} / {total} 字符（全局上限）",
-  "estimatedContextCharacters": "已用 {percent} · 约 {used} / {total} 字符（全局上限）",
   "noContextUsage": "模型首次回复后显示用量。",
   "sendModes": {
     "steer": {

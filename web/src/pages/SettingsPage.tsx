@@ -215,17 +215,17 @@ export function SettingsPage({
           />
           <Field
             spec={{
-              key: "max_context_chars",
-              label: i18n.t("settings:context.maxChars"),
+              key: "max_context_tokens",
+              label: i18n.t("settings:context.maxTokens"),
               kind: "number",
-              min: 4000,
+              min: 2000,
               max: 1000000,
             }}
-            value={config.policy.max_context_chars}
+            value={config.policy.max_context_tokens}
             onChange={(value) =>
               setConfig({
                 ...config,
-                policy: { ...config.policy, max_context_chars: Number(value) },
+                policy: { ...config.policy, max_context_tokens: Number(value) },
               })
             }
           />

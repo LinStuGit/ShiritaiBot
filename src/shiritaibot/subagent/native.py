@@ -116,7 +116,7 @@ class NativeRunner:
         saved = await self.store.get("subagent_history", key) or {}
         history = repair_history(saved.get("messages", []), None)
         history.append({"role": "user", "content": prompt, "_turn_input": True})
-        history = repair_history(history, cfg.policy.max_context_chars)
+        history = repair_history(history, cfg.policy.max_context_tokens)
         start = len(history) - 1
 
         async def checkpoint(messages=None, summary=None, through=0):

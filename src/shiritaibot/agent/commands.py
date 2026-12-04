@@ -14,6 +14,7 @@ from shiritaibot.core import PublicError, uid
 from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import LOCALE_NAMES, LOCALES, Text, normalize, t, use_locale
 from shiritaibot.store import is_settings_command
+from shiritaibot.tokens import BREAKDOWN_ORDER
 
 if TYPE_CHECKING:
     from shiritaibot.plugin.core.hooks import Handler
@@ -120,21 +121,19 @@ def format_context_usage(usage: dict | None) -> str:
     if not usage:
         return t("commands.context.empty")
     used, limit = usage["used"], usage["limit"]
-    token_window = usage["unit"] == "tokens"
-    label = t("commands.context.window" if token_window else "commands.context.charBudget")
-    approx = "≈" if usage["estimated"] else ""
+    is_window = usage.get("limit_source") == "window"
+    label = t("commands.context.window" if is_window else "commands.context.tokenBudget")
+    approx = "≈" if usage.get("estimated") else ""
     lines = [usage["model"], f"{label}  {approx}{used:,} / {limit:,} ({used / limit:.1%})"]
+    breakdown = usage.get("breakdown") or {}
+    for key in BREAKDOWN_ORDER:
+        count = breakdown.get(key)
+        if count and limit:
+            lines.append(f"{t('commands.context.' + key)}  ≈{count:,} ({count / limit:.1%})")
     reserve = min(usage.get("reserved_output", 0), max(0, limit - used))
     if reserve:
         lines.append(f"{t('commands.context.reserved')}  {reserve:,}")
     lines.append(f"{t('commands.context.free')}  {max(0, limit - used - reserve):,}")
-    if not token_window:
-        approx = "≈" if usage["input_estimated"] else ""
-        lines.append(f"{t('commands.context.input')}  {approx}{usage['input_tokens']:,}")
-    denominator = limit if token_window else usage["input_tokens"]
-    for key, count in (usage.get("breakdown") or {}).items():
-        if count and denominator:
-            lines.append(f"{t('commands.context.' + key)}  ≈{count:,} ({count / denominator:.1%})")
     return "\n".join(lines)
 
 
@@ -177,7 +176,7 @@ async def command(runtime, ctx, text):
                 except (OSError, ValueError) as exc:
                     log.warning(Text("commands.log.helpImageFailed", exc=exc))
         elif name == "context":
-            answer = format_context_usage(await context_usage(runtime.store, ctx.session, cfg.policy.max_context_chars))
+            answer = format_context_usage(await context_usage(runtime.store, ctx.session, cfg.policy.max_context_tokens))
         elif name in {"new", "clear"}:
             if goals := getattr(runtime, "goals", None):
                 await goals.cancel(ctx, owner=True)

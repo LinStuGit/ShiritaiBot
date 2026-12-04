@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 from shiritaibot.agent.commands import cancel_web_queue, command
 from shiritaibot.agent.context import (
     ContextManager,
-    context_chars,
+    context_tokens,
     dialogue_message,
     visible_turns,
 )
@@ -106,7 +106,7 @@ def tool_outcome(output: str) -> tuple[bool, str]:
     return True, brief(value, 100) or prompt_text("EMPTY_RESULT")
 
 
-def repair_history(messages: list[dict], max_chars: int | None) -> list[dict]:
+def repair_history(messages: list[dict], max_tokens: int | None) -> list[dict]:
     """Keep complete request/result pairs, including after interrupted turns."""
     result, pending = [], {}
     for message in messages:
@@ -136,7 +136,7 @@ def repair_history(messages: list[dict], max_chars: int | None) -> list[dict]:
         for key in pending
     )
     # Trim at user boundaries; never send an orphan tool result to a provider.
-    while max_chars is not None and len(canonical(result)) > max_chars:
+    while max_tokens is not None and context_tokens(result) > max_tokens:
         index = next((i for i, m in enumerate(result[1:], 1) if m["role"] == "user"), None)
         if index is None:
             break
@@ -1069,7 +1069,7 @@ class AgentRuntime:
                         None,
                     )
                     chat_history.extend(dialogue_message(message) for message in [user, *steering])
-                    if context_chars(chat_history) > cfg.policy.max_context_chars * 2:
+                    if context_tokens(chat_history) > cfg.policy.max_context_tokens * 2:
                         raise PublicError("agent.contextLimit")
                     if ctx.session.startswith("private:") and not is_feishu_session(ctx.session):
                         chat_system += meme_prompt(cfg, tool_guidance=False)
@@ -1123,7 +1123,7 @@ class AgentRuntime:
                                 include_commands=False,
                                 memory_profile=ctx.memory_profile,
                             ),
-                            cfg.policy.max_context_chars,
+                            cfg.policy.max_context_tokens,
                         )
                     else:
                         try:

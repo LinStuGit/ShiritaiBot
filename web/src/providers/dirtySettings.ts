@@ -33,7 +33,7 @@ export function dirtySettings(config: Settings | null, saved?: Settings) {
       ) as (keyof Settings["policy"])[]) {
         if (changed(config.policy[name], saved.policy[name]))
           groups.add(
-            name.startsWith("debounce_") || name === "max_context_chars"
+            name.startsWith("debounce_") || name === "max_context_tokens"
               ? "persona"
               : "capabilities",
           );

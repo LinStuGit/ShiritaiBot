@@ -739,7 +739,9 @@ class Policy(Model):
     )
     max_steps: int = Field(default=25, ge=1, le=100)
     max_turn_seconds: int = Field(default=1200, ge=10, le=7200)
-    max_context_chars: int = Field(default=100000, ge=4000, le=1000000)
+    max_context_tokens: int = Field(default=128000, ge=2000, le=1000000)
+    # Accepted for old configuration files; migrated into max_context_tokens on load.
+    max_context_chars: int | None = Field(default=None, exclude=True)
     dynamic_subagent: bool = True
     dynamic_subagent_model_override: bool = True
     # Merge a sender's consecutive messages before starting a turn.
@@ -750,6 +752,18 @@ class Policy(Model):
     debounce_suffixes: list[str] = Field(
         default_factory=lambda: ["?", "？", "。", ".", "!", "！"], max_length=50  # i18n: ok
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def migrate_context_budget(cls, value):
+        if isinstance(value, dict) and "max_context_tokens" not in value and "max_context_chars" in value:
+            raw = value.get("max_context_chars")
+            if isinstance(raw, (int, float)) and raw > 0:
+                value = {
+                    **value,
+                    "max_context_tokens": max(2000, min(1000000, round(raw / 3))),
+                }
+        return value
 
     @model_validator(mode="after")
     def debounce_valid(self) -> Policy:

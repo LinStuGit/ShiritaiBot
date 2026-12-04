@@ -6,9 +6,10 @@ import asyncio
 import json
 from enum import StrEnum
 
-from shiritaibot.agent.context import context_chars
+from shiritaibot.agent.context import context_tokens
 from shiritaibot.core import PublicError, canonical, fingerprint
 from shiritaibot.i18n import t
+from shiritaibot.tokens import count_text_tokens, truncate_to_tokens
 
 
 class TurnState(StrEnum):
@@ -101,8 +102,8 @@ class TurnExecution:
 
     async def reduce(self, history, start, anchors, checkpoint):
         self.state = TurnState.RUNNING
-        base = self.cfg.policy.max_context_chars
-        size = context_chars(history) + len(anchors)
+        base = self.cfg.policy.max_context_tokens
+        size = context_tokens(history) + count_text_tokens(anchors)
         if size < base * PRUNE_TRIGGER:
             return
         steps = [i for i, m in enumerate(history) if m.get("tool_calls")]
@@ -113,7 +114,7 @@ class TurnExecution:
         ):
             self.state = TurnState.PRUNING
             self.prune(history, cutoff)
-            size = context_chars(history) + len(anchors)
+            size = context_tokens(history) + count_text_tokens(anchors)
             self.pruned_size, self.pruned_rounds = size, len(steps)
         if size < base * COMPACT_TRIGGER:
             self.state = TurnState.RUNNING
@@ -127,7 +128,7 @@ class TurnExecution:
             self.state = TurnState.RUNNING
             return
         await self.compact(history, start, cutoff, size, checkpoint)
-        if context_chars(history) + len(anchors) >= base * 2:
+        if context_tokens(history) + count_text_tokens(anchors) >= base * 2:
             raise TurnLimit("context")
         self.state = TurnState.RUNNING
 
@@ -137,7 +138,7 @@ class TurnExecution:
             if message["role"] != "tool":
                 continue
             output = message["content"]
-            if not isinstance(output, str) or len(output) <= 1000:
+            if not isinstance(output, str) or count_text_tokens(output) <= 300:
                 continue
             try:
                 value = json.loads(output)
@@ -154,7 +155,7 @@ class TurnExecution:
             }
 
     async def compact(self, history, start, cutoff, size, checkpoint):
-        base = self.cfg.policy.max_context_chars
+        base = self.cfg.policy.max_context_tokens
         older = history[start:cutoff]
         self.state = TurnState.COMPACTING
         self.compactions += 1
@@ -181,7 +182,7 @@ class TurnExecution:
                 raise TurnLimit("context") from None
             self.state = TurnState.RUNNING
             return
-        summary = reply.text.strip()[: max(1000, min(6000, base // 3))]
+        summary = truncate_to_tokens(reply.text.strip(), max(400, min(2000, base // 3)))
         through = max((m.get("_seq", 0) for m in older if m["role"] != "user"), default=0)
         projected = [
             *history[:start],
@@ -204,22 +205,24 @@ class TurnExecution:
             self.state = TurnState.BUDGET_STOPPED
             return t("agent.execution.localHandoff")
         self.steps += 1
-        limit = self.cfg.policy.max_context_chars
+        limit = self.cfg.policy.max_context_tokens
         # Retain the instructions and the tail of the evidence even when the
         # ordinary provider history no longer fits.
         evidence = []
         remaining = limit
         for item in reversed(repair(history, None)):
             preview = str(item.get("_original_content", item.get("content", "")))
-            preview = preview[: min(remaining, max(1000, limit // 4))]
+            preview = truncate_to_tokens(preview, min(remaining, max(300, limit // 4)))
             evidence.append({"role": item["role"], "content": preview})
-            remaining -= len(preview) + 40
+            remaining -= count_text_tokens(preview) + 12
             if remaining <= 0:
                 break
         original = next((m for m in reversed(history) if m.get("_turn_input")), {})
         material = {
             "reason": reason,
-            "instruction": str(original.get("_original_content", original.get("content", "")))[:limit],
+            "instruction": truncate_to_tokens(
+                str(original.get("_original_content", original.get("content", ""))), limit
+            ),
             "evidence": list(reversed(evidence)),
         }
         async with asyncio.timeout_at(self.deadline):

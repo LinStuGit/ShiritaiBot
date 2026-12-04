@@ -20,6 +20,7 @@ dependencies = [
   "croniter>=6,<7",
   "tzdata>=2025",
   "jieba>=0.42,<1",
+  "tiktoken>=0.8,<1",
   "jsonschema>=4.23,<5",
   "numpy>=2,<3",
   "pillow>=11,<13",

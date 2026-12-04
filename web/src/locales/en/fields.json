@@ -386,8 +386,8 @@
     "max_turn_seconds": {
       "label": "Time limit per turn (seconds)"
     },
-    "max_context_chars": {
-      "label": "Context character limit"
+    "max_context_tokens": {
+      "label": "Context token budget"
     },
     "dynamic_subagent": {
       "label": "Allow dynamic built-in subagents",

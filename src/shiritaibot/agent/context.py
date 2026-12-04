@@ -7,41 +7,49 @@ from shiritaibot.core.logs import describe_session, get_logger
 from shiritaibot.i18n import LOCALES, Text, t
 from shiritaibot.prompts import prompt as prompt_text
 from shiritaibot.store import MEMORY_PROFILE_FILTER, memory_context_key
+from shiritaibot.tokens import (
+    count_messages_tokens,
+    count_text_tokens,
+    split_text_chunks,
+    truncate_to_tokens,
+)
 
 log = get_logger("agent.context.log.source")
 
 
-def context_chars(messages: list[dict]) -> int:
+def context_tokens(messages: list[dict]) -> int:
     # Archive metadata (including the exact user text) is never sent to providers.
-    return len(
-        canonical(
-            [
-                {k: v for k, v in message.items() if not k.startswith("_") or k == "_opaque"}
-                for message in messages
-            ]
-        )
+    return count_messages_tokens(
+        [
+            {k: v for k, v in message.items() if not k.startswith("_") or k == "_opaque"}
+            for message in messages
+        ]
     )
 
 
-async def context_usage(store, session: str, char_limit: int) -> dict | None:
+async def context_usage(store, session: str, token_limit: int) -> dict | None:
     row = await store.get("web_context", session)
     if row is None:
         return None
     if "modes" in row:
-        modes = {key: usage_units(value, char_limit) for key, value in row["modes"].items()}
+        modes = {key: usage_units(value, token_limit) for key, value in row["modes"].items()}
         return {**modes[row["latest_mode"]], "modes": modes, "latest_mode": row["latest_mode"]}
     # Older snapshots have no route attribution.
-    return usage_units(row, char_limit)
+    return usage_units(row, token_limit)
 
 
-def usage_units(row: dict, char_limit: int) -> dict:
-    usage = {**row, "input_tokens": row["used"], "input_estimated": row["estimated"]}
-    if row["limit"]:
-        return {**usage, "unit": "tokens"}
-    chars = row.get("context_chars")
+def usage_units(row: dict, token_limit: int) -> dict:
+    has_window = bool(row.get("limit"))
+    limit_source = row.get("limit_source") or ("window" if has_window else "budget")
+    used = row["used"]
     return {
-        **usage, "unit": "characters", "used": chars if chars is not None else row["used"] * 4,
-        "limit": char_limit, "estimated": chars is None,
+        **row,
+        "unit": "tokens",
+        "used": used,
+        "limit": row["limit"] if has_window else token_limit,
+        "limit_source": limit_source,
+        "input_tokens": used,
+        "input_estimated": row["estimated"],
     }
 
 
@@ -123,7 +131,7 @@ def clip_tool_records(records: list[dict], limit: int) -> list[dict]:
 # Trimming instead drops down to a low watermark, leaving room for several turns to be
 # appended to an unchanged prefix before the window moves again.
 TRIM_TURNS = 0.2
-TRIM_CHARS = 0.75
+TRIM_TOKENS = 0.75
 
 
 def trim_split(groups: list[list[dict]], size, max_turns: int, budget: int, extra: int = 0) -> int:
@@ -132,7 +140,7 @@ def trim_split(groups: list[list[dict]], size, max_turns: int, budget: int, extr
         return 0
     target = max(0, max_turns - 1 - max(1, int(max_turns * TRIM_TURNS)))
     split = max(0, len(groups) - target)
-    while split < len(groups) and size(groups[split:]) + extra > budget * TRIM_CHARS:
+    while split < len(groups) and size(groups[split:]) + extra > budget * TRIM_TOKENS:
         split += 1
     return split
 
@@ -217,32 +225,32 @@ class ContextManager:
             else:
                 groups[-1].append({**data, "_seq": row["seq"]})
         summary = state.get("summary", "")
-        budget = cfg.policy.max_context_chars - context_chars([incoming]) - 200
+        budget = cfg.policy.max_context_tokens - context_tokens([incoming]) - 200
         if budget < 100:
             raise PublicError("agent.context.limit")
 
         def size(items):
-            return context_chars([m for group in items for m in group])
+            return context_tokens([m for group in items for m in group])
 
         if dialogue_only:
             # Read the last saved summary without running compression or advancing Work's cursor.
-            summary = summary[: min(4000, budget // 4)]
-            split = trim_split(groups, size, cfg.context.max_turns, budget, len(summary))
+            summary = truncate_to_tokens(summary, min(1500, budget // 4))
+            split = trim_split(groups, size, cfg.context.max_turns, budget, count_text_tokens(summary))
             if split:
                 await self.store.put(
                     "dialogue_window", key, {"seq": last_seq[split - 1], "epoch_seq": epoch_seq}
                 )
             groups = groups[split:]
-        elif len(groups) + 1 > cfg.context.max_turns or size(groups) + len(summary) > budget:
+        elif len(groups) + 1 > cfg.context.max_turns or size(groups) + count_text_tokens(summary) > budget:
             if cfg.context.strategy == "compress":
-                # Always leave room for the incoming turn. Tight character budgets can
+                # Always leave room for the incoming turn. Tight token budgets can
                 # require compressing more than the configured recent-turn target.
                 keep = min(cfg.context.keep_recent_turns, len(groups))
                 split = len(groups) - keep
-                summary_limit = min(4000, budget // 4)
+                summary_limit = min(1500, budget // 4)
                 while split < len(groups) and size(groups[split:]) + summary_limit > budget:
                     split += 1
-                if split or len(summary) > summary_limit:
+                if split or count_text_tokens(summary) > summary_limit:
                     records = clip_tool_records(
                         transcript(
                             [m for group in groups[:split] for m in group],
@@ -276,15 +284,14 @@ class ContextManager:
                                     # Transport retries have already run inside the provider.
                                     break
                                 if reply.text.strip() and not reply.calls:
-                                    return reply.text.strip()[:summary_limit]
+                                    return truncate_to_tokens(reply.text.strip(), summary_limit)
                         raise PublicError("agent.context.compressFailed")
 
                     cache = state.setdefault("chunks", {})
                     try:
-                        while len(material) > 16000:
+                        while count_text_tokens(material) > 6000:
                             chunks = []
-                            for offset in range(0, len(material), 16000):
-                                chunk = material[offset : offset + 16000]
+                            for chunk in split_text_chunks(material, 6000):
                                 digest = fingerprint([system, summary_limit, chunk])
                                 if digest not in cache:
                                     cache[digest] = await summarize(chunk)

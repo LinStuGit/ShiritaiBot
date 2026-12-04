@@ -1,14 +1,18 @@
 import { useTranslation } from "react-i18next";
-import type { ChatContextUsage, ContextUsageSnapshot } from "../api/types";
+import type {
+  ChatContextUsage,
+  ContextBreakdownKey,
+  ContextUsageSnapshot,
+} from "../api/types";
 import "./context-usage.css";
 
-const categories = [
-  "messages",
-  "mcpTools",
-  "tools",
-  "system",
-  "skills",
-] as const;
+const sections: readonly {
+  id: "prefix" | "conversation";
+  keys: readonly ContextBreakdownKey[];
+}[] = [
+  { id: "prefix", keys: ["system", "skills", "tools", "mcpTools"] },
+  { id: "conversation", keys: ["memory", "messages", "toolResults"] },
+];
 
 function UsageBar({
   segments,
@@ -25,7 +29,9 @@ function UsageBar({
           <i
             key={key}
             data-part={key}
-            style={{ width: Math.min(100, (100 * count) / total) + "%" }}
+            style={{
+              width: (total > 0 ? Math.min(100, (100 * count) / total) : 0) + "%",
+            }}
           />
         ))}
     </div>
@@ -69,26 +75,39 @@ function UsageColumn({
       </div>
     );
   const { used, limit } = usage;
-  const tokens = usage.unit === "tokens";
+  const isWindow = usage.limit_source === "window";
   const number = new Intl.NumberFormat(i18n.language);
   const percent = new Intl.NumberFormat(i18n.language, {
     style: "percent",
     maximumFractionDigits: 1,
   });
-  const input = usage.input_tokens ?? (tokens ? used : 0);
   const reserve = Math.min(
     usage.reserved_output ?? 0,
     Math.max(0, limit - used),
   );
   const free = Math.max(0, limit - used - reserve);
-  const parts = categories.flatMap((key) => {
-    const count = usage.breakdown?.[key];
-    return count ? [{ key, count }] : [];
-  });
-  const segments =
-    tokens && parts.length ? parts : [{ key: "used", count: used }];
+
+  const grouped = sections
+    .map((section) => ({
+      id: section.id,
+      items: section.keys.flatMap((key) => {
+        const count = usage.breakdown?.[key];
+        return count ? [{ key, count }] : [];
+      }),
+    }))
+    .filter((section) => section.items.length > 0);
+
+  const allParts = grouped.flatMap((section) => section.items);
+  const windowTotal = Math.max(limit, used + reserve);
+  const windowSegments = allParts.length
+    ? [...allParts, { key: "reserved", count: reserve }]
+    : [
+        { key: "used", count: used },
+        { key: "reserved", count: reserve },
+      ];
+
   function row(
-    key: (typeof categories)[number] | "reserved" | "free",
+    key: ContextBreakdownKey | "reserved" | "free",
     count: number,
     denominator: number,
     estimated = false,
@@ -110,6 +129,7 @@ function UsageColumn({
       </div>
     );
   }
+
   return (
     <div className="usage-details">
       <div className="usage-heading">
@@ -118,7 +138,7 @@ function UsageColumn({
       </div>
       <div
         className="usage-summary"
-        title={tokens ? t("usage.tokenHint") : t("usage.charHint")}
+        title={t(isWindow ? "usage.tokenHint" : "usage.budgetHint")}
       >
         <strong>
           {t("usage.used", { percent: percent.format(used / limit) })}
@@ -128,31 +148,36 @@ function UsageColumn({
           {number.format(used)} / {number.format(limit)}
         </span>
       </div>
-      <UsageBar
-        segments={[...segments, { key: "reserved", count: reserve }]}
-        total={limit}
-      />
+      <UsageBar segments={windowSegments} total={windowTotal} />
       <div className="usage-caption">
-        {t(tokens ? "usage.window" : "usage.charBudget")}
+        {t(isWindow ? "usage.window" : "usage.tokenBudget")}
       </div>
-      {tokens && parts.map(({ key, count }) => row(key, count, limit, true))}
-      {reserve > 0 && row("reserved", reserve, limit)}
-      {row("free", free, limit)}
-      {!tokens && usage.input_tokens !== undefined && (
-        <>
-          <div className="usage-input" title={t("usage.charHint")}>
-            <strong>{t("usage.input")}</strong>
+      {allParts.length > 0 && (
+        <div className="usage-structure">
+          <div className="usage-structure-head">
+            <span>{t("usage.structure")}</span>
             <span>
-              {usage.input_estimated && "≈"}
-              {number.format(input)}
+              {usage.estimated && "≈"}
+              {number.format(used)}
             </span>
           </div>
-          {input > 0 && parts.length > 0 && (
-            <UsageBar segments={parts} total={input} />
-          )}
-          {parts.map(({ key, count }) => row(key, count, input, true))}
-        </>
+          {used > 0 && <UsageBar segments={allParts} total={used} />}
+          {grouped.map((section) => (
+            <div key={section.id} className="usage-section">
+              <div className="usage-section-label">
+                {t(`usage.section.${section.id}`)}
+              </div>
+              {section.items.map(({ key, count }) =>
+                row(key, count, used, true),
+              )}
+            </div>
+          ))}
+        </div>
       )}
+      <div className="usage-capacity">
+        {reserve > 0 && row("reserved", reserve, limit)}
+        {row("free", free, limit)}
+      </div>
     </div>
   );
 }
