@@ -400,8 +400,19 @@ class Store:
         await self.delete("context_state", key)
         await self.delete("session_tasks", key)
         self.bus.emit({"kind": "task_plan", "session": session})
-        if session.startswith("web:"):
-            await self.delete("web_context", session)
+        await self.delete("web_context", session)
+
+    async def record_context_usage(self, session: str, mode: str, snapshot: dict) -> None:
+        stamp = now().timestamp()
+        data = canonical({"id": session, "scope": session, "latest_mode": mode, "modes": {mode: snapshot}})
+        path = "$.modes." + mode
+        await self.execute(
+            """INSERT INTO records(kind,id,scope,data,created,updated) VALUES('web_context',?,?,?,?,?)
+               ON CONFLICT(kind,id) DO UPDATE SET updated=excluded.updated,
+               data=json_set(records.data,'$.latest_mode',?, ?,json_extract(excluded.data,?))""",
+            (session, session, data, stamp, stamp, mode, path, path),
+        )
+        self.bus.emit({"kind": "web_context", "id": session})
 
     async def web_chats(self) -> list[dict]:
         rows = await self.query("""

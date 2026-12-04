@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from shiritaibot.agent.context import context_usage
 from shiritaibot.agent.help_menu import HelpSection, render_help_menu
 from shiritaibot.auth.menu import RISK_LABELS
 from shiritaibot.config import SessionPolicy, preset_risks
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
 COMMANDS = {
     "help": "commands.help.description",
     "status": "commands.status.description",
+    "context": "commands.context.description",
     "models": "commands.models.description",
     "model": "commands.model.description",
     "personas": "commands.personas.description",
@@ -46,7 +48,7 @@ PRIVATE_COMMANDS = {"tasks", "memory", "approve", "deny", "grants"}
 OWNER_COMMANDS = {"new", "clear"}
 COMMAND_TOOLS = {"memory": "memory_search", "tasks": "subagent_list"}
 COMMAND_GROUPS = {
-    "builtin:session": ("commands.sections.session", ("help", "status", "new", "clear", "stop", "mode", "lang", "goal")),
+    "builtin:session": ("commands.sections.session", ("help", "status", "context", "new", "clear", "stop", "mode", "lang", "goal")),
     "builtin:models": ("commands.sections.models", ("models", "model", "personas", "persona")),
     "builtin:tools": ("commands.sections.tools", ("tools", "permissions", "approve", "deny", "grants")),
     "builtin:memory": ("commands.sections.memory", ("memory", "tasks")),
@@ -110,6 +112,32 @@ async def cancel_web_queue(runtime, ctx):
         await runtime.store.cancel_web_queue(ctx.session)
 
 
+def format_context_usage(usage: dict | None) -> str:
+    if usage and "modes" in usage:
+        return "\n\n".join(
+            f"{mode.title()}\n{format_context_usage(usage['modes'].get(mode))}" for mode in ("chat", "work")
+        )
+    if not usage:
+        return t("commands.context.empty")
+    used, limit = usage["used"], usage["limit"]
+    token_window = usage["unit"] == "tokens"
+    label = t("commands.context.window" if token_window else "commands.context.charBudget")
+    approx = "≈" if usage["estimated"] else ""
+    lines = [usage["model"], f"{label}  {approx}{used:,} / {limit:,} ({used / limit:.1%})"]
+    reserve = min(usage.get("reserved_output", 0), max(0, limit - used))
+    if reserve:
+        lines.append(f"{t('commands.context.reserved')}  {reserve:,}")
+    lines.append(f"{t('commands.context.free')}  {max(0, limit - used - reserve):,}")
+    if not token_window:
+        approx = "≈" if usage["input_estimated"] else ""
+        lines.append(f"{t('commands.context.input')}  {approx}{usage['input_tokens']:,}")
+    denominator = limit if token_window else usage["input_tokens"]
+    for key, count in (usage.get("breakdown") or {}).items():
+        if count and denominator:
+            lines.append(f"{t('commands.context.' + key)}  ≈{count:,} ({count / denominator:.1%})")
+    return "\n".join(lines)
+
+
 async def command(runtime, ctx, text):
     settings_only = ctx.session.startswith("web:") and is_settings_command(text)
     parts = text.strip()[1:].split(maxsplit=1)
@@ -148,6 +176,8 @@ async def command(runtime, ctx, text):
                     )
                 except (OSError, ValueError) as exc:
                     log.warning(Text("commands.log.helpImageFailed", exc=exc))
+        elif name == "context":
+            answer = format_context_usage(await context_usage(runtime.store, ctx.session, cfg.policy.max_context_chars))
         elif name in {"new", "clear"}:
             if goals := getattr(runtime, "goals", None):
                 await goals.cancel(ctx, owner=True)

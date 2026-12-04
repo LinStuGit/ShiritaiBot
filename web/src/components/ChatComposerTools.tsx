@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import type { Action } from "../pages/common";
 import { desktop } from "./DesktopTitleBar";
+import { ContextUsageDetails } from "./ContextUsageDetails";
 
 interface ChatToolProps {
   client: ApiClient;
@@ -181,7 +182,7 @@ export function ChatWorkspacePicker({
 }
 
 export function ChatContextMeter({ client, session }: ChatToolProps) {
-  const { t, i18n } = useTranslation("composer");
+  const { t } = useTranslation("composer");
   const [open, setOpen] = useState(false);
   const context = useQuery({
     queryKey: ["chat-context", session],
@@ -190,10 +191,6 @@ export function ChatContextMeter({ client, session }: ChatToolProps) {
   });
   const usage = context.data;
   const fraction = usage ? usage.used / usage.limit : 0;
-  const percent = new Intl.NumberFormat(i18n.language, {
-    style: "percent",
-  }).format(fraction);
-  const format = new Intl.NumberFormat(i18n.language);
   const details = useId();
   return (
     <div className="composer-context">
@@ -218,30 +215,7 @@ export function ChatContextMeter({ client, session }: ChatToolProps) {
         role="tooltip"
         id={details}
       >
-        <strong>{t("contextWindow")}</strong>
-        {usage ? (
-          <>
-            <span>{usage.model}</span>
-            <span>
-              {t(
-                usage.unit === "characters"
-                  ? usage.estimated
-                    ? "estimatedContextCharacters"
-                    : "contextCharacters"
-                  : usage.estimated
-                    ? "estimatedContextTokens"
-                    : "contextTokens",
-                {
-                  used: format.format(usage.used),
-                  total: format.format(usage.limit),
-                  percent,
-                },
-              )}
-            </span>
-          </>
-        ) : (
-          <span>{t("noContextUsage")}</span>
-        )}
+        <ContextUsageDetails usage={usage} />
       </div>
     </div>
   );

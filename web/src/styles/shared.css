@@ -1,36 +1,37 @@
 .toast {
+  --toast-tone: var(--success);
   position: fixed;
   top: max(24px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 1000;
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  align-items: center;
+  gap: 8px;
   width: max-content;
   max-width: min(460px, calc(100vw - 32px));
   max-height: min(280px, 40dvh);
-  padding: 14px 16px;
-  background: var(--success-solid);
-  color: #ffffff;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  box-shadow: 0 10px 32px rgba(30, 44, 70, 0.18);
+  padding: 4px 8px 4px 10px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  backdrop-filter: blur(12px);
+  color: var(--text-strong);
+  border: 1px solid var(--toast-tone);
+  border-radius: 8px;
+  box-shadow: 0 3px 12px rgb(0 0 0 / 10%);
   animation: toast-enter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .toast--error {
-  background: var(--error-solid);
+  --toast-tone: var(--danger);
 }
 
 .toast--warning {
-  background: var(--warning-solid);
-  color: var(--warning-ink);
+  --toast-tone: var(--warning-solid);
 }
 
 .toast-icon {
   flex-shrink: 0;
-  margin-top: 1px;
+  color: var(--toast-tone);
 }
 
 .toast-message {
@@ -42,6 +43,11 @@
 }
 
 .toast button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
   flex-shrink: 0;
   padding: 3px;
   border: 0;
@@ -50,7 +56,7 @@
 }
 
 .toast button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--panel-strong);
 }
 
 .toast :focus-visible {

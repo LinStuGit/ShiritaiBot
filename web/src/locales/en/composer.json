@@ -1,4 +1,22 @@
 {
+  "usage": {
+    "previous": "Last usage",
+    "messages": "Messages",
+    "mcpTools": "MCP tools",
+    "tools": "Other tools",
+    "system": "System prompt",
+    "skills": "Skill catalog",
+    "reserved": "Reserved output",
+    "free": "Free space",
+    "input": "Input tokens",
+    "charBudget": "History characters",
+    "window": "Model window",
+    "used": "{percent} used",
+    "estimateHint": "Category counts are estimates based on the last request.",
+    "charHint": "History uses the global character limit. Category percentages below use the last input token count.",
+    "tokenHint": "Category percentages use the model window.",
+    "empty": "No usage yet"
+  },
   "workspace": "Workspace",
   "changeWorkspace": "Change workspace",
   "defaultWorkspace": "Default workspace",

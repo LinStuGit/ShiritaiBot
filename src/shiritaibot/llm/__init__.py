@@ -111,7 +111,7 @@ def listed_pricing(pricing) -> dict | None:
     return {"currency": "USD", **prices}
 
 
-def estimated_tokens(body: dict) -> int:
+def estimated_tokens(body: Any) -> int:
     # A shared heuristic, not a provider tokenizer: ASCII ~4 chars/token,
     # other characters ~1 token. Include system text, tool schemas and opaque state.
     images = 0
@@ -133,6 +133,51 @@ def estimated_tokens(body: dict) -> int:
     text = json.dumps(strip(body), ensure_ascii=False)
     ascii_chars = sum(character.isascii() for character in text)
     return math.ceil(ascii_chars / 4) + len(text) - ascii_chars + images * IMAGE_TOKENS
+
+
+def input_breakdown(body: dict, total: int, skill_prompt: str) -> dict[str, int]:
+    """Apportion input tokens using the serialized sections of the final request."""
+    messages = body.get("messages", body.get("input", body.get("contents", [])))
+    system = body.get("instructions") or body.get("system") or body.get("systemInstruction")
+    if isinstance(messages, list):
+        system_messages = [m for m in messages if isinstance(m, dict) and m.get("role") == "system"]
+        if system_messages:
+            system = system_messages
+            messages = [m for m in messages if not (isinstance(m, dict) and m.get("role") == "system")]
+    weights = {}
+    if messages:
+        weights["messages"] = estimated_tokens(messages)
+    if system:
+        weight = estimated_tokens(system)
+        if skill_prompt and json.dumps(skill_prompt, ensure_ascii=False)[1:-1] in json.dumps(system, ensure_ascii=False):
+            skills = min(weight, estimated_tokens(skill_prompt))
+            weights["skills"] = skills
+            weight -= skills
+        weights["system"] = weight
+
+    def count_tool(tool):
+        if not isinstance(tool, dict):
+            return
+        for field in ("functionDeclarations", "tools"):
+            if isinstance(tool.get(field), list):
+                for nested in tool[field]:
+                    count_tool(nested)
+                return
+        spec = tool.get("function", tool)
+        name = spec.get("name", "") if isinstance(spec, dict) else ""
+        category = "mcpTools" if str(name).startswith("mcp_") else "tools"
+        weights[category] = weights.get(category, 0) + estimated_tokens(tool)
+
+    for tool in body.get("tools") or []:
+        count_tool(tool)
+    weight_sum = sum(weights.values())
+    if not weight_sum:
+        return {"messages": total}
+    counts = {key: total * weight // weight_sum for key, weight in weights.items()}
+    remainder = total - sum(counts.values())
+    for key in sorted(weights, key=lambda k: total * weights[k] % weight_sum, reverse=True)[:remainder]:
+        counts[key] += 1
+    return counts
 
 
 def content_parts(protocol: str, content: str | list[dict]) -> list[dict]:
@@ -799,7 +844,8 @@ class ProviderManager:
         scope: str | None = None,
         *,
         tool_free: bool = False,
-        track_web_context: bool = False,
+        track_context: bool = False,
+        skill_prompt: str = "",
         on_text: TextDelta | None = None,
     ) -> Reply:
         """Use scope for attribution and image resolution. An empty delta discards a preview."""
@@ -875,7 +921,7 @@ class ProviderManager:
                 if isinstance(output_limit, int) and output_limit > 0
                 else model.max_output
             )
-            estimate = estimated_tokens(body) if model.max_context or track_web_context else 0
+            estimate = estimated_tokens(body) if model.max_context or track_context else 0
             if model.max_context and estimate + reserved_output > model.max_context:
                 context_skipped = True
                 log.warning(
@@ -935,15 +981,18 @@ class ProviderManager:
                     response.extensions.get("model_timing"),
                     scope=scope,
                 )
-                if track_web_context and scope and scope.startswith("web:"):
+                if track_context and scope:
                     used = tokens(reply.usage or {}, protocol)["input_tokens"]
-                    await self.store.put("web_context", scope, {
+                    mode = "work" if route == "agent" else "chat"
+                    await self.store.record_context_usage(scope, mode, {
                         "model": model.display_name or model.model,
                         "used": used or estimate,
                         "limit": model.max_context or None,
                         "estimated": not used,
+                        "breakdown": input_breakdown(body, used or estimate, skill_prompt),
+                        "reserved_output": reserved_output if model.max_context else 0,
                         "context_chars": context_chars(messages) if not model.max_context else None,
-                    }, scope)
+                    })
                 log.debug(
                     t("llm.replied", display_name=model.display_name, value=time.monotonic() - started)
                     + (t("llm.toolCalls", count=len(reply.calls)) if reply.calls else ""),

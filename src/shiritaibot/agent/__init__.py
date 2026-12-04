@@ -741,9 +741,9 @@ class AgentRuntime:
             self.registry.permissions.context(ctx), turn=ctx.turn if actor is None else uid()
         )
         execution_session = runtime_session(ctx)
-        web_context = (
-            {"track_web_context": True}
-            if actor is not None and not ctx.background and execution_session.startswith("web:")
+        usage_options = (
+            {"track_context": True}
+            if actor is not None and not ctx.background and not ctx.routine_event
             else {}
         )
         proactive = execution_session.startswith(PREPARE_SESSION)
@@ -917,7 +917,7 @@ class AgentRuntime:
             elif preview_timer is None:
                 preview_timer = asyncio.get_running_loop().call_later(0.04, emit_preview)
 
-        stream = bool(web_context) and ctx.stream_reply
+        stream = bool(usage_options) and execution_session.startswith("web:") and ctx.stream_reply
         # Response hooks can rewrite the entire output before it becomes visible.
         stream_text = stream and (hooks is None or not hooks.has("llm_response"))
 
@@ -1084,7 +1084,7 @@ class AgentRuntime:
                         settings=cfg,
                         scope=ctx.session,
                         tool_free=True,
-                        **web_context,
+                        **usage_options,
                         **({"on_text": partial(preview, handoff=True)} if stream_text else {}),
                     )
                     if chat_reply.text.strip() == WORK_HANDOFF and not chat_reply.calls:
@@ -1107,7 +1107,10 @@ class AgentRuntime:
                     if proactive:
                         tools = [*tools, report_spec()]
                     if self.skills and any(t["function"]["name"] == "skill_read" for t in tools):
-                        system += await self.skills.prompt()
+                        skill_prompt = await self.skills.prompt()
+                        system += skill_prompt
+                        if usage_options and skill_prompt:
+                            usage_options["skill_prompt"] = skill_prompt
                     # Group chat is supplied per turn and never archived into the session history.
                     ambient = await self.group_context(ctx, cfg, tools)
                     current = {**user, "content": ambient + user["content"]} if ambient else user
@@ -1194,7 +1197,7 @@ class AgentRuntime:
                             [] if actor is None else request.tools,
                             settings=cfg,
                             scope=ctx.session,
-                            **web_context,
+                            **usage_options,
                             **({"on_text": preview} if stream_text else {}),
                         )
                         sent_tail = history[-1] if history else None
@@ -1358,7 +1361,7 @@ class AgentRuntime:
             body["status"] = TurnState.WRAPPING_UP
             await self.store.put("turn", ctx.turn, body, execution_session)
             try:
-                final = await execution.wrap(str(limit), route, system + anchors, history, repair_history)
+                final = await execution.wrap(str(limit), route, system + anchors, history, repair_history, **usage_options)
                 body["status"] = execution.state
             except asyncio.CancelledError:
                 body["status"] = TurnState.CANCELLED

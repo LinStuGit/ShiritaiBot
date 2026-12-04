@@ -35,7 +35,7 @@ export function Toast({
         if (rootRef) rootRef.current = node;
       }}
     >
-      <Icon size={20} aria-hidden="true" className="toast-icon" />
+      <Icon size={16} aria-hidden="true" className="toast-icon" />
       <span className="toast-message">{message}</span>
       <button
         type="button"

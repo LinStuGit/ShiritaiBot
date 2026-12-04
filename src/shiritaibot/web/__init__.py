@@ -24,6 +24,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from shiritaibot import __version__ as BOT_VERSION
 from shiritaibot.adapters.qq_official import MAX_CALLBACK_BYTES, CallbackError, QQOfficial
 from shiritaibot.agent.commands import help_section_titles, visible_builtin_commands
+from shiritaibot.agent.context import context_usage
 from shiritaibot.agent.plan import read_plan
 from shiritaibot.app import Application
 from shiritaibot.config import (
@@ -753,19 +754,7 @@ def create_app(
 
     @api.get("/api/web-chats/{session}/context", dependencies=protected)
     async def web_chat_context(session: WebChatId):
-        context = await runtime.store.get("web_context", session)
-        if context is None:
-            return None
-        if context["limit"]:
-            return {**context, "unit": "tokens"}
-        chars = context.get("context_chars")
-        return {
-            **context,
-            "unit": "characters",
-            "used": chars if chars is not None else context["used"] * 4,
-            "limit": runtime.config.value.policy.max_context_chars,
-            "estimated": chars is None,
-        }
+        return await context_usage(runtime.store, session, runtime.config.value.policy.max_context_chars)
 
     @api.get("/api/help-images/{key}", dependencies=protected)
     async def help_image(key: str):

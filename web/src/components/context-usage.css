@@ -1,0 +1,121 @@
+.usage-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(570px, calc(100vw - 56px));
+  align-items: start;
+}
+.usage-previous {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.usage-columns > :first-child {
+  padding-inline-end: 12px;
+}
+.usage-columns > :last-child {
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--border);
+}
+@media (max-width: 560px) {
+  .usage-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .usage-columns > :first-child {
+    padding-inline-end: 0;
+  }
+  .usage-columns > :last-child {
+    margin-top: 8px;
+    padding: 8px 0 0;
+    border-inline-start: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+.usage-details {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.usage-heading,
+.usage-summary,
+.usage-input {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.usage-heading strong {
+  flex: none;
+}
+.usage-heading span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.usage-summary {
+  margin-top: 3px;
+}
+.usage-summary strong {
+  color: var(--text-strong);
+}
+.usage-input {
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+  margin-top: 3px;
+}
+.usage-caption {
+  color: var(--muted);
+  font-size: 11px;
+}
+.usage-bar {
+  display: flex;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border);
+}
+.usage-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 8px minmax(0, 1fr) auto 48px;
+  gap: 7px;
+}
+.usage-row span:nth-last-child(-n + 2) {
+  text-align: end;
+}
+.usage-row span:last-child {
+  color: var(--muted);
+}
+.usage-row i {
+  height: 8px;
+  border-radius: 2px;
+}
+.usage-bar i,
+.usage-row i {
+  background: var(--part-color);
+}
+.usage-details [data-part="messages"] {
+  --part-color: #388cde;
+}
+.usage-details [data-part="mcpTools"] {
+  --part-color: #df762d;
+}
+.usage-details [data-part="tools"] {
+  --part-color: #219886;
+}
+.usage-details [data-part="system"] {
+  --part-color: #d6a32d;
+}
+.usage-details [data-part="skills"] {
+  --part-color: #cf598e;
+}
+.usage-details [data-part="reserved"] {
+  --part-color: var(--muted);
+}
+.usage-details [data-part="free"] {
+  --part-color: var(--border);
+}

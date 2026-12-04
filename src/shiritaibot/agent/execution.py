@@ -198,7 +198,7 @@ class TurnExecution:
         self.pruned_size = None
         self.summary, self.through = summary, max(through, self.through)
 
-    async def wrap(self, reason, route, system, history, repair):
+    async def wrap(self, reason, route, system, history, repair, **usage_options):
         self.state = TurnState.WRAPPING_UP
         if self.steps >= self.max_steps or (self.exhausted and self.exhausted()):
             self.state = TurnState.BUDGET_STOPPED
@@ -226,7 +226,7 @@ class TurnExecution:
             reply = await self.llm.complete(
                 route, system + "\n\n" + t("agent.execution.wrap"),
                 [{"role": "user", "content": canonical(material)}], [],
-                settings=self.cfg, scope=self.session, tool_free=True,
+                settings=self.cfg, scope=self.session, tool_free=True, **usage_options,
             )
         if reply.calls or not reply.text.strip():
             raise PublicError("agent.execution.wrapFailed")

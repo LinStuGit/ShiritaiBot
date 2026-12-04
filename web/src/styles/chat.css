@@ -95,7 +95,7 @@
   inset: auto 0 calc(100% + 7px) auto;
   z-index: 10;
   width: max-content;
-  max-width: 240px;
+  max-width: calc(100vw - 24px);
   padding: 9px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -109,6 +109,22 @@
 .composer-context:focus-within .context-details,
 .context-details.is-open {
   display: grid;
+}
+
+@media (max-width: 800px) {
+  .composer-context {
+    position: static;
+  }
+  .context-details {
+    inset-inline: 0;
+    margin-inline: auto;
+    max-width: 100%;
+    max-height: 60dvh;
+    overflow: auto;
+  }
+  .context-details .usage-columns {
+    max-width: 100%;
+  }
 }
 
 .workspace-dialog {

@@ -14,6 +14,7 @@ import { useId, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { PRESETS, SEND_MODES } from "../../lib/composer";
 import { IconButton } from "../../ui/workspace";
+import { ContextUsageDetails } from "../../components/ContextUsageDetails";
 import { ComposerMenu, ComposerOptions } from "./ComposerMenu";
 import { WorkspaceChip } from "./WorkspaceChip";
 import { useComposer, type ComposerProps } from "./useComposer";
@@ -23,25 +24,13 @@ function ContextGauge({
   client,
   session,
 }: Pick<ComposerProps, "client" | "session">) {
-  const { t, i18n } = useTranslation("composer");
+  const { t } = useTranslation("composer");
   const { data } = useQuery({
     queryKey: ["chat-context", session],
     queryFn: () => client.chatContext(session),
     refetchInterval: 3000,
   });
   const ratio = data && data.limit > 0 ? data.used / data.limit : 0;
-  const percent = new Intl.NumberFormat(i18n.language, {
-    style: "percent",
-  }).format(ratio);
-  const number = new Intl.NumberFormat(i18n.language);
-  const unit =
-    data?.unit === "characters"
-      ? data.estimated
-        ? "estimatedContextCharacters"
-        : "contextCharacters"
-      : data?.estimated
-        ? "estimatedContextTokens"
-        : "contextTokens";
   return (
     <Popover.Root>
       <Popover.Trigger
@@ -76,17 +65,7 @@ function ContextGauge({
           sideOffset={8}
           align="end"
         >
-          <strong>{t("contextWindow")}</strong>
-          {data && <span>{data.model}</span>}
-          <small>
-            {data
-              ? t(unit, {
-                  used: number.format(data.used),
-                  total: number.format(data.limit),
-                  percent,
-                })
-              : t("noContextUsage")}
-          </small>
+          <ContextUsageDetails usage={data} />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

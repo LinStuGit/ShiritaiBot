@@ -150,6 +150,8 @@
   color: var(--muted);
 }
 .thread-context {
+  max-width: calc(100vw - 24px);
+  max-height: min(var(--radix-popover-content-available-height), 420px);
   display: grid;
   gap: 4px;
   padding: 12px;

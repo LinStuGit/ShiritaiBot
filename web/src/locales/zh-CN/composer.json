@@ -1,4 +1,22 @@
 {
+  "usage": {
+    "previous": "上次用量",
+    "messages": "消息",
+    "mcpTools": "MCP 工具",
+    "tools": "其他工具",
+    "system": "系统提示词",
+    "skills": "技能目录",
+    "reserved": "输出预留",
+    "free": "剩余空间",
+    "input": "输入 token",
+    "charBudget": "历史字符",
+    "window": "模型窗口",
+    "used": "已用 {percent}",
+    "estimateHint": "分项按本次请求的内容估算。",
+    "charHint": "历史记录使用全局字符上限；下方分项占比按本次输入 token 计算。",
+    "tokenHint": "分项占比按模型窗口计算。",
+    "empty": "暂无用量"
+  },
   "workspace": "工作目录",
   "changeWorkspace": "切换工作区",
   "defaultWorkspace": "默认工作区",

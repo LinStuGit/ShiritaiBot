@@ -1,4 +1,19 @@
 {
+  "context": {
+    "description": "Show context usage for this session.",
+    "empty": "No context usage yet.",
+    "window": "Model window",
+    "charBudget": "History characters",
+    "input": "Input tokens",
+    "estimate": "estimated",
+    "free": "Free space",
+    "reserved": "Reserved output",
+    "messages": "Messages",
+    "mcpTools": "MCP tools",
+    "tools": "Other tools",
+    "system": "System prompt",
+    "skills": "Skill catalog"
+  },
   "goal": {
     "description": "Set a long-running goal or manage it with status, pause, resume, or clear.",
     "unavailable": "This goal cannot be managed from your current session context.",

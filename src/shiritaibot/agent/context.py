@@ -23,6 +23,28 @@ def context_chars(messages: list[dict]) -> int:
     )
 
 
+async def context_usage(store, session: str, char_limit: int) -> dict | None:
+    row = await store.get("web_context", session)
+    if row is None:
+        return None
+    if "modes" in row:
+        modes = {key: usage_units(value, char_limit) for key, value in row["modes"].items()}
+        return {**modes[row["latest_mode"]], "modes": modes, "latest_mode": row["latest_mode"]}
+    # Older snapshots have no route attribution.
+    return usage_units(row, char_limit)
+
+
+def usage_units(row: dict, char_limit: int) -> dict:
+    usage = {**row, "input_tokens": row["used"], "input_estimated": row["estimated"]}
+    if row["limit"]:
+        return {**usage, "unit": "tokens"}
+    chars = row.get("context_chars")
+    return {
+        **usage, "unit": "characters", "used": chars if chars is not None else row["used"] * 4,
+        "limit": char_limit, "estimated": chars is None,
+    }
+
+
 async def visible_turns(store, session: str, memory_profile: str, turns) -> set[str]:
     """Turns of the session whose messages are still inside the model-facing window."""
     turns = [turn for turn in dict.fromkeys(turns) if turn]

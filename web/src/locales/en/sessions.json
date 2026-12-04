@@ -1,5 +1,6 @@
 {
   "groups": {
+    "pinned": "Pinned",
     "local": "Local",
     "private": "QQ private chats",
     "group": "QQ groups",

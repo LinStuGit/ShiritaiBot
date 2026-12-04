@@ -1,4 +1,19 @@
 {
+  "context": {
+    "description": "查看当前会话的上下文用量。",
+    "empty": "暂无上下文用量。",
+    "window": "模型窗口",
+    "charBudget": "历史字符",
+    "input": "输入 token",
+    "estimate": "估算",
+    "free": "剩余空间",
+    "reserved": "输出预留",
+    "messages": "消息",
+    "mcpTools": "MCP 工具",
+    "tools": "其他工具",
+    "system": "系统提示词",
+    "skills": "技能目录"
+  },
   "goal": {
     "description": "启动长程目标，或用 status、pause、resume、clear 管理目标。",
     "unavailable": "当前会话身份无法管理这个目标。",

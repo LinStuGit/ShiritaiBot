@@ -9,6 +9,7 @@ export function isMainSession(value: string): boolean {
 }
 
 export type SessionGroupKey =
+  | "pinned"
   | "local"
   | "private"
   | "group"
@@ -30,6 +31,7 @@ export interface SessionGroup {
 }
 
 const GROUP_ORDER: SessionGroupKey[] = [
+  "pinned",
   "local",
   "private",
   "group",
@@ -39,6 +41,9 @@ const GROUP_ORDER: SessionGroupKey[] = [
 ];
 
 const GROUP_LABELS: Record<SessionGroupKey, string> = {
+  get pinned() {
+    return i18n.t("sessions:groups.pinned");
+  },
   get local() {
     return i18n.t("sessions:groups.local");
   },
@@ -211,10 +216,11 @@ export function sessionGroups(
 ): SessionGroup[] {
   const buckets = new Map<SessionGroupKey, SessionItem[]>();
   for (const id of ids) {
-    const key = sessionRole(id);
+    const chat = webChats?.get(id);
+    const key = chat?.pinned ? "pinned" : sessionRole(id);
     const items = buckets.get(key) ?? [];
     items.push(
-      webChats?.get(id) ?? {
+      chat ?? {
         id,
         title:
           webChats && id.startsWith("web:")
@@ -229,7 +235,6 @@ export function sessionGroups(
     const items = buckets.get(key);
     if (!items || items.length === 0) continue;
     items.sort((a, b) => {
-      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
       const diff = (activity[b.id] ?? 0) - (activity[a.id] ?? 0);
       return diff !== 0 ? diff : a.id.localeCompare(b.id);
     });

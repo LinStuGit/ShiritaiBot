@@ -787,12 +787,22 @@ export interface QueuedChatMessage {
   attachments: Pick<ChatAttachment, "id" | "name">[];
 }
 
-export interface ChatContextUsage {
+export interface ChatContextUsage extends ContextUsageSnapshot {
+  modes?: Partial<Record<"chat" | "work", ContextUsageSnapshot>>;
+}
+
+export interface ContextUsageSnapshot {
   model: string;
   used: number;
   limit: number;
   unit: "tokens" | "characters";
   estimated: boolean;
+  input_tokens?: number;
+  input_estimated?: boolean;
+  reserved_output?: number;
+  breakdown?: Partial<
+    Record<"messages" | "mcpTools" | "tools" | "system" | "skills", number>
+  >;
 }
 
 export interface TurnRecord {

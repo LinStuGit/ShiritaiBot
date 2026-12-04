@@ -72,6 +72,7 @@ export function useChatQueue(
     attachments: ChatAttachment[],
   ) {
     // Match whole-message cancellation aliases handled by SessionActor.submit.
+    if (text.trim().toLowerCase() === "/context") return false;
     if (/^(?:\/?stop|\/?cancel|停|取消)$/i.test(text)) return false; // i18n: ok
     return mode === "queue" || matches(text, attachments);
   }

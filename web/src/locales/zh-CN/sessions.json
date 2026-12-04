@@ -1,5 +1,6 @@
 {
   "groups": {
+    "pinned": "置顶",
     "local": "本机",
     "private": "QQ 私聊",
     "group": "QQ 群聊",
