@@ -282,6 +282,12 @@ const ONEBOT_FIELDS: FieldSpec[] = [
     help: "fields:onebot.groups.help",
   },
   {
+    key: "auto_enable_new_groups",
+    label: "fields:onebot.auto_enable_new_groups.label",
+    kind: "boolean",
+    help: "fields:onebot.auto_enable_new_groups.help",
+  },
+  {
     key: "friends",
     label: "fields:onebot.friends.label",
     kind: "list",
@@ -1422,6 +1428,7 @@ export function createAdapter(
     self_id: "",
     owner_id: "",
     groups: [],
+    auto_enable_new_groups: type === "onebot11" ? false : undefined,
     friends: [],
     ignore_users: [],
     auto_start: [],

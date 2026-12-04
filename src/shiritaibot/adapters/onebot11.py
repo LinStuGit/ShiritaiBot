@@ -331,8 +331,14 @@ class OneBot:
             return groups if cached_account == self.self_id else {}
 
     async def consume(self) -> None:
+        # Queue early notices until get_login_info confirms which account joined.
+        await self.identify()
+        if self.status != "connected":
+            return
         while True:
             data = await self.events.get()
+            if str(data.get("self_id", self.self_id)) != self.self_id:
+                continue
             try:
                 await self.sink(self, data)
             except Exception as exc:
@@ -375,7 +381,6 @@ class OneBot:
                     delay, warned = 1, False
                     async with asyncio.TaskGroup() as group:
                         consumer = group.create_task(self.consume())
-                        identity = group.create_task(self.identify())
                         try:
                             async for raw in ws:
                                 data = json.loads(raw)
@@ -394,7 +399,6 @@ class OneBot:
                                         )
                         finally:
                             consumer.cancel()
-                            identity.cancel()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -461,6 +465,7 @@ class AdapterHub:
         self.permissions: ApprovalPort | None = None
         # Friend / group requests become events so PE decides whether to tell the owner.
         self.emit: Callable[[ExternalEvent], Awaitable[str]] | None = None
+        self.on_group_join: Callable[[OneBot, str], Awaitable[None]] | None = None
         # shiritaibot.meme.MemeManager: collects group stickers, turns markers into stickers.
         self.memes: Any = None
         # shiritaibot.plugin.core.hooks.HookBus: plugin commands, listeners and send hooks.
@@ -613,6 +618,19 @@ class AdapterHub:
             current_reply.reset(token)
 
     async def receive(self, bot: OneBot, event: dict) -> None:
+        if event.get("post_type") == "notice":
+            group_id = str(event.get("group_id", ""))
+            if (
+                event.get("notice_type") == "group_increase"
+                and bot.config.auto_enable_new_groups
+                and bot.status == "connected"
+                and bot.self_id
+                and str(event.get("self_id") or "") == str(event.get("user_id") or "") == bot.self_id
+                and re.fullmatch(r"[1-9][0-9]*", group_id)
+                and self.on_group_join is not None
+            ):
+                await self.on_group_join(bot, group_id)
+            return
         assert self.runtime is not None
         # Replies sent before the agent runs (approvals, plugin commands) use the chat's
         # /lang language, as the agent's own replies do.

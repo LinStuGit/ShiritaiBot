@@ -13,6 +13,7 @@
     "officialFailed": "The official QQ reply didn't go through ({exc})",
     "qqOfficialStart": "Starting the official QQ bot webhook",
     "ignoredGroup": "Ignoring messages from group {target}, which isn't enabled",
+    "groupAutoEnabled": "Joined group {target} and added it to the enabled groups",
     "disabledGroupCommand": "Ignored a command mentioning the bot in group {target}. This group is not enabled on this adapter.",
     "officialNoInbound": "The official QQ reply has no matching incoming message; skipped",
     "queueFull": "Event queue full; dropped a OneBot event",

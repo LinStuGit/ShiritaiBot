@@ -90,6 +90,7 @@ export interface AdapterConfig extends Instance {
   self_id: string;
   owner_id: string;
   groups: string[];
+  auto_enable_new_groups?: boolean;
   friends: string[];
   ignore_users: string[];
   auto_start: string[];

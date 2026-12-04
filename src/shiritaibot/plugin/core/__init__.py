@@ -15,7 +15,7 @@ from jsonschema import Draft202012Validator
 from shiritaibot.adapters.feishu import Feishu
 from shiritaibot.api import Context, Plugin, PluginSettings
 from shiritaibot.api.hook import tool_spec
-from shiritaibot.config import PluginConfig
+from shiritaibot.config import ConfigRevisionConflict, PluginConfig
 from shiritaibot.core import PublicError, uid
 from shiritaibot.core.logs import get_logger
 from shiritaibot.dependencies import RuntimeEnvironment, removed_builtin_plugin
@@ -130,14 +130,34 @@ class PluginManager:
     async def kv_delete(self, plugin: str, key: str) -> None:
         await self.store.delete("plugin_kv", f"{plugin}:{key}")
 
+    async def _edit_plugins(
+        self,
+        edit: Callable[[list[PluginConfig]], list[PluginConfig]],
+        schemas: dict | None = None,
+    ) -> None:
+        while True:
+            version = self.config.version
+            settings = self.config.value.model_copy(deep=True)
+            settings.plugins = edit(settings.plugins)
+            if schemas is not None:
+                settings = await self.vault.protect_settings(settings, schemas)
+            if settings == self.config.value:
+                return
+            try:
+                await self.config.save(settings, expected_version=version)
+                return
+            except ConfigRevisionConflict:
+                continue
+
     async def save_settings(self, plugin: str, values: dict) -> None:
-        settings = self.config.value.model_copy(deep=True)
-        entry = next((p for p in settings.plugins if p.id == plugin), None)
-        if entry is None:
-            raise PublicError("plugins.notConfigured")
-        entry.settings = deepcopy(values)
-        settings = await self.vault.protect_settings(settings, await self.schemas())
-        await self.config.save(settings)
+        def update(plugins: list[PluginConfig]) -> list[PluginConfig]:
+            entry = next((p for p in plugins if p.id == plugin), None)
+            if entry is None:
+                raise PublicError("plugins.notConfigured")
+            entry.settings = deepcopy(values)
+            return plugins
+
+        await self._edit_plugins(update, await self.schemas())
 
     def child_env(self) -> dict[str, str] | None:
         """Environment for model-driven child processes; None inherits the host unchanged."""
@@ -191,27 +211,24 @@ class PluginManager:
 
     async def sync_config(self) -> None:
         """Register discovered plugins without changing existing settings or opt-in state."""
-        settings = self.config.value.model_copy(deep=True)
-        known = {p.id for p in settings.plugins}
         discovered = await self.discover()
-        for meta in discovered:
-            if meta["id"] not in known and not meta["error"]:
-                settings.plugins.append(
-                    PluginConfig(id=meta["id"], settings=deepcopy(meta["defaults"]))
-                )
-            elif meta["api"] == 2 and not meta["error"]:
-                # Like AstrBot: new fields get defaults, fields the schema dropped go away.
-                cfg = next(p for p in settings.plugins if p.id == meta["id"])
-                fields = meta["settings_schema"].get("properties", {})
-                cfg.settings = {
-                    name: deepcopy(cfg.settings.get(name, meta["defaults"].get(name)))
-                    for name in fields
-                }
-        settings = await self.vault.protect_settings(
-            settings, {p["id"]: p["settings_schema"] for p in discovered}
-        )
-        if settings != self.config.value:
-            await self.config.save(settings)
+
+        def sync(plugins: list[PluginConfig]) -> list[PluginConfig]:
+            known = {p.id: p for p in plugins}
+            for meta in discovered:
+                if meta["id"] not in known and not meta["error"]:
+                    plugins.append(PluginConfig(id=meta["id"], settings=deepcopy(meta["defaults"])))
+                elif meta["api"] == 2 and not meta["error"]:
+                    # New fields get defaults; fields removed from the schema go away.
+                    cfg = known[meta["id"]]
+                    fields = meta["settings_schema"].get("properties", {})
+                    cfg.settings = {
+                        name: deepcopy(cfg.settings.get(name, meta["defaults"].get(name)))
+                        for name in fields
+                    }
+            return plugins
+
+        await self._edit_plugins(sync, {p["id"]: p["settings_schema"] for p in discovered})
 
     async def schemas(self) -> dict:
         return {p["id"]: p["settings_schema"] for p in await self.discover()}
@@ -313,9 +330,7 @@ class PluginManager:
                     else:
                         await asyncio.to_thread(remove_directory, self.source_root, key)
                     await asyncio.to_thread(remove_directory, self.home / "plugins", key)
-                settings = self.config.value.model_copy(deep=True)
-                settings.plugins = [p for p in settings.plugins if p.id != key]
-                await self.config.save(settings)
+                await self._edit_plugins(lambda plugins: [p for p in plugins if p.id != key])
                 self.errors.pop(key, None)
                 log.log(Text("plugins.log.removed", key=key))
                 await self.store.activity("plugin.removed", key)

@@ -150,6 +150,10 @@
       "label": "Enabled groups",
       "help": "One group number per line. Only groups on this list get replies."
     },
+    "auto_enable_new_groups": {
+      "label": "Automatically enable newly joined groups",
+      "help": "When OneBot reports that this bot has joined a group, add that group number to the list above. Groups the bot already belongs to keep their current settings."
+    },
     "friends": {
       "label": "Enabled friends",
       "help": "One QQ number per line. Friends other than the owner must be listed here to use Chat mode."

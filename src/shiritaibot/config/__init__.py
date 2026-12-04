@@ -181,6 +181,7 @@ class AdapterConfig(Instance):
     self_id: str = ""
     owner_id: str = ""
     groups: list[str] = Field(default_factory=list)
+    auto_enable_new_groups: bool = False
     friends: list[str] = Field(default_factory=list)
     ignore_users: list[str] = Field(default_factory=list)
     # Relaunch the protocol backend (e.g. NapCat) when it stays unreachable because the

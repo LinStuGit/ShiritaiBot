@@ -4,7 +4,7 @@ import asyncio
 from functools import partial
 from pathlib import Path
 
-from shiritaibot.adapters.onebot11 import AdapterHub
+from shiritaibot.adapters.onebot11 import AdapterHub, OneBot
 from shiritaibot.agent import AgentRuntime
 from shiritaibot.auth import Permissions, Vault
 from shiritaibot.config import (
@@ -101,6 +101,7 @@ class Application:
         self.knowledge_bases["default"] = self.knowledge
         await self.open_knowledge_libraries(self.config.value)
         self.adapters = AdapterHub(self.config, self.vault, self.store)
+        self.adapters.on_group_join = self.enable_joined_group
         self.adapters.memes = self.memes
         self.proactive = ProactiveEngine(
             self.config,
@@ -389,6 +390,41 @@ class Application:
             await self._reconfigure_locked(
                 settings, expected_version=expected_version, preserve_adapter_secrets=False
             )
+
+    async def enable_joined_group(self, bot: OneBot, group_id: str) -> None:
+        async with self.configure_lock:
+            if self.adapters.instances.get(bot.config.id) is not bot:
+                return
+            # A socket disconnect can cancel the consumer during the TOML write.
+            # Finish publishing this update before releasing the configuration lock.
+            commit = asyncio.create_task(self._save_joined_group(bot, group_id))
+            try:
+                await asyncio.shield(commit)
+            except asyncio.CancelledError:
+                await commit
+                raise
+
+    async def _save_joined_group(self, bot: OneBot, group_id: str) -> None:
+        while True:
+            version = self.config.version
+            settings = self.config.value.model_copy(deep=True)
+            adapter = next((item for item in settings.adapters if item.id == bot.config.id), None)
+            if (
+                adapter is None
+                or adapter != bot.config
+                or not adapter.auto_enable_new_groups
+                or group_id in adapter.groups
+            ):
+                return
+            adapter.groups.append(group_id)
+            try:
+                await self.config.save(settings, expected_version=version)
+            except ConfigRevisionConflict:
+                continue
+            bot.config = adapter
+            self.bus.emit({"kind": "onebot_group_enabled"})
+            bot.log.log(Text("adapters.log.groupAutoEnabled", target=group_id))
+            return
 
     async def add_feishu_adapter(self, adapter: AdapterConfig) -> int:
         async with self.configure_lock:
