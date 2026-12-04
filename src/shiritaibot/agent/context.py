@@ -6,7 +6,8 @@ from shiritaibot.core import PublicError, canonical, fingerprint
 from shiritaibot.core.logs import describe_session, get_logger
 from shiritaibot.i18n import LOCALES, Text, t
 from shiritaibot.prompts import prompt as prompt_text
-from shiritaibot.store import MEMORY_PROFILE_FILTER, memory_context_key
+from shiritaibot.store import MEMORY_PROFILE_FILTER, context_window, memory_context_key
+from shiritaibot.store import visible_turns as visible_turns
 from shiritaibot.tokens import (
     count_messages_tokens,
     count_text_tokens,
@@ -51,24 +52,6 @@ def usage_units(row: dict, token_limit: int) -> dict:
         "input_tokens": used,
         "input_estimated": row["estimated"],
     }
-
-
-async def visible_turns(store, session: str, memory_profile: str, turns) -> set[str]:
-    """Turns of the session whose messages are still inside the model-facing window."""
-    turns = [turn for turn in dict.fromkeys(turns) if turn]
-    if not turns:
-        return set()
-    key = memory_context_key(session, memory_profile)
-    epoch = await store.get("session_epoch", key)
-    state = await store.get("context_state", key) or {}
-    cutoff = max(epoch["seq"] if epoch else 0, state.get("seq", 0))
-    marks = ",".join("?" * len(turns))
-    rows = await store.query(
-        f"SELECT turn, MIN(seq) AS seq FROM messages WHERE session=? AND turn IN ({marks}) "
-        f"AND {MEMORY_PROFILE_FILTER} GROUP BY turn",
-        (session, *turns, memory_profile),
-    )
-    return {row["turn"] for row in rows if row["seq"] is not None and row["seq"] > cutoff}
 
 
 def dialogue_message(message: dict) -> dict:
@@ -150,6 +133,7 @@ class ContextManager:
 
     def __init__(self, store, llm):
         self.store, self.llm = store, llm
+        self.dialogue_start = 0
 
     async def prepare(
         self,
@@ -163,30 +147,24 @@ class ContextManager:
         dialogue_only: bool = False,
     ) -> list[dict]:
         key = memory_context_key(session, memory_profile)
-        epoch = await self.store.get("session_epoch", key)
-        epoch_seq = epoch["seq"] if epoch else 0
-        state = await self.store.get("context_state", key) or {}
-        if state.get("epoch_seq", 0) != epoch_seq:
-            state = {}
+        epoch_seq, state, start = await context_window(
+            self.store, session, memory_profile, dialogue_only=dialogue_only
+        )
         query = (
             "SELECT seq,turn,data FROM messages WHERE session=? AND seq>? AND turn!=? "
             f"AND {MEMORY_PROFILE_FILTER} AND COALESCE(json_extract(data,'$._command'),0)=0"
         )
-        window = {}
-        if dialogue_only:
-            # Agent Chat keeps its own window start, independent of Work's cursor.
-            window = await self.store.get("dialogue_window", key) or {}
-            if window.get("epoch_seq", 0) != epoch_seq:
-                window = {}
-        start = max(epoch_seq, state.get("seq", 0), window.get("seq", 0))
         args = (session, start, current_turn, memory_profile)
         if dialogue_only:
+            limit = cfg.context.max_turns * 4
             rows = await self.store.query(
                 query
                 + " AND (json_extract(data,'$.role')='user' OR (json_extract(data,'$.role')='assistant'"
                 + " AND length(trim(json_extract(data,'$.content')))>0)) ORDER BY seq DESC LIMIT ?",
-                (*args, cfg.context.max_turns * 4),
+                (*args, limit + 1),
             )
+            # The SQL row cap can cut off history before turn/token trimming runs.
+            dialogue_start = rows.pop()["seq"] if len(rows) > limit else start
             rows.reverse()
         else:
             rows = await self.store.query(query + " ORDER BY seq", args)
@@ -237,9 +215,21 @@ class ContextManager:
             summary = truncate_to_tokens(summary, min(1500, budget // 4))
             split = trim_split(groups, size, cfg.context.max_turns, budget, count_text_tokens(summary))
             if split:
+                dialogue_start = last_seq[split - 1]
+            if not summary:
+                # repair_history drops orphan assistant replies up to the first user.
+                # A summary supplies that first user message and preserves the replies.
+                for row in rows:
+                    if row["seq"] <= dialogue_start:
+                        continue
+                    if json.loads(row["data"])["role"] == "user":
+                        break
+                    dialogue_start = row["seq"]
+            if dialogue_start > start:
                 await self.store.put(
-                    "dialogue_window", key, {"seq": last_seq[split - 1], "epoch_seq": epoch_seq}
+                    "dialogue_window", key, {"seq": dialogue_start, "epoch_seq": epoch_seq}
                 )
+            self.dialogue_start = dialogue_start
             groups = groups[split:]
         elif len(groups) + 1 > cfg.context.max_turns or size(groups) + count_text_tokens(summary) > budget:
             if cfg.context.strategy == "compress":

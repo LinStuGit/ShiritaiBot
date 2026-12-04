@@ -16,7 +16,7 @@ from shiritaibot.i18n import Text
 from shiritaibot.memory.longterm import keywords, tokenize_sync
 from shiritaibot.memory.times import minute
 from shiritaibot.prompts import prompt as prompt_text
-from shiritaibot.store import memory_context_key, owner_memory_scope
+from shiritaibot.store import context_window, owner_memory_scope
 
 log = get_logger("memory.history.log.source")
 BATCH = 500
@@ -133,12 +133,10 @@ class HistoryIndex:
         if not await self.sync(TURN_SYNC) and (self.background is None or self.background.done()):
             self.background = asyncio.create_task(self.run())
 
-    async def window_start(self, session: str, memory_profile: str) -> int:
+    async def window_start(self, session: str, memory_profile: str, *, dialogue_only: bool = False) -> int:
         """Messages of ``session`` after this seq are still in the model's context."""
-        key = memory_context_key(session, memory_profile)
-        epoch = await self.store.get("session_epoch", key)
-        state = await self.store.get("context_state", key) or {}
-        return max(epoch["seq"] if epoch else 0, state.get("seq", 0))
+        _, _, cutoff = await context_window(self.store, session, memory_profile, dialogue_only=dialogue_only)
+        return cutoff
 
     async def search(
         self,
@@ -151,6 +149,7 @@ class HistoryIndex:
         before_seq: int = 0,
         phrase: str = "",
         hidden_only: bool = False,
+        cutoff: int | None = None,
         newest_first: bool = False,
     ) -> list[dict]:
         """Owner messages matching at least ``need`` of ``words``.
@@ -161,7 +160,10 @@ class HistoryIndex:
         """
         if limit <= 0 or (not words and not phrase):
             return []
-        cutoff = await self.window_start(session, memory_profile) if hidden_only else 1 << 62
+        if not hidden_only:
+            cutoff = 1 << 62
+        elif cutoff is None:
+            cutoff = await self.window_start(session, memory_profile)
         scope = (
             "COALESCE(json_extract(m.data,'$._memory_profile'),'default')=? "
             "AND NOT (m.session=? AND m.seq>?) "
@@ -250,6 +252,8 @@ class HistoryIndex:
         zone: ZoneInfo,
         names: dict[str, str],
         shown: set[int],
+        cutoff: int | None = None,
+        verdicts: list[float | None] | None = None,
     ) -> tuple[str, list[int]]:
         """Excerpts of earlier chats this message seems to refer to, for the <context> block.
 
@@ -275,13 +279,19 @@ class HistoryIndex:
                 need=need,
                 limit=HINT_HITS + len(shown),
                 hidden_only=True,
+                cutoff=cutoff,
             )
             if hit["seq"] not in shown
         ][:HINT_HITS]
         if not hits:
             return "", []
         if recall is None and judge is not None and judge.available():
-            recall = await judge.recall(text)
+            if verdicts:
+                recall = verdicts[0]
+            else:
+                recall = await judge.recall(text)
+                if verdicts is not None:
+                    verdicts.append(recall)
             if recall is not None and recall < RECALL:
                 return "", []
         lines = [

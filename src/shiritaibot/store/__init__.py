@@ -39,6 +39,43 @@ def memory_context_key(session: str, profile: str) -> str:
     return session if profile == "default" else f"memory:{profile}:{session}"
 
 
+async def context_window(
+    store, session: str, memory_profile: str, *, dialogue_only: bool = False
+) -> tuple[int, dict, int]:
+    """Return the epoch, its Work projection, and the last excluded message sequence."""
+    key = memory_context_key(session, memory_profile)
+    epoch = await store.get("session_epoch", key)
+    epoch_seq = epoch["seq"] if epoch else 0
+    state = await store.get("context_state", key) or {}
+    if state.get("epoch_seq", 0) != epoch_seq:
+        state = {}
+    cutoff = max(epoch_seq, state.get("seq", 0))
+    if dialogue_only:
+        window = await store.get("dialogue_window", key) or {}
+        if window.get("epoch_seq", 0) == epoch_seq:
+            cutoff = max(cutoff, window.get("seq", 0))
+    return epoch_seq, state, cutoff
+
+
+async def visible_turns(
+    store, session: str, memory_profile: str, turns, *, cutoff: int | None = None,
+    dialogue_only: bool = False,
+) -> set[str]:
+    """Turns of the session whose messages are still inside the model-facing window."""
+    turns = [turn for turn in dict.fromkeys(turns) if turn]
+    if not turns:
+        return set()
+    if cutoff is None:
+        _, _, cutoff = await context_window(store, session, memory_profile, dialogue_only=dialogue_only)
+    marks = ",".join("?" * len(turns))
+    rows = await store.query(
+        f"SELECT turn, MIN(seq) AS seq FROM messages WHERE session=? AND turn IN ({marks}) "
+        f"AND {MEMORY_PROFILE_FILTER} GROUP BY turn",
+        (session, *turns, memory_profile),
+    )
+    return {row["turn"] for row in rows if row["seq"] is not None and row["seq"] > cutoff}
+
+
 def owner_memory_scope(profile: str) -> str:
     return "owner" if profile == "default" else f"memory:{profile}"
 

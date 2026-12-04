@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import dataclass, field
 
 from shiritaibot.core import Context, fingerprint, now
 from shiritaibot.core.logs import describe_session, get_logger
@@ -17,7 +18,7 @@ from shiritaibot.memory.longterm import (
 )
 from shiritaibot.memory.times import minute
 from shiritaibot.prompts import prompt as prompt_text
-from shiritaibot.store import memory_context_key
+from shiritaibot.store import visible_turns
 
 log = get_logger("memory.recall.log.source")
 RRF_K = 60
@@ -30,6 +31,15 @@ ASK_AGAIN = 7 * 86400
 RERANK = 20
 # Internal section IDs, in the order memories are shown.
 SECTIONS = ("person", "thing", "fact", "event", "pending")
+
+
+@dataclass
+class MemoryDelivery:
+    """Changes to persist once the final injection is selected."""
+    items: dict[str, str] = field(default_factory=dict)
+    asked: dict[int, float] = field(default_factory=dict)
+    candidates: tuple[dict[str, float], set[str], dict[str, dict]] | None = None
+    judgments: dict[str, tuple[float, float] | None] = field(default_factory=dict)
 
 
 class MemoryRecall:
@@ -108,16 +118,27 @@ class MemoryRecall:
         *,
         shared: bool = False,
         chat_mode: bool = False,
+        cutoff: int | None = None,
+        delivery: MemoryDelivery | None = None,
     ) -> str:
         """The <memory> block for this turn, or an empty string."""
         if budget <= 0:
             return ""
         memory = self.memory
-        scores, pinned = await self.candidates(text, hint, chat_mode=chat_mode)
+        if delivery is not None:
+            delivery.items.clear()
+            delivery.asked.clear()
+        if delivery is None or delivery.candidates is None:
+            scores, pinned = await self.candidates(text, hint, chat_mode=chat_mode)
+            items = await memory.load(list(scores)) if scores else {}
+            if delivery is not None:
+                delivery.candidates = scores.copy(), pinned, items
+        else:
+            previous, pinned, items = delivery.candidates
+            scores = previous.copy()
         if not scores:
             return ""
-        items = await memory.load(list(scores))
-        shown = await self.shown(ctx)
+        shown = await self.shown(ctx, cutoff=cutoff)
         digests: dict[str, str] = {}
         for key in list(scores):
             item = items.get(key)
@@ -131,7 +152,10 @@ class MemoryRecall:
             digests[key] = digest
         if not scores:
             return ""
-        await self.rerank(text, scores, pinned, items=items)
+        await self.rerank(
+            text, scores, pinned, items=items,
+            judgments=delivery.judgments if delivery is not None else None,
+        )
         if not scores:
             return ""
         stamp = now().timestamp()
@@ -188,11 +212,16 @@ class MemoryRecall:
                 conflicts.add(entity["ref"])  # A new name may be someone already known.
         if not lines:
             return ""
-        asks = {} if shared else await self.conflict_lines(conflicts)
+        defer = delivery is not None
+        if delivery is None:
+            delivery = MemoryDelivery()
+        asks = {} if shared else await self.conflict_lines(conflicts, delivery)
         body = [
             lines[slot] for section in SECTIONS[:-1] for slot in lines if slots[slot][0] == section
         ] + list(asks.values())
-        await self.remember(ctx, delivered)
+        delivery.items.update(delivered)
+        if not defer:
+            await self.record_delivery(ctx, delivery)
         log.debug(Text("memory.recall.log.injected", count=len(body)), describe_session(ctx.session))
         return "\n".join(
             [
@@ -210,6 +239,7 @@ class MemoryRecall:
         pinned: set[str],
         *,
         items: dict[str, dict] | None = None,
+        judgments: dict[str, tuple[float, float] | None] | None = None,
     ) -> None:
         """Blend in the decision model's relevance; drop off-topic or instructive items."""
         judge = self.memory.judge
@@ -220,11 +250,20 @@ class MemoryRecall:
         refs = [key for key in top if key in loaded]
         if not refs or (len(refs) == 1 and refs[0] in pinned):
             return
-        answers = await judge.rerank(text, [self.memory.plain(loaded[k]) for k in refs])
-        if answers is None:
+        if judgments is None:
+            judgments = {}
+        missing = [key for key in refs if key not in judgments]
+        if missing:
+            answers = await judge.rerank(text, [self.memory.plain(loaded[k]) for k in missing])
+            judgments.update(dict.fromkeys(missing))
+            if answers is not None:
+                judgments.update(zip(missing, answers))
+        refs = [key for key in refs if judgments[key] is not None]
+        if not refs:
             return
         best = max(scores[k] for k in refs)
-        for key, (relevant, instructs) in zip(refs, answers):
+        for key in refs:
+            relevant, instructs = judgments[key]
             if key not in pinned and (relevant < RELEVANT or instructs > INSTRUCTS):
                 del scores[key]
             else:
@@ -251,7 +290,7 @@ class MemoryRecall:
                 )
         return result
 
-    async def conflict_lines(self, wanted: set[str]) -> dict[str, str]:
+    async def conflict_lines(self, wanted: set[str], delivery: MemoryDelivery) -> dict[str, str]:
         """Open conflicts touching shown conflicted facts or new entities."""
         if not wanted:
             return {}
@@ -269,29 +308,25 @@ class MemoryRecall:
             result[key] = (
                 prompt_text("MEMORY_PENDING_ASK", key=key, note=row['note'])
             )
-            await self.memory.store.execute(
-                "UPDATE mem_conflict SET asked_at=? WHERE id=?", (stamp, row["id"])
-            )
+            delivery.asked[row["id"]] = stamp
         return result
 
-    async def shown(self, ctx: Context) -> dict[str, str]:
+    async def record_delivery(self, ctx: Context, delivery: MemoryDelivery) -> None:
+        await self.remember(ctx, delivery.items)
+        for conflict_id, stamp in delivery.asked.items():
+            await self.memory.store.execute(
+                "UPDATE mem_conflict SET asked_at=? WHERE id=?", (stamp, conflict_id)
+            )
+
+    async def shown(self, ctx: Context, *, cutoff: int | None = None) -> dict[str, str]:
         """Items injected earlier in this session that are still in the model's context."""
         record = await self.memory.store.get("memory_injected", ctx.session)
         if not record:
             return {}
-        key = memory_context_key(ctx.session, ctx.memory_profile)
-        epoch = await self.memory.history_store.get("session_epoch", key)
-        state = await self.memory.history_store.get("context_state", key) or {}
-        cutoff = max(epoch["seq"] if epoch else 0, state.get("seq", 0))
-        turns = {entry["turn"] for entry in record["items"].values()}
-        visible = set()
-        for turn in turns:
-            rows = await self.memory.history_store.query(
-                "SELECT MIN(seq) AS seq FROM messages WHERE session=? AND turn=?",
-                (ctx.session, turn),
-            )
-            if rows and rows[0]["seq"] is not None and rows[0]["seq"] > cutoff:
-                visible.add(turn)
+        visible = await visible_turns(
+            self.memory.history_store, ctx.session, ctx.memory_profile,
+            (item["turn"] for item in record["items"].values()), cutoff=cutoff,
+        )
         return {
             key: entry["hash"] for key, entry in record["items"].items() if entry["turn"] in visible
         }

@@ -18,7 +18,6 @@ from shiritaibot.agent.context import (
     ContextManager,
     context_tokens,
     dialogue_message,
-    visible_turns,
 )
 from shiritaibot.agent.execution import TurnExecution, TurnLimit, TurnState
 from shiritaibot.agent.goals import GOAL_USAGE, Goals, remaining
@@ -43,7 +42,7 @@ from shiritaibot.core.text import clip_image_text
 from shiritaibot.i18n import Locale, Text, normalize, t, use_locale
 from shiritaibot.meme.inject import meme_prompt
 from shiritaibot.memory.judge import recall_question
-from shiritaibot.memory.recall import MemoryRecall
+from shiritaibot.memory.recall import MemoryDelivery, MemoryRecall
 from shiritaibot.proactive import (
     PREPARE_SESSION,
     REPORT_TOOL,
@@ -52,7 +51,7 @@ from shiritaibot.proactive import (
     report_spec,
 )
 from shiritaibot.prompts import prompt as prompt_text
-from shiritaibot.store import memory_context_key, owner_memory_scope
+from shiritaibot.store import context_window, memory_context_key, owner_memory_scope, visible_turns
 
 # Minimum Jev probability for Chat; the LLM router is likewise told to prefer Work.
 ROUTER_CHAT_THRESHOLD = 0.6
@@ -584,12 +583,13 @@ class AgentRuntime:
         return block + "\n</group_context>\n"
 
     async def history_hint(
-        self, ctx: Context, cfg, text: str, recall: float | None, shown: dict[str, str]
+        self, ctx: Context, cfg, text: str, recall: float | None, shown: dict[str, str],
+        *, cutoff: int | None = None, verdicts: list[float | None] | None = None,
     ) -> str:
         """Excerpts of older owner chats this turn refers to; updates ``shown`` in place."""
         try:
             visible = await visible_turns(
-                self.store, ctx.session, ctx.memory_profile, shown.values()
+                self.store, ctx.session, ctx.memory_profile, shown.values(), cutoff=cutoff
             )
             judge = self.memory_for(ctx.memory_profile).judge if self.memory_for else None
             block, seqs = await self.history_index.hint(
@@ -601,6 +601,8 @@ class AgentRuntime:
                 zone=ZoneInfo(cfg.proactive.timezone),
                 names={"user": cfg.owner_name, "assistant": cfg.assistant_name},
                 shown={int(seq) for seq, turn in shown.items() if turn in visible},
+                cutoff=cutoff,
+                verdicts=verdicts,
             )
         except Exception as exc:  # A missing hint must never cost the turn.
             loop_logger(ctx).warning(Text("agent.log.historyHintFailed", name=type(exc).__name__))
@@ -937,9 +939,9 @@ class AgentRuntime:
             async with asyncio.timeout_at(execution.deadline):
                 zone = ZoneInfo(cfg.proactive.timezone)
                 private_memory = ctx.owner and ctx.mode == "agent" and not ctx.group
-                summaries = []
+                recent = []
                 if private_memory and self.short_term:
-                    summaries = await self.short_term.recent(
+                    recent = await self.short_term.recent(
                         limit=5, memory_profile=ctx.memory_profile
                     )
                 # Skip context the conversation window already shows: this session's own
@@ -947,126 +949,153 @@ class AgentRuntime:
                 # Background and routine turns read a different slice of history.
                 injected_key = memory_context_key(ctx.session, ctx.memory_profile)
                 injected: dict = {}
-                if actor is not None and not ctx.background and not ctx.routine_event:
+                foreground = actor is not None and not ctx.background and not ctx.routine_event
+                if foreground:
                     injected = await self.store.get("context_injected", injected_key) or {}
-                    shown_summaries = injected.get("short_term", {})
-                    shown_emotion = injected.get("emotion") or {}
-                    visible = await visible_turns(
-                        self.store,
-                        ctx.session,
-                        ctx.memory_profile,
-                        [
-                            *shown_summaries.values(),
-                            shown_emotion.get("turn"),
-                            *(row["id"] for row in summaries if row.get("session") == ctx.session),
-                        ],
+                dialogue = (
+                    cfg.agent_chat_handoff and route == "agent_chat" and actor is not None
+                    and ctx.session.startswith(("private:", "web:"))
+                )
+                context = ContextManager(self.store, self.llm)
+                cutoff = None
+                if dialogue:
+                    _, _, cutoff = await context_window(
+                        self.store, ctx.session, ctx.memory_profile, dialogue_only=True
                     )
-                    summaries = [
-                        row
-                        for row in summaries
-                        if not (row.get("session") == ctx.session and row["id"] in visible)
-                        and shown_summaries.get(row["id"]) not in visible
-                    ]
-                    if (
-                        emotion_block
-                        and shown_emotion.get("hash") == fingerprint(emotion_key)
-                        and shown_emotion.get("turn") in visible
-                    ):
-                        emotion_block = ""
-                blocks = [emotion_block] if emotion_block else []
-                shared_memory = cfg.shared_memory(ctx.memory_profile)
-                recall_hint = self.recall_hints.pop(ctx.turn, None)
                 chat_route = route in {"chat", "agent_chat"}
                 memory_budget = cfg.memory.chat_inject_chars if chat_route else cfg.memory.inject_chars
+                shared_memory = cfg.shared_memory(ctx.memory_profile)
+                recall_hint = self.recall_hints.pop(ctx.turn, None)
+                recall = None
                 if cfg.memory.inject and memory_budget > 0 and (private_memory or shared_memory):
                     recall = MemoryRecall(self.memory_for(ctx.memory_profile))
-                    blocks.append(
-                        await recall.render(
-                            ctx,
-                            text,
-                            memory_budget,
-                            recall_hint,
-                            shared=shared_memory,
-                            chat_mode=chat_route,
-                        )
-                    )
-                history_shown = dict(injected.get("history", {}))
-                if (
-                    private_memory
-                    and cfg.context.history_hint
-                    and self.history_index is not None
-                    and actor is not None
-                    and not (ctx.background or ctx.routine_event or ctx.interject)
+                delivery = MemoryDelivery() if dialogue and recall else None
+                history_hint = (
+                    foreground and private_memory and cfg.context.history_hint
+                    and self.history_index is not None and not ctx.interject
                     and not (attempt and attempt.synthetic)
-                ):
-                    blocks.append(
-                        await self.history_hint(ctx, cfg, text, recall_hint, history_shown)
-                    )
-                if summaries:
-                    blocks.append(recent_lines(summaries, zone))
-                user = {
-                    "role": "user",
-                    "_turn_input": True,
-                    **({"_goal_continuation": True} if attempt and attempt.synthetic else {}),
-                    "_speaker": cfg.owner_name if ctx.owner else name or ctx.actor_name or ctx.actor,
-                    "_original_content": text,
-                    "content": text
-                    + f"\n<context local_time='{local_clock(zone)}' timezone='{cfg.proactive.timezone}'>\n"
-                    + "\n".join(block for block in blocks if block)
-                    + "\n</context>",
-                }
+                )
+                verdicts = [] if dialogue and history_hint and recall_hint is None else None
+                prepare_error = None
+                mood = emotion_block
+                clock = local_clock(zone)
+                while True:
+                    summaries = recent
+                    emotion_block = mood
+                    if foreground:
+                        shown_summaries = injected.get("short_term", {})
+                        shown_emotion = injected.get("emotion") or {}
+                        visible = await visible_turns(
+                            self.store,
+                            ctx.session,
+                            ctx.memory_profile,
+                            [
+                                *shown_summaries.values(),
+                                shown_emotion.get("turn"),
+                                *(row["id"] for row in summaries if row.get("session") == ctx.session),
+                            ],
+                            cutoff=cutoff,
+                        )
+                        summaries = [
+                            row
+                            for row in summaries
+                            if not (row.get("session") == ctx.session and row["id"] in visible)
+                            and shown_summaries.get(row["id"]) not in visible
+                        ]
+                        if (
+                            emotion_block
+                            and shown_emotion.get("hash") == fingerprint(emotion_key)
+                            and shown_emotion.get("turn") in visible
+                        ):
+                            emotion_block = ""
+                    blocks = [emotion_block] if emotion_block else []
+                    if recall:
+                        blocks.append(
+                            await recall.render(
+                                ctx,
+                                text,
+                                memory_budget,
+                                recall_hint,
+                                shared=shared_memory,
+                                chat_mode=chat_route,
+                                cutoff=cutoff,
+                                delivery=delivery,
+                            )
+                        )
+                    history_shown = dict(injected.get("history", {}))
+                    if history_hint:
+                        blocks.append(
+                            await self.history_hint(
+                                ctx, cfg, text, recall_hint, history_shown, cutoff=cutoff, verdicts=verdicts
+                            )
+                        )
+                    if summaries:
+                        blocks.append(recent_lines(summaries, zone))
+                    user = {
+                        "role": "user",
+                        "_turn_input": True,
+                        **({"_goal_continuation": True} if attempt and attempt.synthetic else {}),
+                        "_speaker": cfg.owner_name if ctx.owner else name or ctx.actor_name or ctx.actor,
+                        "_original_content": text,
+                        "content": text
+                        + f"\n<context local_time='{clock}' timezone='{cfg.proactive.timezone}'>\n"
+                        + "\n".join(block for block in blocks if block)
+                        + "\n</context>",
+                    }
+                    if not dialogue:
+                        break
+                    try:
+                        previous_chat = await context.prepare(
+                            ctx.session, cfg, user, owner=ctx.owner, current_turn=ctx.turn,
+                            memory_profile=ctx.memory_profile, dialogue_only=True,
+                        )
+                    except PublicError as exc:
+                        prepare_error = exc
+                        break
+                    if context.dialogue_start <= cutoff or not (recent or mood or recall or history_hint):
+                        break
+                    # Only discarded rows can change visibility. The cutoff strictly advances
+                    # until the actual injected input and its selected history fit together.
+                    cutoff = context.dialogue_start
                 # Persist the original input even if context compression fails.
                 if ctx.web_message_ids:
                     user["_client_ids"] = list(ctx.web_message_ids)
                 # Interject turns carry a synthetic observation, not something anyone said.
                 if not ctx.interject:
                     await append(user)
-                    if actor is not None and not ctx.background and not ctx.routine_event:
-                        shown = dict(injected.get("short_term", {}))
-                        shown.update((row["id"], ctx.turn) for row in summaries)
-                        emotion_shown = injected.get("emotion")
-                        if emotion_block:
-                            emotion_shown = {"hash": fingerprint(emotion_key), "turn": ctx.turn}
-                        elif not emotion_key:
-                            # A calm mood is never stated, so a later mood must be shown again.
-                            emotion_shown = None
-                        record = {
-                            "short_term": dict(list(shown.items())[-200:]),
-                            "emotion": emotion_shown,
-                            "history": dict(list(history_shown.items())[-100:]),
-                        }
-                        previous = {
-                            "short_term": injected.get("short_term", {}),
-                            "emotion": injected.get("emotion"),
-                            "history": injected.get("history", {}),
-                        }
-                        if record != previous:
-                            await self.store.put(
-                                "context_injected", injected_key, record, ctx.session
-                            )
+                if prepare_error is not None:
+                    raise prepare_error
+                if delivery is not None and recall is not None and not ctx.interject:
+                    await recall.record_delivery(ctx, delivery)
+                if foreground and not ctx.interject:
+                    shown = dict(injected.get("short_term", {}))
+                    shown.update((row["id"], ctx.turn) for row in summaries)
+                    emotion_shown = injected.get("emotion")
+                    if emotion_block:
+                        emotion_shown = {"hash": fingerprint(emotion_key), "turn": ctx.turn}
+                    elif not emotion_key:
+                        # A calm mood is never stated, so a later mood must be shown again.
+                        emotion_shown = None
+                    record = {
+                        "short_term": dict(list(shown.items())[-200:]),
+                        "emotion": emotion_shown,
+                        "history": dict(list(history_shown.items())[-100:]),
+                    }
+                    previous = {
+                        "short_term": injected.get("short_term", {}),
+                        "emotion": injected.get("emotion"),
+                        "history": injected.get("history", {}),
+                    }
+                    if record != previous:
+                        await self.store.put(
+                            "context_injected", injected_key, record, ctx.session
+                        )
                 history = [user]
-                context = ContextManager(self.store, self.llm)
                 chat_reply = None
                 steering = []
-                if (
-                    cfg.agent_chat_handoff
-                    and route == "agent_chat"
-                    and actor is not None
-                    and ctx.session.startswith(("private:", "web:"))
-                ):
+                if dialogue:
                     steering = await collect_steering()
-                    chat_history = repair_history(
-                        await context.prepare(
-                            ctx.session,
-                            cfg,
-                            user,
-                            owner=ctx.owner,
-                            current_turn=ctx.turn,
-                            memory_profile=ctx.memory_profile,
-                            dialogue_only=True,
-                        ),
-                        None,
-                    )
+                    chat_history = repair_history(previous_chat, None)
                     chat_history.extend(dialogue_message(message) for message in [user, *steering])
                     if context_tokens(chat_history) > cfg.policy.max_context_tokens * 2:
                         raise PublicError("agent.contextLimit")
