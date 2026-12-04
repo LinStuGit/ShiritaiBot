@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useChatQueue } from "../../hooks/useChatQueue";
 import type { ApiClient } from "../../api/client";
 import type { ChatAttachment } from "../../api/types";
 import type { Action } from "../../pages/common";
@@ -35,12 +36,6 @@ export interface ComposerProps {
   onSend: (text: string, attachments?: ChatAttachment[]) => void;
 }
 
-interface Queued {
-  id: number;
-  text: string;
-  attachments: ChatAttachment[];
-}
-
 export function useComposer({
   client,
   act,
@@ -51,8 +46,10 @@ export function useComposer({
 }: ComposerProps) {
   const [text, setText] = useState(() => readValue(draftKey(session)));
   const [lastSent, setLastSent] = useState("");
-  const [queue, setQueue] = useState<Queued[]>([]);
-  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const queue = useChatQueue(client, act, session, !onConfigure);
+  const [attachments, setAttachments] = useState<ChatAttachment[]>(() =>
+    queue.initial?.text === text.trim() ? queue.initial.attachments : [],
+  );
   const [uploading, setUploading] = useState(false);
   const [sendMode, setSendMode] = useState<SendMode>(readSendMode);
   const [model, setModel] = useState(() => readValue(modelKey(session)));
@@ -60,8 +57,6 @@ export function useComposer({
   const [dismissed, setDismissed] = useState(false);
   const [index, setIndex] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const wasRunning = useRef(running);
-  const nextId = useRef(0);
 
   const config = useQuery({
     queryKey: ["config"],
@@ -86,15 +81,6 @@ export function useComposer({
     element.style.height = "auto";
     element.style.height = composerHeight(element.scrollHeight) + "px";
   }, [text]);
-
-  useEffect(() => {
-    const settled = wasRunning.current && !running;
-    wasRunning.current = running;
-    if (!settled || queue.length === 0) return;
-    const [head] = queue;
-    setQueue((items) => items.slice(1));
-    onSend(head.text, head.attachments);
-  }, [running, queue, onSend]);
 
   const providers = new Set(
     (config.data?.providers ?? [])
@@ -166,19 +152,19 @@ export function useComposer({
       onSend(message, attachments);
       return;
     }
-    setLastSent(message);
-    setText("");
-    setAttachments([]);
-    writeValue(draftKey(session), "");
-    setDismissed(false);
-    if (running && sendMode === "queue") {
-      nextId.current += 1;
-      setQueue((items) => [
-        ...items,
-        { id: nextId.current, text: message, attachments },
-      ]);
+    function clearDraft() {
+      setLastSent(message);
+      setText("");
+      setAttachments([]);
+      if (readValue(draftKey(session)).trim() === message)
+        writeValue(draftKey(session), "");
+      setDismissed(false);
+    }
+    if (queue.shouldQueue(sendMode, message, attachments)) {
+      void queue.enqueue(message, attachments, clearDraft);
       return;
     }
+    clearDraft();
     onSend(message, attachments);
   }
 
@@ -285,7 +271,6 @@ export function useComposer({
     setAttachments,
     uploading,
     queue,
-    setQueue,
     inputRef,
     model,
     modelLabel,

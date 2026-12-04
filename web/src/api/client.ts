@@ -45,6 +45,7 @@ import type {
   UpdateStatus,
   WebChat,
   ChatAttachment,
+  QueuedChatMessage,
   ChatContextUsage,
   ChatWorkspaceInfo,
 } from "./types";
@@ -135,6 +136,8 @@ export interface ApiClient {
     ChatWorkspaceInfo | { missing: true; path: string; suggestions: string[] }
   >;
   uploadChatAttachment(session: string, file: File): Promise<ChatAttachment>;
+  chatQueue(session: string): Promise<QueuedChatMessage[]>;
+  cancelQueuedMessage(session: string, id: string): Promise<unknown>;
   chatContext(session: string): Promise<ChatContextUsage | null>;
   updateWebChat(
     session: string,
@@ -151,6 +154,7 @@ export interface ApiClient {
     clientId?: string,
     attachments?: string[],
     streamReply?: boolean,
+    enqueueOnly?: boolean,
   ): Promise<{ status: string }>;
   resolveApproval(id: string, allow: boolean): Promise<unknown>;
   memoryProfiles(): Promise<MemoryProfile[]>;
@@ -435,6 +439,16 @@ export function createClient(getToken: () => string): ApiClient {
       ),
     chatContext: (id) =>
       request("/web-chats/" + encodeURIComponent(id) + "/context"),
+    chatQueue: (id) =>
+      request("/web-chats/" + encodeURIComponent(id) + "/queue"),
+    cancelQueuedMessage: (id, clientId) =>
+      request(
+        "/web-chats/" +
+          encodeURIComponent(id) +
+          "/queue/" +
+          encodeURIComponent(clientId),
+        "DELETE",
+      ),
     updateWebChat: (id, patch) =>
       request("/web-chats/" + encodeURIComponent(id), "PUT", patch),
     deleteWebChat: (id) =>
@@ -462,13 +476,21 @@ export function createClient(getToken: () => string): ApiClient {
     logLevel: () => request<{ level: string }>("/logs/level"),
     setLogLevel: (level) =>
       request<{ level: string }>("/logs/level", "PUT", { level }),
-    sendMessage: (text, session, clientId, attachments, streamReply) =>
+    sendMessage: (
+      text,
+      session,
+      clientId,
+      attachments,
+      streamReply,
+      enqueueOnly,
+    ) =>
       request("/messages", "POST", {
         text,
         session,
         client_id: clientId,
         stream_reply: streamReply,
         attachments,
+        ...(enqueueOnly && { enqueue_only: true }),
       }),
     resolveApproval: (id, allow) =>
       request("/approvals/" + encodeURIComponent(id), "POST", { allow }),

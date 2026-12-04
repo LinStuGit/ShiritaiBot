@@ -1,0 +1,102 @@
+"""Dispatch Web messages from the existing SQLite records store."""
+
+from __future__ import annotations
+
+import asyncio
+
+from shiritaibot.api.event import MessageEvent
+from shiritaibot.app import Application
+from shiritaibot.core import Context, PublicError
+from shiritaibot.i18n import t, use_locale
+from shiritaibot.plugin.core.hooks import builtin_control
+from shiritaibot.store import web_input_text
+
+
+class WebInbox:
+    def __init__(self, app: Application):
+        self.app = app
+        self.store = app.store
+
+    async def save(self, row: dict, status: str, *, terminal: bool = False) -> None:
+        data = {"client_id": row["client_id"]} if terminal else row
+        await self.store.put("web_receipt", row["id"], {**data, "status": status}, row["scope"])
+
+    async def dispatch(self, row: dict) -> str:
+        """Caller holds the session submit lock, also used by cancellation."""
+        session, key, payload = row["scope"], row["client_id"], row["payload"]
+        with use_locale(payload["locale"]):
+            text = web_input_text(payload)
+            hooks = self.app.plugins.hooks
+            control = builtin_control(text)
+            command = text.strip().startswith("/")
+            if not row.get("hooks_done") and not control and (command or hooks.has("message")):
+                # A process may stop while a plugin is performing an external action.
+                await self.save(row, "executing")
+                event = MessageEvent(
+                    session=session,
+                    text=text.strip(),
+                    sender_id="owner",
+                    sender_name=self.app.config.value.owner_name,
+                    platform="web",
+                    message_id=key,
+                    is_owner=True,
+                )
+                if await hooks.dispatch(event):
+                    await self.store.update_web_chat(session, None, None)
+                    await self.save(row, "plugin", terminal=True)
+                    return "plugin"
+                row = {**row, "hooks_done": True}
+            effect = command or (control and len(text.split()) == 1)
+            # Write before submit: the actor may archive this ID as soon as it wakes.
+            await self.save(row, "executing" if effect else "queued")
+            try:
+                status = await self.app.runtime.submit_locked(
+                    Context(
+                        session, "owner", "agent", True,
+                        web_message_ids=(key,), stream_reply=payload["stream_reply"],
+                    ),
+                    text,
+                    actor_session=session,
+                )
+            except PublicError as exc:
+                if exc.args != ("agent.queueFull",):
+                    raise
+                await self.save(row, "waiting")
+                self.app.runtime.web_queue_wake.set()
+                return "queued"
+            if status not in {"queued", "steering"}:
+                await self.save(row, status, terminal=True)
+            return status
+
+    async def recover(self) -> None:
+        for row in await self.store.recoverable_web_receipts():
+            if await self.store.has_web_message(row["scope"], row["client_id"]):
+                await self.save(row, "archived", terminal=True)
+            elif row["status"] == "executing":
+                await self.store.fail_web_receipt(
+                    row, t("web.chatDispatchFailed", locale=row["payload"]["locale"]), "interrupted",
+                )
+            else:
+                await self.save(row, "waiting")
+
+    async def run(self) -> None:
+        runtime = self.app.runtime
+        while True:
+            runtime.web_queue_wake.clear()
+            for waiting in await self.store.queued_web_receipts():
+                session = waiting["scope"]
+                async with runtime.submit_locks.setdefault(session, asyncio.Lock()):
+                    if runtime.busy(session):
+                        continue
+                    # The user may have cancelled this row since the queue was read.
+                    row = await self.store.get("web_receipt", waiting["id"])
+                    if not row or row["status"] != "waiting":
+                        continue
+                    try:
+                        await self.dispatch(row)
+                    except Exception as exc:
+                        with use_locale(row["payload"]["locale"]):
+                            notice = str(exc) if isinstance(exc, PublicError) else t("web.chatDispatchFailed")
+                        await self.store.fail_web_receipt(row, notice)
+                    self.app.bus.emit({"kind": "chat_queue", "session": session})
+            await runtime.web_queue_wake.wait()

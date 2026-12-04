@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useChatQueue } from "../hooks/useChatQueue";
 import { useModernWorkspace } from "../ui/workspace";
 import {
   Send,
@@ -35,12 +36,6 @@ import i18n from "../i18n";
 
 export type ChatComposerProps = ComposerProps;
 
-interface Queued {
-  id: number;
-  text: string;
-  attachments: ChatAttachment[];
-}
-
 export function ChatComposer({
   client,
   act,
@@ -52,8 +47,10 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const [text, setText] = useState(() => readValue(draftKey(session)));
   const [lastSent, setLastSent] = useState("");
-  const [queue, setQueue] = useState<Queued[]>([]);
-  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const queue = useChatQueue(client, act, session, !onConfigure);
+  const [attachments, setAttachments] = useState<ChatAttachment[]>(() =>
+    queue.initial?.text === text.trim() ? queue.initial.attachments : [],
+  );
   const [uploading, setUploading] = useState(false);
   const [sendMode, setSendMode] = useState<SendMode>(readSendMode);
   const [model, setModel] = useState(() => readValue(modelKey(session)));
@@ -62,8 +59,6 @@ export function ChatComposer({
   const [index, setIndex] = useState(0);
   const modern = useModernWorkspace();
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const wasRunning = useRef(running);
-  const nextId = useRef(0);
 
   const config = useQuery({
     queryKey: ["config"],
@@ -88,15 +83,6 @@ export function ChatComposer({
     element.style.height = "auto";
     element.style.height = composerHeight(element.scrollHeight) + "px";
   }, [text]);
-
-  useEffect(() => {
-    const settled = wasRunning.current && !running;
-    wasRunning.current = running;
-    if (!settled || queue.length === 0) return;
-    const [head] = queue;
-    setQueue((items) => items.slice(1));
-    onSend(head.text, head.attachments);
-  }, [running, queue, onSend]);
 
   const providers = new Set(
     (config.data?.providers ?? [])
@@ -168,19 +154,19 @@ export function ChatComposer({
       onSend(message, attachments);
       return;
     }
-    setLastSent(message);
-    setText("");
-    setAttachments([]);
-    writeValue(draftKey(session), "");
-    setDismissed(false);
-    if (running && sendMode === "queue") {
-      nextId.current += 1;
-      setQueue((items) => [
-        ...items,
-        { id: nextId.current, text: message, attachments },
-      ]);
+    function clearDraft() {
+      setLastSent(message);
+      setText("");
+      setAttachments([]);
+      if (readValue(draftKey(session)).trim() === message)
+        writeValue(draftKey(session), "");
+      setDismissed(false);
+    }
+    if (queue.shouldQueue(sendMode, message, attachments)) {
+      void queue.enqueue(message, attachments, clearDraft);
       return;
     }
+    clearDraft();
     onSend(message, attachments);
   }
 
@@ -277,14 +263,14 @@ export function ChatComposer({
       client={client}
       act={act}
       session={session}
-      busy={running || uploading || Boolean(queue.length)}
+      busy={running || uploading || Boolean(queue.items.length)}
       onChange={() => setAttachments([])}
     />
   );
   return (
     <form
       className="composer"
-      inert={submitting}
+      inert={submitting || queue.sending}
       onSubmit={(event) => {
         event.preventDefault();
         send();
@@ -318,9 +304,9 @@ export function ChatComposer({
           {uploading && <li role="status">{i18n.t("composer:uploading")}</li>}
         </ul>
       )}
-      {queue.length > 0 && (
+      {queue.items.length > 0 && (
         <ul className="composer-queue" aria-label={i18n.t("composer:queued")}>
-          {queue.map((item) => (
+          {queue.items.map((item) => (
             <li key={item.id}>
               <span>
                 {[item.text, ...item.attachments.map((file) => file.name)]
@@ -333,9 +319,7 @@ export function ChatComposer({
                 aria-label={i18n.t("composer:removeQueued", {
                   text: item.text,
                 })}
-                onClick={() =>
-                  setQueue((items) => items.filter((row) => row.id !== item.id))
-                }
+                onClick={() => void queue.remove(item.id)}
               >
                 <X size={13} aria-hidden="true" />
               </button>

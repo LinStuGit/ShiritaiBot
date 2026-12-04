@@ -7,6 +7,7 @@ import {
   runningSessions,
 } from "../../lib/sessions";
 import { draftKey, modelKey, writeValue } from "../../lib/composer";
+import { discardQueueDraft } from "../../hooks/useChatQueue";
 
 export function useThreadDirectory(
   client: ApiClient,
@@ -57,7 +58,8 @@ export function useThreadDirectory(
     await client.deleteWebChat(id);
     writeValue(draftKey(id), "");
     writeValue(modelKey(id), "");
-    for (const prefix of ["chat-outbox", "history"])
+    discardQueueDraft(id);
+    for (const prefix of ["chat-outbox", "chat-queue", "history"])
       cache.removeQueries({ queryKey: [prefix, id], exact: true });
     cache.setQueryData<WebChat[]>(["web-chats"], (rows) =>
       rows?.filter((row) => row.id !== id),

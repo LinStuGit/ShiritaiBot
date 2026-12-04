@@ -780,6 +780,12 @@ export interface ChatAttachment {
   size: number;
 }
 
+export interface QueuedChatMessage {
+  id: string;
+  text: string;
+  attachments: Pick<ChatAttachment, "id" | "name">[];
+}
+
 export interface ChatContextUsage {
   model: string;
   used: number;

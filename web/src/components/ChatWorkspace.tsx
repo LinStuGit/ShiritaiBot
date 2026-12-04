@@ -19,6 +19,7 @@ import { ChatComposer } from "./ChatComposer";
 import { NewChatComposer } from "../features/chat/NewChatComposer";
 import { ChatSidebar } from "./ChatSidebar";
 import { useChatOutbox } from "../hooks/useChatOutbox";
+import { discardQueueDraft } from "../hooks/useChatQueue";
 import { QueryErrorNotice } from "./QueryErrorNotice";
 import type { Action } from "../pages/common";
 import {
@@ -208,8 +209,9 @@ export function ChatWorkspace({
     onForgetSession(id);
     writeValue(draftKey(id), "");
     writeValue(modelKey(id), "");
-    cache.removeQueries({ queryKey: ["chat-outbox", id], exact: true });
-    cache.removeQueries({ queryKey: ["history", id], exact: true });
+    discardQueueDraft(id);
+    for (const prefix of ["chat-outbox", "chat-queue", "history"])
+      cache.removeQueries({ queryKey: [prefix, id], exact: true });
     cache.setQueryData<WebChat[]>(["web-chats"], (rows) =>
       rows?.filter((row) => row.id !== id),
     );

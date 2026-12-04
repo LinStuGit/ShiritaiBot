@@ -8,6 +8,12 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const onRealtime = useCallback(
     (event: RealtimeEvent) => {
+      if (event.kind === "chat_queue" && event.session) {
+        void queryClient.invalidateQueries({
+          queryKey: ["chat-queue", event.session],
+        });
+        return;
+      }
       if (event.kind === "task_plan" && event.session) {
         void queryClient.invalidateQueries({
           queryKey: ["task-plan", event.session],
