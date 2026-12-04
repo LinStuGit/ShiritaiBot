@@ -996,6 +996,14 @@ export const MEMORY_FIELDS: FieldSpec[] = [
     help: "fields:memory.inject_chars.help",
   },
   {
+    key: "chat_inject_chars",
+    label: "fields:memory.chat_inject_chars.label",
+    kind: "number",
+    min: 0,
+    max: 20000,
+    help: "fields:memory.chat_inject_chars.help",
+  },
+  {
     key: "extract",
     label: "fields:memory.extract.label",
     kind: "boolean",

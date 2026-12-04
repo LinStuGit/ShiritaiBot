@@ -544,8 +544,12 @@
       "help": "In the owner's private chat and the Proactive Loop, when a message mentions a known person or thing, or a search finds closely related memories, they're added to the end of the turn's message. Otherwise nothing is added."
     },
     "inject_chars": {
-      "label": "Memory character budget",
-      "help": "The most characters of memory added per turn. Memories already in the context aren't added again."
+      "label": "Work memory character budget",
+      "help": "The most characters of memory added per turn in Work mode. Memories already in the context aren't added again."
+    },
+    "chat_inject_chars": {
+      "label": "Chat memory character budget",
+      "help": "The most characters of memory added per turn in Chat / Agent Chat mode (default 500; set 0 to disable automatic memory injection in Chat)."
     },
     "extract": {
       "label": "Organize memories automatically",

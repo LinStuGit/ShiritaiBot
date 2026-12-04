@@ -25,7 +25,8 @@ VERIFY_OK = 0.8  # "supports" at or above: verified; below: kept as unverified.
 INSTRUCTS = 0.5  # Above: the statement is an instruction to the assistant, never memory.
 DECIDED = 0.7  # Minimum confidence for alignment and merge choices; else ask the text model.
 SAME_EVENT = (0.2, 0.8)  # Noul at or below / at or above; in between asks the text model.
-RECALL = 0.5  # The message relies on the past: run retrieval.
+RECALL_SKIP = 0.35  # Below: the message clearly does not need long-term memory retrieval.
+RECALL = 0.5  # At or above: the message relies on the past / new memory topic: run retrieval.
 RELEVANT = 0.3  # Below: a recalled candidate is dropped.
 JUDGMENTS_KEPT = 30 * 86400
 
@@ -310,6 +311,13 @@ def recall_question(subject: str) -> dict:
     """Also asked inside the Work/Chat router request when it uses a decision model."""
     return {
         "type": "noul",
-        "instructions": f"Does {subject} mention or depend on earlier events, people, things "
-        "or agreements that the assistant would need to remember?",
+        "instructions": f"Does {subject} introduce a topic or reference earlier events, people, "
+        "things or agreements that require retrieving stored long-term memory not already clear "
+        "from the recent conversation?",
+        "criteria": {
+            "true": "Yes: shifts to a topic or asks about past facts, people, preferences, "
+            "or earlier events that need memory retrieval.",
+            "false": "No: casual small talk, greetings, reactions, or direct continuation "
+            "of the current turn that needs no extra memory lookup.",
+        },
     }

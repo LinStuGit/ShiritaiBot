@@ -8,7 +8,7 @@ import math
 from shiritaibot.core import Context, fingerprint, now
 from shiritaibot.core.logs import describe_session, get_logger
 from shiritaibot.i18n import Text, join_list
-from shiritaibot.memory.judge import INSTRUCTS, RECALL, RELEVANT
+from shiritaibot.memory.judge import INSTRUCTS, RECALL, RECALL_SKIP, RELEVANT
 from shiritaibot.memory.longterm import (
     MemoryManager,
     is_live,
@@ -24,6 +24,8 @@ RRF_K = 60
 EVENT_HALF_LIFE = 90 * 86400
 # Below these, keyword and vector hits alone do not justify injecting anything.
 VECTOR_GATE, VECTOR_KEEP = 0.55, 0.4
+VECTOR_STRONG = 0.72
+CHAT_VECTOR_GATE = 0.68
 ASK_AGAIN = 7 * 86400
 RERANK = 20
 # Internal section IDs, in the order memories are shown.
@@ -35,14 +37,24 @@ class MemoryRecall:
         self.memory = memory
 
     async def candidates(
-        self, text: str, hint: float | None = None
+        self, text: str, hint: float | None = None, *, chat_mode: bool = False
     ) -> tuple[dict[str, float], set[str]]:
         """Fused scores, and refs that came from direct entity links (always kept).
 
-        `hint` is the decision model's P(the message relies on the past), when the router
-        already asked it; otherwise it is asked here if a decision model serves memory.
+        `hint` is the decision model's P(the message relies on the past / new topic needing memory),
+        when the router already asked it; otherwise it is asked here if a decision model serves memory.
         """
         memory = self.memory
+        if hint is None and memory.judge.available():
+            hint = await memory.judge.recall(text)
+
+        # Decision-model gate first: skip retrieval when the judge says no memory is needed.
+        if hint is not None:
+            if chat_mode and hint < RECALL:
+                return {}, set()
+            if not chat_mode and hint < RECALL_SKIP:
+                return {}, set()
+
         scores: dict[str, float] = {}
 
         def add(refs: list[str]) -> None:
@@ -62,21 +74,22 @@ class MemoryRecall:
         need = min(2, len(words))
         strong = [key for key, matched in hits if matched >= need]
         vectors = [(k, s) for k, s in await memory.vectors.search(text) if s >= VECTOR_KEEP]
-        if not linked and not strong and not any(s >= VECTOR_GATE for _, s in vectors):
-            # Skip asking the decision model when there is nothing in memory to fall back to.
-            has_fallback = bool(hits or vectors) or bool(
-                await memory.rows("SELECT 1 FROM mem_event WHERE status='active' LIMIT 1")
-            )
-            if not has_fallback:
+
+        if hint is not None and hint < RECALL:
+            # Uncertain band in Work mode (RECALL_SKIP <= hint < RECALL): require a strong signal.
+            if not linked and not any(s >= VECTOR_STRONG for _, s in vectors):
                 return {}, set()
-            # A decision model can still open the gate: "那件事后来怎么样了" names nothing.
-            if hint is None and memory.judge.available():
-                hint = await memory.judge.recall(text)
-            if hint is None or hint < RECALL:
+        elif hint is None:
+            # No decision model configured: apply stricter gating in Chat mode to avoid per-turn bloat.
+            if chat_mode:
+                if not linked and not any(s >= CHAT_VECTOR_GATE for _, s in vectors):
+                    return {}, set()
+            elif not linked and not strong and not any(s >= VECTOR_GATE for _, s in vectors):
                 return {}, set()
+
         add([key for key, matched in hits if matched >= 1][:10])
         add([key for key, _ in vectors][:10])
-        if not scores:
+        if not scores and hint is not None and hint >= RECALL:
             # Only the decision model saw a reference to the past: offer recent events and
             # let its rerank keep the relevant ones.
             rows = await memory.rows(
@@ -94,10 +107,13 @@ class MemoryRecall:
         hint: float | None = None,
         *,
         shared: bool = False,
+        chat_mode: bool = False,
     ) -> str:
         """The <memory> block for this turn, or an empty string."""
+        if budget <= 0:
+            return ""
         memory = self.memory
-        scores, pinned = await self.candidates(text, hint)
+        scores, pinned = await self.candidates(text, hint, chat_mode=chat_mode)
         if not scores:
             return ""
         items = await memory.load(list(scores))

@@ -470,6 +470,7 @@ class MemoryConfig(Model):
     # Long-term memory recall for owner Agent sessions and Proactive loops.
     inject: bool = True
     inject_chars: int = Field(default=1500, ge=200, le=20000)
+    chat_inject_chars: int = Field(default=500, ge=0, le=20000)
     # Automatic extraction from owner private chats and handled Proactive events.
     extract: bool = True
     extract_messages: int = Field(default=20, ge=2, le=200)

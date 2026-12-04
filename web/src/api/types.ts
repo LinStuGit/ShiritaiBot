@@ -288,6 +288,7 @@ export interface MemoryConfig {
   sessions: Record<string, string>;
   inject: boolean;
   inject_chars: number;
+  chat_inject_chars: number;
   extract: boolean;
   extract_messages: number;
   extract_idle_minutes: number;

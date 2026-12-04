@@ -976,15 +976,18 @@ class AgentRuntime:
                 blocks = [emotion_block] if emotion_block else []
                 shared_memory = cfg.shared_memory(ctx.memory_profile)
                 recall_hint = self.recall_hints.pop(ctx.turn, None)
-                if cfg.memory.inject and (private_memory or shared_memory):
+                chat_route = route in {"chat", "agent_chat"}
+                memory_budget = cfg.memory.chat_inject_chars if chat_route else cfg.memory.inject_chars
+                if cfg.memory.inject and memory_budget > 0 and (private_memory or shared_memory):
                     recall = MemoryRecall(self.memory_for(ctx.memory_profile))
                     blocks.append(
                         await recall.render(
                             ctx,
                             text,
-                            cfg.memory.inject_chars,
+                            memory_budget,
                             recall_hint,
                             shared=shared_memory,
+                            chat_mode=chat_route,
                         )
                     )
                 history_shown = dict(injected.get("history", {}))
