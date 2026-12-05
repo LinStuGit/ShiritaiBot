@@ -129,7 +129,9 @@ class FeedFormatter(logging.Formatter):
             "message": message,
         }
         if record.exc_info and record.exc_info[1] is not None:
-            entry["error"] = type(record.exc_info[1]).__name__
+            from shiritaibot.core.errors import describe_error  # core.errors imports this package
+
+            entry["error"] = describe_error(record.exc_info[1])
         return json.dumps(entry, ensure_ascii=False)
 
 

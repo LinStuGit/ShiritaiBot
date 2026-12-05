@@ -13,7 +13,7 @@
     "received": "收到 {emitted} 条 ShiritaiBot Devs 公告",
     "baseline": "已建立公告基线（seq={latest}），之后的新公告会通知",
     "seqReset": "公告服务的 seq 回退（{cursor} → {latest}），重新建立基线",
-    "failed": "获取公告失败（{name}：{brief}）"
+    "failed": "获取公告失败（{error}）"
   },
   "configInvalid": "公告插件配置无效：{fields}",
   "raised": "{reason}（ShiritaiBot Devs 公告，重要性提升至 {floor}）",

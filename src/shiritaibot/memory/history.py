@@ -11,6 +11,7 @@ import json
 from zoneinfo import ZoneInfo
 
 from shiritaibot.core import now
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import Text
 from shiritaibot.memory.longterm import keywords, tokenize_sync
@@ -124,7 +125,7 @@ class HistoryIndex:
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # Search falls back to the part already indexed.
-            log.warning(Text("memory.history.log.indexFailed", name=type(exc).__name__))
+            log.warning(Text("memory.history.log.indexFailed", name=describe_error(exc)))
 
     async def catch_up(self) -> None:
         """Bounded sync for a turn; a long backlog continues in the background."""

@@ -9,6 +9,7 @@ from shiritaibot.agent.commands import builtin_slash
 from shiritaibot.api.event import MessageEvent
 from shiritaibot.config import AdapterConfig, ConfigService
 from shiritaibot.core import ApprovalPort, Context, PublicError, RuntimePort, now
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import Text, t, use_locale
 
@@ -147,7 +148,7 @@ class Feishu:
             try:
                 await self.receive(message)
             except Exception as exc:
-                self.log.warning(Text("adapters.feishu.log.messageFailed", name=type(exc).__name__))
+                self.log.warning(Text("adapters.feishu.log.messageFailed", name=describe_error(exc)))
 
     def session_of(self, message: FeishuInbound) -> str:
         cfg = self.config

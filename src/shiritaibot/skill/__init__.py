@@ -19,6 +19,7 @@ import yaml
 
 from shiritaibot.config import SKILL_NAME
 from shiritaibot.core import PublicError
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import Text, active_locale, t
 from shiritaibot.plugin.core.packages import check_entries, extract_entries
@@ -146,7 +147,7 @@ class SkillManager:
                     entry["description"] = meta["description"].strip()
                     entry["license"] = str(meta.get("license", ""))
                 except PublicError as exc:
-                    entry["error"] = str(exc)
+                    entry["error"] = describe_error(exc)
                 except (OSError, UnicodeDecodeError):
                     entry["error"] = t("skills.unreadable")
                 result[directory.name] = entry

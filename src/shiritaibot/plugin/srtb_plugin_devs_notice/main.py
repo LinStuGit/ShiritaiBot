@@ -23,9 +23,9 @@ from shiritaibot.api import (
     ProactiveEvent,
     PublicError,
     Triage,
-    brief,
     hook,
 )
+from shiritaibot.core.errors import describe_error
 from shiritaibot.i18n import Text, t
 
 SOURCE = "devs_notice"
@@ -204,7 +204,7 @@ class DevsNoticePlugin(Plugin):
             try:
                 await self.sync_once()
             except Exception as exc:
-                self.logger.warning(Text("devsNotice.log.failed", name=type(exc).__name__, brief=brief(str(exc), 200)))
+                self.logger.warning(Text("devsNotice.log.failed", error=describe_error(exc)))
             await asyncio.sleep(self.settings.poll_seconds)
 
     @hook.on_proactive_judged()

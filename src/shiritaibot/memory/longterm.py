@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import jieba
 
 from shiritaibot.core import Context, PublicError, fingerprint, now
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import brief, get_logger
 from shiritaibot.i18n import Text, TranslatedDict, join_list, t
 from shiritaibot.memory.judge import MemoryJudge
@@ -1560,7 +1561,7 @@ class MemoryManager:
                 if isinstance(exc, PublicError):
                     log.warning(Text("memory.longterm.log.vectorsPaused", exc=exc, backoff=backoff))
                 else:
-                    log.error(Text("memory.longterm.log.vectorsError", name=type(exc).__name__), exc=exc)
+                    log.error(Text("memory.longterm.log.vectorsError", name=describe_error(exc)), exc=exc)
                 # Failing providers are retried on a timer, not on every new memory.
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 900)

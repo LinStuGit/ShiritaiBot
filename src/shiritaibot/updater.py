@@ -30,6 +30,7 @@ from typing import Any
 import httpx
 
 from shiritaibot.core import PublicError
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.core.process import run_process
 from shiritaibot.dependencies import RuntimeEnvironment
@@ -508,9 +509,9 @@ class Updater:
                 except Exception:
                     cleanup_stage = False
                     error = PublicError(
-                        "update.recoveryFailed", error=error, stage=stage
+                        "update.recoveryFailed", error=describe_error(error), stage=stage
                     )
-            message = str(error) if isinstance(error, PublicError) else t("update.failed", error=error)
+            message = describe_error(error) if isinstance(error, PublicError) else t("update.failed", error=describe_error(error))
             self.state = {**self.state, "phase": "failed", "message": message}
             self.output.append("✗ " + message)
             log.log(message)
@@ -616,7 +617,7 @@ class Updater:
                     await asyncio.to_thread(self.restore, backup, moves)
                 except OSError as recovery:
                     raise PublicError(
-                        "update.installerRecoveryFailed", error=error, recovery=recovery, stage=stage
+                        "update.installerRecoveryFailed", error=describe_error(error), recovery=describe_error(recovery), stage=stage
                     ) from recovery
                 if sync_started:
                     await asyncio.shield(self.sync(quiet=True))
@@ -626,7 +627,7 @@ class Updater:
             assert self.restart is not None
             self.restart()
         except Exception as error:
-            message = str(error) if isinstance(error, PublicError) else t("update.failed", error=error)
+            message = describe_error(error) if isinstance(error, PublicError) else t("update.failed", error=describe_error(error))
             self.state = {**self.state, "phase": "failed", "message": message}
             self.output.append("✗ " + message)
             log.log(message)
@@ -670,7 +671,7 @@ class Updater:
                 # git archive records the commit in the global pax header.
                 sha = archive.pax_headers.get("comment", "")
         except (tarfile.TarError, OSError) as error:
-            raise PublicError("update.archiveBroken", error=error) from None
+            raise PublicError("update.archiveBroken", error=describe_error(error)) from None
         entries = list(target.iterdir())
         if len(entries) != 1 or not entries[0].is_dir():
             raise PublicError("update.archiveLayout")

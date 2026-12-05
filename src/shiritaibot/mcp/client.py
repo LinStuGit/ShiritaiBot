@@ -19,6 +19,7 @@ from typing import Any, Awaitable, Callable, Coroutine
 import httpx
 
 from shiritaibot import __version__ as BOT_VERSION
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import Text, t
 
@@ -70,7 +71,7 @@ class StdioTransport(Transport):
                 **kwargs,
             )
         except (OSError, ValueError) as exc:
-            raise McpError(t("mcp.client.startFailed", name=type(exc).__name__)) from None
+            raise McpError(t("mcp.client.startFailed", name=describe_error(exc))) from None
         self.tasks = [
             asyncio.create_task(self._read()),
             asyncio.create_task(self._drain_stderr()),
@@ -165,7 +166,7 @@ class HttpTransport(Transport):
             request = self.client.build_request("POST", self.url, json=message, headers=headers)
             response = await self.client.send(request, stream=True)
         except httpx.HTTPError as exc:
-            raise McpError(t("mcp.client.connectFailed", name=type(exc).__name__)) from None
+            raise McpError(t("mcp.client.connectFailed", name=describe_error(exc))) from None
         if session := response.headers.get("mcp-session-id"):
             self.session_id = session
         if response.status_code >= 400:

@@ -39,6 +39,7 @@ from shiritaibot.api import (
     PublicError,
     brief,
 )
+from shiritaibot.core.errors import describe_error
 from shiritaibot.i18n import Text, join_list, t
 
 Security = Literal["ssl", "starttls", "none"]
@@ -388,14 +389,14 @@ class EmailPlugin(Plugin):
                 await self.sync_once()
             except Exception as exc:
                 # Server replies (e.g. "[AUTHENTICATIONFAILED] ...") carry no credentials.
-                self.logger.warning(Text("emailPlugin.log.failed", name=type(exc).__name__, brief=brief(str(exc), 300)))
+                self.logger.warning(Text("emailPlugin.log.failed", error=describe_error(exc)))
                 await self.context.emit(
                     ExternalEvent(
                         source="email",
                         kind="email.sync.failed",
                         dedup_key=f"sync:{type(exc).__name__}:{date.today().isoformat()}",
                         title=t("emailPlugin.event.failed"),
-                        payload={"error": type(exc).__name__},
+                        payload={"error": describe_error(exc)},
                     )
                 )
             await asyncio.sleep(self.settings.poll_seconds)

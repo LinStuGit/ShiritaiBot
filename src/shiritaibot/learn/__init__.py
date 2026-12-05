@@ -5,6 +5,7 @@ import os
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from shiritaibot.core.errors import describe_error
 from shiritaibot.i18n import Text, t
 from shiritaibot.plugin_api.base import (
     ExternalEvent,
@@ -206,14 +207,14 @@ class OneLearnPlugin(Plugin):
             try:
                 await self.sync_once()
             except Exception as exc:
-                self.context.logger.warning(Text("learn.log.syncFailed", name=type(exc).__name__))
+                self.context.logger.warning(Text("learn.log.syncFailed", name=describe_error(exc)))
                 await self.context.emit(
                     ExternalEvent(
                         source="learn",
                         kind="learn.sync.failed",
                         dedup_key="sync:" + type(exc).__name__,
                         title=t("learn.event.syncFailed"),
-                        payload={"error": type(exc).__name__},
+                        payload={"error": describe_error(exc)},
                     )
                 )
             await asyncio.sleep(interval)

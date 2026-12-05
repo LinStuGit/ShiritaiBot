@@ -13,7 +13,7 @@
     "received": "Received {emitted} ShiritaiBot Devs announcements",
     "baseline": "Set the announcement baseline (seq={latest}); newer announcements will be notified",
     "seqReset": "The announcement service's seq went back ({cursor} → {latest}); setting a new baseline",
-    "failed": "Couldn't get announcements ({name}: {brief})"
+    "failed": "Couldn't get announcements ({error})"
   },
   "configInvalid": "Invalid announcement plugin settings: {fields}",
   "raised": "{reason} (ShiritaiBot Devs announcement; importance raised to {floor})",

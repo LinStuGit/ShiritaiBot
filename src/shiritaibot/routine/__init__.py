@@ -9,6 +9,7 @@ from croniter import croniter
 from pydantic import AwareDatetime, Field, model_validator
 
 from shiritaibot.core import EVENT_TITLE_LIMIT, ExternalEvent, Model, PublicError, now, uid
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import brief, get_logger
 from shiritaibot.i18n import Text, join_list, t
 
@@ -257,8 +258,8 @@ class RoutineManager:
                     await self.prune(stamp)
                 delay = await self.tick()
             except Exception as exc:
-                log.error(Text("routine.log.schedulerError", name=type(exc).__name__), exc=exc)
-                await self.store.activity("scheduler.failed", type(exc).__name__)
+                log.error(Text("routine.log.schedulerError", name=describe_error(exc)), exc=exc)
+                await self.store.activity("scheduler.failed", describe_error(exc))
                 delay = 5
             try:
                 await asyncio.wait_for(self.wake.wait(), timeout=delay)

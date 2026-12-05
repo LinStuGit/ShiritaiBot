@@ -19,6 +19,7 @@
   "toolCalls_other": "，请求调用 {count} 个工具",
   "subscriptionModels": "无法获取 ChatGPT 套餐的模型列表，请检查授权和网络。",
   "allFailed": "所有候选模型调用失败，请检查 Provider 地址、凭据与模型名称",
+  "allFailedDetail": "所有候选模型调用失败：{failures}。请检查 Provider 地址、凭据与模型名称",
   "subscriptionLimit": "ChatGPT 套餐用量已达上限，请在 ChatGPT 用量设置中查看。",
   "embeddingFailed": "Embedding 调用失败，请检查 Provider 地址、凭据与模型名称",
   "contextTooLong": "候选模型调用失败，部分模型的估算上下文超过上限，请减少输入或调整模型上下文配置",

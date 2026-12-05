@@ -17,6 +17,7 @@ from shiritaibot.api import Context, Plugin, PluginSettings
 from shiritaibot.api.hook import tool_spec
 from shiritaibot.config import ConfigRevisionConflict, PluginConfig
 from shiritaibot.core import PublicError, uid
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.dependencies import RuntimeEnvironment, removed_builtin_plugin
 from shiritaibot.i18n import Text, join_list, t
@@ -304,7 +305,7 @@ class PluginManager:
             except Exception as exc:
                 # Keep code so a declaration can be fixed or a prepared environment activated.
                 if isinstance(exc, PublicError):
-                    self.errors[key] = str(exc)
+                    self.errors[key] = describe_error(exc)
                 log.error(Text("plugins.log.notLoaded", key=key, reason=self.errors.get(key, t("plugins.loadFailed"))))
             return await self.listing()
 
@@ -340,7 +341,7 @@ class PluginManager:
                 await self.dependencies.prepare()
                 log.log("plugins.log.depsUpdated")
             except PublicError as exc:
-                log.error(Text("plugins.log.depsCleanupRetry", exc=exc))
+                log.error(Text("plugins.log.depsCleanupRetry", exc=describe_error(exc)))
             return await self.listing()
 
     def _forget_modules(self, key: str, keep: str = "") -> None:
@@ -363,19 +364,19 @@ class PluginManager:
         except Exception as exc:
             # Never expose arbitrary exception text, which may contain plugin credentials.
             message = (
-                str(exc)
+                describe_error(exc)
                 if isinstance(exc, PublicError)
                 else t("plugins.missingModule", name=exc.name)
                 if isinstance(exc, ModuleNotFoundError)
                 and exc.name
                 and re.fullmatch(r"[A-Za-z_][\w.]{0,199}", exc.name)
-                else t("plugins.loadFailedNamed", name=type(exc).__name__)
+                else t("plugins.loadFailedNamed", name=describe_error(exc))
             )
             self.errors[key] = message
             log.error(Text("plugins.log.loadFailed", key=key, message=message))
             # Tracebacks may quote plugin settings, so they only appear at debug level.
             log.debug(Text("plugins.log.loadFailedDetail", key=key), exc=exc)
-            await self.store.activity("plugin.failed", f"{key}: {type(exc).__name__}")
+            await self.store.activity("plugin.failed", f"{key}: {describe_error(exc)}")
             raise
 
     async def _reload(self, key: str) -> None:
@@ -579,7 +580,7 @@ class PluginManager:
                 handler.func, options["description"], options["parameters"]
             )
         except ValueError as exc:
-            raise PublicError("plugins.toolSchemaInvalid", name=options['name'], exc=exc) from None
+            raise PublicError("plugins.toolSchemaInvalid", name=options['name'], exc=describe_error(exc)) from None
         method = handler.func
 
         async def call(ctx, args):

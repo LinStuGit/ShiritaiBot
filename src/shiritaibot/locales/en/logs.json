@@ -7,5 +7,8 @@
   "items_one": "{count} item",
   "items_other": "{count} items",
   "more": " and {count} more",
-  "separator": ", "
+  "separator": ", ",
+  "errorCause": "{error} (cause: {cause})",
+  "errorSeparator": "; ",
+  "errorMissingKey": "missing key {key}"
 }

@@ -49,6 +49,7 @@ from shiritaibot.core import (
     session_dir,
     uid,
 )
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.process import run_process
 from shiritaibot.i18n import Text, localize, normalize, t, use_locale
 from shiritaibot.llm.subscription import LOGIN_SECONDS
@@ -265,7 +266,13 @@ def create_app(
 
     @api.exception_handler(PublicError)
     async def public_error(request, exc):
-        return JSONResponse(status_code=400, content={"detail": str(exc)})
+        return JSONResponse(status_code=400, content={"detail": describe_error(exc)})
+
+    @api.exception_handler(Exception)
+    async def unexpected_error(request, exc):
+        # Starlette still re-raises after this, so the traceback reaches the log as before;
+        # the WebUI gets a readable reason instead of a bare "Internal Server Error".
+        return JSONResponse(status_code=500, content={"detail": describe_error(exc)})
 
     @api.exception_handler(RequestValidationError)
     async def validation_error(request, exc):

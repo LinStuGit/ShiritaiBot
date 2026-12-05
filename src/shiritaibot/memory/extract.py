@@ -19,6 +19,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from shiritaibot.core import PublicError, canonical, model_usage_session, now, record_usage_for
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import brief, describe_session, get_logger
 from shiritaibot.i18n import Text, join_list, t
 from shiritaibot.memory.judge import DECIDED, GATE_SKIP, SAME_EVENT
@@ -241,12 +242,12 @@ class MemoryExtractor:
                     job.update(
                         attempts=attempts,
                         retry_at=stamp + min(3600, 60 * 2**attempts),
-                        error=type(exc).__name__,
+                        error=describe_error(exc),
                         status="failed" if attempts >= MAX_ATTEMPTS else "pending",
                     )
                     await self.store.put("memory_extract", job["id"], job)
                     log.warning(
-                        t("memory.extract.log.eventFailed", name=type(exc).__name__)
+                        t("memory.extract.log.eventFailed", name=describe_error(exc))
                         + (t("memory.extract.log.gaveUp") if attempts >= MAX_ATTEMPTS else t("memory.extract.log.retryLater", attempts=attempts)),
                         Text("memory.extract.log.eventTag", value=job['event'][:8]),
                     )
@@ -264,7 +265,7 @@ class MemoryExtractor:
                     delay = min(3600, delay * 2)
                     self.backoff[session] = (stamp + delay, delay)
                     log.warning(
-                        Text("memory.extract.log.sessionFailed", name=type(exc).__name__, delay=delay),
+                        Text("memory.extract.log.sessionFailed", name=describe_error(exc), delay=delay),
                         describe_session(session),
                     )
 
@@ -274,7 +275,7 @@ class MemoryExtractor:
             try:
                 await self.tick()
             except Exception as exc:
-                log.error(Text("memory.extract.log.loopError", name=type(exc).__name__), exc=exc)
+                log.error(Text("memory.extract.log.loopError", name=describe_error(exc)), exc=exc)
             try:
                 await asyncio.wait_for(self.wake.wait(), timeout=30)
             except TimeoutError:

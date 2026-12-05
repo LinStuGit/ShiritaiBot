@@ -37,6 +37,7 @@ from shiritaibot.core import (
     record_usage_for,
     uid,
 )
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import Logger, brief, describe_session, get_logger
 from shiritaibot.core.text import clip_image_text
 from shiritaibot.i18n import Locale, Text, normalize, t, use_locale
@@ -373,9 +374,9 @@ class SessionActor:
                     if task and task.cancelling():
                         raise
                 except Exception as exc:
-                    loop_logger(ctx).error(Text("agent.log.sessionError", name=type(exc).__name__), exc=exc)
+                    loop_logger(ctx).error(Text("agent.log.sessionError", name=describe_error(exc)), exc=exc)
                     await self.runtime.store.activity(
-                        "actor.failed", type(exc).__name__, self.session
+                        "actor.failed", describe_error(exc), self.session
                     )
                 finally:
                     self.current = None
@@ -605,7 +606,7 @@ class AgentRuntime:
                 verdicts=verdicts,
             )
         except Exception as exc:  # A missing hint must never cost the turn.
-            loop_logger(ctx).warning(Text("agent.log.historyHintFailed", name=type(exc).__name__))
+            loop_logger(ctx).warning(Text("agent.log.historyHintFailed", name=describe_error(exc)))
             return ""
         shown.update((str(seq), ctx.turn) for seq in seqs)
         return block
@@ -677,9 +678,9 @@ class AgentRuntime:
             )
         except Exception as exc:
             loop_logger(ctx).warning(
-                Text("agent.log.routerFailed", name=type(exc).__name__)
+                Text("agent.log.routerFailed", name=describe_error(exc))
             )
-            await self.store.activity("router.failed", type(exc).__name__, ctx.session)
+            await self.store.activity("router.failed", describe_error(exc), ctx.session)
             return "agent"
         answer = reply.text.strip().lower()
         route = "agent_chat" if "chat" in answer and "work" not in answer else "agent"
@@ -1400,7 +1401,7 @@ class AgentRuntime:
                 raise
             except Exception as exc:
                 body["status"] = TurnState.FAILED
-                log.warning(Text("agent.log.turnFailed", error=type(exc).__name__))
+                log.warning(Text("agent.log.turnFailed", error=describe_error(exc)))
                 final = t("agent.execution.wrapFailed")
             await append({"role": "assistant", "content": final})
             if ctx.group_wake and self.deliver_group_reply:
@@ -1426,13 +1427,14 @@ class AgentRuntime:
             await self.deliver(execution_session, error)
         except Exception as exc:
             body["status"] = "failed"
-            error = (
-                str(exc) if isinstance(exc, PublicError) else t("agent.turnFailed", name=type(exc).__name__)
-            )
             log.error(
-                Text("agent.log.turnFailed", error=error),
+                Text("agent.log.turnFailed", error=describe_error(exc)),
                 exc=None if isinstance(exc, (PublicError, TimeoutError)) else exc,
             )
+            # The reply may land in a group chat: keep the error, its code and the provider's
+            # detail, but not the request endpoint (that stays in the log line above).
+            reason = describe_error(exc, endpoint=False)
+            error = reason if isinstance(exc, PublicError) else t("agent.turnFailed", name=reason)
             if actor is None:
                 return None
             await append({"role": "assistant", "content": error})

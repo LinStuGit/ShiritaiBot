@@ -13,6 +13,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from shiritaibot.core import PublicError, now
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import Text
 from shiritaibot.knowledge.extract import chunk_sections, extract
@@ -422,7 +423,7 @@ class KnowledgeBase:
                 if isinstance(exc, PublicError):
                     log.warning(Text("knowledge.log.vectorsPaused", exc=exc, backoff=backoff))
                 else:
-                    log.error(Text("knowledge.log.vectorsError", name=type(exc).__name__), exc=exc)
+                    log.error(Text("knowledge.log.vectorsError", name=describe_error(exc)), exc=exc)
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 900)
                 continue

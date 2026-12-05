@@ -18,6 +18,7 @@ import httpx
 
 from shiritaibot.adapters.onebot11 import qq_download_url
 from shiritaibot.core import PublicError, canonical
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.core.text import IMAGE_REF
 from shiritaibot.i18n import DEFAULT_LOCALE, Text, active_locale, t
@@ -198,7 +199,7 @@ class ImageResolver:
             log.warning(
                 Text(
                     "llm.media.log.downloadFailed",
-                    name=type(exc).__name__,
+                    name=describe_error(exc),
                     status=f" HTTP {status}" if status else "",
                     url=url[:200],
                 )
@@ -246,7 +247,7 @@ class ImageResolver:
                 settings=self.cfg,
             )
         except PublicError as exc:
-            log.warning(Text("llm.media.log.captionFailed", exc=exc), "vision")
+            log.warning(Text("llm.media.log.captionFailed", exc=describe_error(exc)), "vision")
             return None
         text = " ".join(reply.text.split())[:1000]
         if text:

@@ -7,6 +7,7 @@ import asyncio
 from shiritaibot.api.event import MessageEvent
 from shiritaibot.app import Application
 from shiritaibot.core import Context, PublicError
+from shiritaibot.core.errors import describe_error
 from shiritaibot.i18n import t, use_locale
 from shiritaibot.plugin.core.hooks import builtin_control
 from shiritaibot.store import web_input_text
@@ -96,7 +97,7 @@ class WebInbox:
                         await self.dispatch(row)
                     except Exception as exc:
                         with use_locale(row["payload"]["locale"]):
-                            notice = str(exc) if isinstance(exc, PublicError) else t("web.chatDispatchFailed")
+                            notice = describe_error(exc) if isinstance(exc, PublicError) else t("web.chatDispatchFailed")
                         await self.store.fail_web_receipt(row, notice)
                     self.app.bus.emit({"kind": "chat_queue", "session": session})
             await runtime.web_queue_wake.wait()

@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from shiritaibot.config import HeartflowConfig
 from shiritaibot.core import Context, canonical, now, record_usage_for, uid
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import Text, t
 from shiritaibot.proactive import quiet_hours
@@ -316,7 +317,7 @@ class Heartflow:
                 try:
                     tense = bool(await self.runtime.emotion.context(ctx, cfg))
                 except Exception as exc:
-                    log.debug(Text("adapters.heartflow.log.moodFailed", name=type(exc).__name__), session)
+                    log.debug(Text("adapters.heartflow.log.moodFailed", name=describe_error(exc)), session)
             if not self.valid(session, obs.id):
                 return
             with record_usage_for(session):
@@ -347,7 +348,7 @@ class Heartflow:
             elif reply:
                 await self.enqueue(session, reply, observation=obs)
         except Exception as exc:
-            log.debug(Text("adapters.heartflow.log.skipped", name=type(exc).__name__), session)
+            log.debug(Text("adapters.heartflow.log.skipped", name=describe_error(exc)), session)
 
     def settled(self, session: str, row: dict) -> None:
         group = self.groups.get(session)

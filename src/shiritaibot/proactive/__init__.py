@@ -25,6 +25,7 @@ from shiritaibot.core import (
     now,
     record_usage_for,
 )
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import brief, get_logger
 from shiritaibot.i18n import Text, TranslatedDict, localize, t
 from shiritaibot.memory.judge import remember_question
@@ -370,7 +371,7 @@ class ProactiveEngine:
                 return decision
             except Exception as exc:
                 log.warning(
-                    t("proactive.log.triageInvalid", name=type(exc).__name__)
+                    t("proactive.log.triageInvalid", name=describe_error(exc))
                     + (t("proactive.log.retrying") if attempt == 0 else t("proactive.log.fallback"))
                 )
                 messages.append(
@@ -590,7 +591,7 @@ class ProactiveEngine:
             if await self.runtime.submit(ctx, prompt) == "ignored":
                 raise PublicError("proactive.taskSessionGone")
         except Exception as exc:
-            event_log(key).error(Text("proactive.log.agentFailed", name=type(exc).__name__), exc=exc)
+            event_log(key).error(Text("proactive.log.agentFailed", name=describe_error(exc)), exc=exc)
             await self.finish(row, "", failed=True)
 
     async def task_context(self, row: dict) -> Context | None:
@@ -692,7 +693,7 @@ class ProactiveEngine:
                             t("proactive.needsOwner", reason=active[0]['reason'])
                         )
                     except Exception as exc:
-                        log.warning(Text("proactive.log.promptFailed", name=type(exc).__name__))
+                        log.warning(Text("proactive.log.promptFailed", name=describe_error(exc)))
                         continue
                 expires = max(row["expires_at"] for row in active)
                 if expires != until:
@@ -780,7 +781,7 @@ class ProactiveEngine:
             try:
                 await self.memory_sink(row)
             except Exception as exc:
-                event_log(row["id"]).warning(Text("proactive.log.memoryFailed", name=type(exc).__name__))
+                event_log(row["id"]).warning(Text("proactive.log.memoryFailed", name=describe_error(exc)))
         self.wake.set()
 
     async def tick(self) -> None:
@@ -862,9 +863,9 @@ class ProactiveEngine:
                 if not scoped:
                     raise
                 for note in notes:
-                    note.update(status="failed", reason=str(exc))
+                    note.update(status="failed", reason=describe_error(exc))
                     await self.store.put("notification", note["id"], note)
-                    await self.short_term.record(note["id"], "failed", str(exc))
+                    await self.short_term.record(note["id"], "failed", describe_error(exc))
                 continue
             for note in notes:
                 note["status"] = "sent"
@@ -883,9 +884,9 @@ class ProactiveEngine:
                 try:
                     await handler(source, text)
                 except Exception as exc:
-                    log.warning(Text("proactive.log.channelFailed", plugin=plugin, name=type(exc).__name__))
+                    log.warning(Text("proactive.log.channelFailed", plugin=plugin, name=describe_error(exc)))
                     await self.store.activity(
-                        "notify.channel_failed", f"{plugin}: {type(exc).__name__}"
+                        "notify.channel_failed", f"{plugin}: {describe_error(exc)}"
                     )
 
     async def run(self) -> None:
@@ -894,8 +895,8 @@ class ProactiveEngine:
             try:
                 await self.tick()
             except Exception as exc:
-                log.error(Text("proactive.log.loopError", name=type(exc).__name__), exc=exc)
-                await self.store.activity("proactive.failed", type(exc).__name__)
+                log.error(Text("proactive.log.loopError", name=describe_error(exc)), exc=exc)
+                await self.store.activity("proactive.failed", describe_error(exc))
             try:
                 await asyncio.wait_for(self.wake.wait(), timeout=10)
             except TimeoutError:

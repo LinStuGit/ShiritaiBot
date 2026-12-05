@@ -28,6 +28,7 @@ from shiritaibot.api.event import (
 from shiritaibot.api.hook import FILTERS, HANDLERS, MessageType, Names, Permission, Platform
 from shiritaibot.config import is_feishu_session, is_qq_official_session
 from shiritaibot.core import Context, PublicError, uid
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import brief, get_logger
 from shiritaibot.i18n import Text, t
 
@@ -261,13 +262,13 @@ class HookBus:
         task.add_done_callback(self.tasks.discard)
 
     async def _failed(self, handler: Handler, exc: BaseException) -> None:
-        what = t("plugins.hooks.timeout") if isinstance(exc, TimeoutError) else t("plugins.hooks.failed", name=type(exc).__name__)
+        what = t("plugins.hooks.timeout") if isinstance(exc, TimeoutError) else t("plugins.hooks.failed", name=describe_error(exc))
         log.warning(
             Text("plugins.log.handler", plugin=handler.plugin, kind=handler.kind, name=handler.name, what=what),
             exc=None if isinstance(exc, (TimeoutError, PublicError)) else exc,
         )
         await self.store.activity(
-            "plugin.hook_failed", f"{handler.plugin}.{handler.name}: {type(exc).__name__}"
+            "plugin.hook_failed", f"{handler.plugin}.{handler.name}: {describe_error(exc)}"
         )
 
     async def invoke(self, handler: Handler, seconds: float, *args) -> bool:
@@ -364,7 +365,7 @@ class HookBus:
             await event.send(str(exc))
         except Exception as exc:
             await self._failed(handler, exc)
-            await event.send(t("plugins.hooks.commandFailed", name=type(exc).__name__))
+            await event.send(t("plugins.hooks.commandFailed", name=describe_error(exc, endpoint=False)))
 
     def bind_sender(self, event: MessageEvent, record: str | None = None) -> None:
         async def sender(text: str) -> None:

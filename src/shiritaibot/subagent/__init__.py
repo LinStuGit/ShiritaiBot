@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from shiritaibot.subagent.native import NativeRunner
 
 from shiritaibot.core import NEEDS_INPUT, Context, ExternalEvent, PublicError, uid
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import brief, get_logger
 from shiritaibot.core.process import run_process
 
@@ -609,10 +610,10 @@ class SubagentManager:
             log.log(Text("subagent.log.cancelled", id=config.id), key[:8])
             raise
         except Exception as exc:
-            row.update(status="failed", error=type(exc).__name__)
+            row.update(status="failed", error=describe_error(exc))
             if isinstance(exc, PublicError):
-                row["result"] = str(exc)
-            log.error(Text("subagent.log.failed", id=config.id, name=type(exc).__name__), key[:8])
+                row["result"] = describe_error(exc)
+            log.error(Text("subagent.log.failed", id=config.id, name=describe_error(exc)), key[:8])
         finally:
             status = row["status"]
             if status in {"completed", "failed", "needs_input"} and "error" not in row:

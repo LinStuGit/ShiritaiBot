@@ -35,6 +35,7 @@ import yaml
 from jsonschema import Draft202012Validator
 
 from shiritaibot import __version__
+from shiritaibot.core.errors import describe_error
 from shiritaibot.i18n import DEFAULT_LOCALE, is_locale_map, pick, t
 
 TYPES = {
@@ -326,9 +327,9 @@ def read_manifest(directory: Path) -> dict:
     try:
         entry.update(read_v2(directory) if entry["api"] == 2 else read_v1(directory))
     except ManifestError as exc:
-        entry["error"] = t("plugins.manifest.invalid", exc=exc)
+        entry["error"] = t("plugins.manifest.invalid", exc=describe_error(exc))
     except (OSError, ValueError, yaml.YAMLError) as exc:
-        entry["error"] = t("plugins.manifest.invalidNamed", name=type(exc).__name__)
+        entry["error"] = t("plugins.manifest.invalidNamed", name=describe_error(exc))
     except Exception:
         entry["error"] = t("plugins.manifest.schemaInvalid")
     return entry

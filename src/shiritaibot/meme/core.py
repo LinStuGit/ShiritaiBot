@@ -18,6 +18,7 @@ import httpx
 from shiritaibot.adapters.onebot11 import qq_download_url
 from shiritaibot.config import meme_description
 from shiritaibot.core import PublicError, now
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import Text, t
 from shiritaibot.llm.media import image_part, model_image, sniff
@@ -57,7 +58,7 @@ async def download(client: httpx.AsyncClient, url: str) -> bytes | None:
                     return None
                 chunks.append(chunk)
     except httpx.HTTPError as exc:
-        log.debug(Text("memes.log.downloadFailed", name=type(exc).__name__))
+        log.debug(Text("memes.log.downloadFailed", name=describe_error(exc)))
         return None
     data = b"".join(chunks)
     return data if sniff(data) else None
@@ -384,7 +385,7 @@ class MemeCore:
                 if isinstance(exc, PublicError):
                     log.warning(Text("memes.log.vectorsPaused", exc=exc, backoff=backoff))
                 else:
-                    log.error(Text("memes.log.vectorsError", name=type(exc).__name__), exc=exc)
+                    log.error(Text("memes.log.vectorsError", name=describe_error(exc)), exc=exc)
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 900)
                 continue

@@ -21,6 +21,7 @@ from shiritaibot.core import (
     turn_context_usage,
     uid,
 )
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import Text, t
 from shiritaibot.llm.media import ImageResolver
@@ -473,10 +474,8 @@ def parse_reply(protocol: str, model: str, data: dict, *, opaque_key: str | None
 
 
 def failure(provider_id: str, exc: Exception) -> str:
-    """Activity detail for a failed call; the status code tells a bad path from a bad key."""
-    if isinstance(exc, httpx.HTTPStatusError):
-        return f"{provider_id}: HTTP {exc.response.status_code}"
-    return f"{provider_id}: {type(exc).__name__}"
+    """Log/activity detail for a failed call: status, endpoint and the provider's own message."""
+    return f"{provider_id}: {describe_error(exc, limit=400)}"
 
 
 def context_rejected(exc: Exception) -> bool:
@@ -894,6 +893,7 @@ class ProviderManager:
             images = None
         context_skipped = decision_only = False
         subscription_error = ""
+        failures: list[str] = []
         for model_id in candidates:
             model = next((m for m in cfg.models if m.id == model_id and m.enabled), None)
             provider = next(
@@ -1027,11 +1027,14 @@ class ProviderManager:
                     self.subscriptions.mark_limit(provider.id)
                     subscription_error = t("llm.subscriptionLimit")
                 await self._record_call(model, provider.protocol, "failed", scope=scope)
+                detail = failure(provider.id, exc)
+                # This summary can reach group chats; provider, model and endpoint stay in the log.
+                failures.append(describe_error(exc, limit=300, endpoint=False))
                 log.warning(
-                    Text("llm.log.candidateFailed", display_name=model.display_name, failure=failure(provider.id, exc)),
+                    Text("llm.log.candidateFailed", display_name=model.display_name, failure=detail),
                     route,
                 )
-                await self.store.activity("provider.failed", failure(provider.id, exc))
+                await self.store.activity("provider.failed", detail)
                 self.record_failure(provider.id)
         if subscription_error:
             raise SubscriptionError(subscription_error)
@@ -1043,6 +1046,9 @@ class ProviderManager:
             raise PublicError(
                 "llm.decisionOnly", route=route
             )
+        if failures:
+            # Say why each candidate failed; the generic hint alone sends everyone back to the code.
+            raise PublicError("llm.allFailedDetail", failures=t("logs.errorSeparator").join(failures))
         raise PublicError("llm.allFailed")
 
     def embedding_model(self, settings=None, route: str = "embedding"):

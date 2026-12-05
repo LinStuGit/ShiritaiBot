@@ -36,6 +36,7 @@ from shiritaibot.core import (
     now,
     uid,
 )
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import brief, get_logger
 from shiritaibot.core.text import clean_outbound, clip_image_text
 from shiritaibot.i18n import Text, t, use_locale
@@ -342,9 +343,9 @@ class OneBot:
             try:
                 await self.sink(self, data)
             except Exception as exc:
-                self.log.error(Text("adapters.log.eventFailed", name=type(exc).__name__), exc=exc)
+                self.log.error(Text("adapters.log.eventFailed", name=describe_error(exc)), exc=exc)
                 await self.store.activity(
-                    "adapter.event_failed", f"{self.config.id}: {type(exc).__name__}"
+                    "adapter.event_failed", f"{self.config.id}: {describe_error(exc)}"
                 )
 
     async def identify(self) -> None:
@@ -403,11 +404,11 @@ class OneBot:
                 raise
             except Exception as exc:
                 # Only the first failure of a reconnect streak is a warning; retries stay quiet.
-                message = t("adapters.reconnect", name=type(exc).__name__, count=delay)
+                message = t("adapters.reconnect", name=describe_error(exc), count=delay)
                 (self.log.debug if warned else self.log.warning)(message)
                 warned = True
                 await self.store.activity(
-                    "adapter.disconnected", f"{self.config.id}: {type(exc).__name__}"
+                    "adapter.disconnected", f"{self.config.id}: {describe_error(exc)}"
                 )
                 await self.try_auto_start()
             finally:
@@ -443,9 +444,9 @@ class OneBot:
             await self.store.activity("adapter.autostart", f"{self.config.id}: {command[0]}")
         except Exception as exc:
             # Usually a missing path or a launcher that needs elevation and cannot ask for it.
-            self.log.warning(Text("adapters.log.autoStartFailed", name=type(exc).__name__, exc=exc))
+            self.log.warning(Text("adapters.log.autoStartFailed", name=describe_error(exc), exc=exc))
             await self.store.activity(
-                "adapter.autostart_failed", f"{self.config.id}: {type(exc).__name__}"
+                "adapter.autostart_failed", f"{self.config.id}: {describe_error(exc)}"
             )
 
 
@@ -802,7 +803,7 @@ class AdapterHub:
                         ),
                     )
                 except PublicError as exc:
-                    bot.log.warning(Text("adapters.log.approvalFailed", exc=exc), where)
+                    bot.log.warning(Text("adapters.log.approvalFailed", exc=describe_error(exc)), where)
                     await self.enqueue(session, str(exc))
                 return
             if await self.permissions.menu.reply(session, text, approver=approver):
@@ -895,7 +896,7 @@ class AdapterHub:
                 Context(session, user, "chat", group=True, interject=True), prompt
             )
         except Exception as exc:
-            get_logger("adapters.log.groupSource").debug(Text("adapters.log.interjectFailed", name=type(exc).__name__))
+            get_logger("adapters.log.groupSource").debug(Text("adapters.log.interjectFailed", name=describe_error(exc)))
 
     async def request(self, bot: OneBot, event: dict) -> None:
         kind, flag = event.get("request_type"), str(event.get("flag", ""))
@@ -1193,7 +1194,7 @@ class AdapterHub:
             row["status"] = "pending"
             await self.store.put("outbox", row["id"], row, row["scope"])
         except Exception as exc:
-            reason = str(exc) if isinstance(exc, PublicError) else type(exc).__name__
+            reason = describe_error(exc)
             bot.log.warning(Text("adapters.log.unconfirmed", reason=reason), where)
         else:
             row.update(status="sent", receipt=receipt)
@@ -1214,7 +1215,7 @@ class AdapterHub:
                         memory_profile=row["memory_profile"],
                     )
                 except Exception as exc:
-                    bot.log.warning(Text("adapters.log.interjectHistoryFailed", name=type(exc).__name__), where)
+                    bot.log.warning(Text("adapters.log.interjectHistoryFailed", name=describe_error(exc)), where)
             bot.log.debug(Text("adapters.log.sent", brief=brief(row['text'], 80)), where)
             await self.record_sent_group(
                 bot.self_id, row, kind, enabled=self.config.value.group_context.enabled
@@ -1247,9 +1248,9 @@ class AdapterHub:
             if not isinstance(exc, QQOfficialSendError) or not exc.uncertain:
                 row["status"] = "failed"
                 await self.store.put("outbox", row["id"], row, row["scope"])
-            bot.log.warning(Text("adapters.log.officialFailed", exc=exc), row["scope"])
+            bot.log.warning(Text("adapters.log.officialFailed", exc=describe_error(exc)), row["scope"])
         except Exception as exc:
-            bot.log.warning(Text("adapters.log.officialUnconfirmed", name=type(exc).__name__), row["scope"])
+            bot.log.warning(Text("adapters.log.officialUnconfirmed", name=describe_error(exc)), row["scope"])
         else:
             row.update(status="sent", receipt=receipt)
             row.pop("image", None)
@@ -1274,7 +1275,7 @@ class AdapterHub:
             )
         except Exception as exc:
             get_logger(row["scope"].split(":", 2)[1]).warning(
-                Text("adapters.log.groupContextFailed", name=type(exc).__name__)
+                Text("adapters.log.groupContextFailed", name=describe_error(exc))
             )
 
     def current_feishu_delivery(self, row: dict) -> bool:
@@ -1309,9 +1310,9 @@ class AdapterHub:
             if not exc.uncertain:
                 row["status"] = "pending" if exc.code == "not_connected" else "failed"
                 await self.store.put("outbox", row["id"], row, row["scope"])
-            bot.log.warning(str(exc))
+            bot.log.warning(describe_error(exc))
         except Exception as exc:
-            bot.log.warning(Text("adapters.log.feishuUnconfirmed", name=type(exc).__name__))
+            bot.log.warning(Text("adapters.log.feishuUnconfirmed", name=describe_error(exc)))
         else:
             row.update(status="sent", receipt=receipt)
             row.pop("image", None)

@@ -22,6 +22,7 @@ from shiritaibot.config import (
     is_qq_official_session,
 )
 from shiritaibot.core import Context, Model, PublicError, Tool, canonical, fingerprint, now, uid
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import brief, describe_session, get_logger
 from shiritaibot.i18n import Text, t
 from shiritaibot.prompts import prompt as prompt_text
@@ -311,7 +312,7 @@ class Permissions:
             await self.store.put("approval", key, body, ctx.session)
             raise
         except PublicError as exc:
-            body.update(status="denied", reason=t("approvals.autoFailedError", exc=exc))
+            body.update(status="denied", reason=t("approvals.autoFailedError", exc=describe_error(exc)))
         except Exception:
             body.update(status="denied", reason=t("approvals.autoFailed"))
         await self.store.put("approval", key, body, ctx.session)

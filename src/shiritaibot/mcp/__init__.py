@@ -16,6 +16,7 @@ from jsonschema import Draft202012Validator
 
 from shiritaibot.config import McpServerConfig
 from shiritaibot.core import PublicError, Tool
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import Text, t
 
@@ -119,7 +120,7 @@ class McpManager:
             await client.close()
             server.status = "error"
             server.error = (
-                str(exc) if isinstance(exc, McpError) else t("mcp.connectFailed", name=type(exc).__name__)
+                str(exc) if isinstance(exc, McpError) else t("mcp.connectFailed", name=describe_error(exc))
             )
             log.error(Text("mcp.log.connectFailed", id=cfg.id, error=server.error))
             if not isinstance(exc, Exception):
@@ -186,7 +187,7 @@ class McpManager:
                 self._register(server, await server.client.list_tools())
                 log.log(Text("mcp.log.toolsUpdated", id=server.cfg.id, count=len(server.tools)))
             except McpError as exc:
-                log.warning(Text("mcp.log.refreshFailed", id=server.cfg.id, exc=exc))
+                log.warning(Text("mcp.log.refreshFailed", id=server.cfg.id, exc=describe_error(exc)))
 
     def _handler(self, server: McpServer, original: str):
         async def call(ctx, args):

@@ -16,6 +16,7 @@ from shiritaibot.core import (
     record_usage_for,
     uid,
 )
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import describe_session, get_logger
 from shiritaibot.core.text import redact_secrets
 from shiritaibot.i18n import Text, t
@@ -102,17 +103,17 @@ class ToolRegistry:
         except (ValidationError, json.JSONDecodeError):
             return canonical({"error": t("tools.schemaInvalidShort")})
         except PublicError as exc:
-            return canonical({"error": str(exc)})
+            return canonical({"error": describe_error(exc)})
         except TimeoutError:
             return canonical({"error": t("tools.timeout")})
         except Exception as exc:
             log.error(
-                Text("tools.log.raised", name=name, name2=type(exc).__name__),
+                Text("tools.log.raised", name=name, name2=describe_error(exc)),
                 describe_session(ctx.session),
                 exc=exc,
             )
-            await self.store.activity("tool.failed", f"{name}: {type(exc).__name__}", ctx.session)
-            return canonical({"error": t("tools.failed", name=type(exc).__name__)})
+            await self.store.activity("tool.failed", f"{name}: {describe_error(exc)}", ctx.session)
+            return canonical({"error": t("tools.failed", name=describe_error(exc))})
 
 
 INLINE_CHARS = 8000

@@ -13,6 +13,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from shiritaibot.core import PublicError, now
+from shiritaibot.core.errors import describe_error
 from shiritaibot.i18n import Text, t
 
 TOKEN_URL = "https://bots.qq.com/app/getAppAccessToken"
@@ -189,7 +190,7 @@ class QQOfficial:
             try:
                 await self.access_token()
             except (PublicError, httpx.HTTPError) as exc:
-                message = str(exc) if isinstance(exc, PublicError) else type(exc).__name__
+                message = describe_error(exc)
                 if self.diagnostic != message:
                     self.log.warning(message)
                 self.diagnostic, self.status = message, "error"
@@ -212,7 +213,7 @@ class QQOfficial:
                             await self.sink(self, message)
                         except Exception as exc:
                             self.log.error(
-                                Text("adapters.qqOfficial.log.messageFailed", name=type(exc).__name__), exc=exc
+                                Text("adapters.qqOfficial.log.messageFailed", name=describe_error(exc)), exc=exc
                             )
             finally:
                 self.client, self.status = None, "disconnected"
@@ -258,7 +259,7 @@ class QQOfficial:
                 json=payload,
             )
         except httpx.HTTPError as exc:
-            raise QQOfficialSendError(type(exc).__name__, uncertain=sends_message) from None
+            raise QQOfficialSendError(describe_error(exc), uncertain=sends_message) from None
         try:
             data = response.json()
         except ValueError:

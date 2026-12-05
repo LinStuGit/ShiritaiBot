@@ -30,6 +30,7 @@ from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.utils import parse_sdist_filename, parse_wheel_filename
 
 from shiritaibot.core import PublicError
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.process import run_process
 from shiritaibot.i18n import t
 
@@ -416,7 +417,7 @@ class RuntimeEnvironment:
                     declarations[key] = declaration
             except (PublicError, ValueError, TypeError, AttributeError) as exc:
                 errors[key] = (
-                    t("dependencies.pluginInvalid", key=key, value=exc if isinstance(exc, PublicError) else type(exc).__name__)
+                    t("dependencies.pluginInvalid", key=key, value=describe_error(exc))
                 )
         signature = hashlib.sha256(
             json.dumps(
@@ -547,7 +548,7 @@ class RuntimeEnvironment:
                     await resolve()
                     accepted[key] = vars(declaration)
                 except PublicError as exc:
-                    errors[key] = t("dependencies.pluginConflict", key=key, exc=exc)
+                    errors[key] = t("dependencies.pluginConflict", key=key, exc=describe_error(exc))
                     project = before_project
                     private_write(directory / "pyproject.toml", tomli_w.dumps(project))
                     private_write(directory / "uv.lock", before_lock)

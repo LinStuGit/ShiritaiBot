@@ -6,6 +6,7 @@ from datetime import timedelta
 
 from shiritaibot.agent.context import clip_tool_records, transcript
 from shiritaibot.core import Context, PublicError, canonical, now, record_usage_for
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import brief, describe_session, get_logger
 from shiritaibot.i18n import Text, t
 from shiritaibot.memory.longterm import MemoryManager
@@ -200,10 +201,10 @@ class ShortTermMemory:
                     await self.compress(row)
                 except Exception as exc:
                     log.warning(
-                        Text("memory.log.summaryFailed", name=type(exc).__name__),
+                        Text("memory.log.summaryFailed", name=describe_error(exc)),
                         describe_session(row["session"]),
                     )
-                    row.update(retry_at=now().timestamp() + 60, error=type(exc).__name__)
+                    row.update(retry_at=now().timestamp() + 60, error=describe_error(exc))
                     await self.store.put("memory_summary", row["id"], row)
             await self.store.execute(
                 "DELETE FROM records WHERE kind='short_term' AND updated<?",
@@ -216,8 +217,8 @@ class ShortTermMemory:
             try:
                 await self.tick()
             except Exception as exc:
-                log.error(Text("memory.log.loopError", name=type(exc).__name__), exc=exc)
-                await self.store.activity("memory.summary_failed", type(exc).__name__)
+                log.error(Text("memory.log.loopError", name=describe_error(exc)), exc=exc)
+                await self.store.activity("memory.summary_failed", describe_error(exc))
             try:
                 await asyncio.wait_for(self.wake.wait(), timeout=10)
             except TimeoutError:

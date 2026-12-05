@@ -14,6 +14,7 @@ from collections import OrderedDict
 
 from shiritaibot.adapters.onebot11 import qq_download_url
 from shiritaibot.core import PublicError
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import brief, describe_session, get_logger
 from shiritaibot.i18n import Text
 from shiritaibot.meme.core import MemeCore, MemeRejected, download, meme_id
@@ -81,13 +82,13 @@ class MemeHooker:
             self.rejected[key] = None
             while len(self.rejected) > REJECTED_KEPT:
                 self.rejected.popitem(last=False)
-            log.debug(Text("memes.log.notCollected", key=key, exc=exc), where)
+            log.debug(Text("memes.log.notCollected", key=key, exc=describe_error(exc)), where)
             return None
         except PublicError as exc:
-            log.warning(Text("memes.log.collectFailed", exc=exc), where)
+            log.warning(Text("memes.log.collectFailed", exc=describe_error(exc)), where)
             return None
         except Exception as exc:
-            log.error(Text("memes.log.collectError", name=type(exc).__name__), where, exc=exc)
+            log.error(Text("memes.log.collectError", name=describe_error(exc)), where, exc=exc)
             return None
         log.log(
             Text("memes.log.collected", id=row['id'], category=row['category'], brief=brief(row['description'], 60)), where

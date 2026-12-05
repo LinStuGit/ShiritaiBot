@@ -20,6 +20,7 @@ from urllib.parse import quote
 import httpx
 
 from shiritaibot.api import Plugin, PublicError, check_proxy, run_process, schema
+from shiritaibot.core.errors import describe_error
 from shiritaibot.i18n import Text, join_list, t
 
 API = "https://api.github.com"
@@ -472,7 +473,7 @@ class GitHubPlugin(Plugin):
                 method, path, params=params, json=body, headers=headers
             )
         except httpx.HTTPError as exc:
-            raise PublicError("githubPlugin.connectFailed", name=type(exc).__name__) from None
+            raise PublicError("githubPlugin.connectFailed", name=describe_error(exc)) from None
         if response.status_code >= 400:
             message = ""
             try:

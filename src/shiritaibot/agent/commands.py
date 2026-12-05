@@ -11,6 +11,7 @@ from shiritaibot.agent.help_menu import HelpSection, render_help_menu
 from shiritaibot.auth.menu import RISK_LABELS
 from shiritaibot.config import SessionPolicy, preset_risks
 from shiritaibot.core import PublicError, uid
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import LOCALE_NAMES, LOCALES, Text, normalize, t, use_locale
 from shiritaibot.store import is_settings_command
@@ -174,7 +175,7 @@ async def command(runtime, ctx, text):
                         render_help_menu, "ShiritaiBot", sections, cfg.help_menu_style
                     )
                 except (OSError, ValueError) as exc:
-                    log.warning(Text("commands.log.helpImageFailed", exc=exc))
+                    log.warning(Text("commands.log.helpImageFailed", exc=describe_error(exc)))
         elif name == "context":
             answer = format_context_usage(await context_usage(runtime.store, ctx.session, cfg.policy.max_context_tokens))
         elif name in {"new", "clear"}:

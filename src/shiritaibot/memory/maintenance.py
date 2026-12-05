@@ -6,6 +6,7 @@ import asyncio
 from datetime import date
 
 from shiritaibot.core import ExternalEvent, now
+from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import Text, t
 from shiritaibot.memory.longterm import MemoryManager, ref
@@ -94,5 +95,5 @@ class MemoryMaintenance:
             try:
                 await self.tick()
             except Exception as exc:
-                log.error(Text("memory.log.maintenanceError", name=type(exc).__name__), exc=exc)
+                log.error(Text("memory.log.maintenanceError", name=describe_error(exc)), exc=exc)
             await asyncio.sleep(3600)

@@ -6,5 +6,8 @@
   "privateChat": "{adapter}·私聊 {target}",
   "items_other": "{count} 项",
   "more": " 等 {count} 项",
-  "separator": "、"
+  "separator": "、",
+  "errorCause": "{error}（原因：{cause}）",
+  "errorSeparator": "；",
+  "errorMissingKey": "缺少字段 {key}"
 }

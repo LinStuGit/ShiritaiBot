@@ -17,6 +17,7 @@ from datetime import date, datetime, time
 from pathlib import Path
 
 from shiritaibot.core import PublicError
+from shiritaibot.core.errors import describe_error
 from shiritaibot.i18n import join_list, t
 
 TEXT_FORMATS = frozenset({"txt", "md", "markdown", "rst", "log", "json", "yaml", "yml", "xml"})
@@ -493,7 +494,7 @@ def extract(data: bytes, filename: str) -> tuple[str, list[Section]]:
     except PublicError:
         raise
     except Exception as exc:
-        raise PublicError("knowledge.extract.parseFailed", name=name, name2=type(exc).__name__) from exc
+        raise PublicError("knowledge.extract.parseFailed", name=name, name2=describe_error(exc)) from exc
     if not sections:
         hint = t("knowledge.extract.ocrHint") if name == "pdf" else ""
         raise PublicError(t("knowledge.extract.noText") + hint)
