@@ -9,7 +9,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-20.19+-339933?logo=node.js&logoColor=white)
-![OneBot](https://img.shields.io/badge/OneBot-V11-black)
+![Adapters](https://img.shields.io/badge/Adapters-OneBot%20V11%20%7C%20QQ%20Official%20%7C%20Feishu-black)
 ![Status](https://img.shields.io/badge/status-0.5.1-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
@@ -40,26 +40,27 @@ ShiritaiBot践行Proactive Agent的设计理念，除了与用户对话的Main L
 
 ### Tools for Everything（一切皆工具）
 
-ShiritaiBot践行“一切皆工具(和Skill，未来方向)”的理念，希望能够尽可能减少对话中命令和WebUI的使用，用自然语言让ShiritaiBot处理尽可能多的工作，实现自我维护与更新。
+ShiritaiBot践行“一切皆工具（与 Skill）”的理念，希望能够尽可能减少对话中命令和WebUI的使用，用自然语言让ShiritaiBot处理尽可能多的工作，实现自我维护与更新。
 
 ### Self-improvement（自我进化）
 我们希望ShiritaiBot不止是帮你工作的Agent，更是随时随地陪伴你的虚拟伴侣。随着ShiritaiBot与你的相处，它能够记住你的一点一滴，不断让自己更贴合你的工作与生活习惯。
 
 ## 功能一览
 
-- 🔔 **主动性引擎**：事件驱动的「判断 → 分级 → 行动」循环，带免打扰和通知策略
-- 🧠 **复合记忆层**：结构化的长期记忆，支持语义检索、证据回溯、冲突确认和主动遗忘
+- 🔔 **主动性引擎**：事件驱动的「判断 → 分级 → 行动」循环，带免打扰、分级通知策略与情绪关怀触发
+- 🧠 **复合记忆层**：结构化的长期记忆，支持多记忆库隔离（个人 / 群聊共享与飞书专用库）、语义检索、证据回溯、冲突确认和主动遗忘（详见 [记忆系统](docs/MEMORY.md)）
 - 📅 **日程管理**：待办、日程、课程、提醒和定时任务，可以根据对话自动整理；课程默认不提醒、不触发 Proactive Loop，月历点击日期后可在浮窗查看
-- 💬 **情感陪伴**：高度自定义的人格配置，Chat / Work 模式分流，群聊上下文感知与可选的被动插话（水群）；协议端进程消失时可配置自动拉起
+- 💬 **情感陪伴与群聊心流**：高度自定义的人格配置、独立情绪系统（`emotion`）、Chat / Work 模式分流、群聊上下文感知与可选的被动插话 / 心流模式（`heartflow`），以及表情包自动收集与回复发送（详见 [表情包系统](docs/MEMES.md)）；协议端进程消失时可配置自动拉起
+- 🎯 **长程任务与上下文预算**：支持 `/goal` 自主多轮推进（步数 / 时间 / Token / 续跑预算与独立完成判定）、任务计划与 `/context` Token 预算视图
 - 🔍 **网页搜索**：支持 Tavily、SerpAPI、DeepSeek Search 等多种网页搜索提供商
 - 🤖 **子代理**：在 WebUI「子代理」中添加 ShiritaiBot 内置实例，可选择已配置的文本模型、工具和 Skill，按需开启人工审批。主 Agent 委派后，子代理在独立工作目录运行，完成或需要补充输入时由主动循环汇报。也支持本机 Codex / Claude Code / DeepSeek Harness / Google Antigravity CLI（`agy`）/ 通用 CLI，并可为 CLI 实例单独指定网络代理。
-- 🧩 **插件系统**：用插件添加工具或事件源，支持 ZIP / GitHub 安装和热重载
-- 📖 **知识库**：在 WebUI 上传或在私聊里发给 Bot，支持 txt、md、pdf、doc(x)、csv、xls(x)、ppt(x)，关键词与 Embedding 混合检索
-- 📚 **技能系统**：安装 `.skill` 技能包（WebUI 上传或直接在聊天里发给 Bot），内置 skill-creator，助手可自己编写和改进技能
-- 🔌 **MCP 接入**：连接 stdio / Streamable HTTP MCP 服务器，工具统一纳入权限与审批
-- 🌐 **多模型路由**：支持 OpenAI Chat Completions / Responses、Anthropic、Gemini 协议，可设置主备模型和按任务路由，也可接入 Jev 等决策模型
-- 🖥️ **WebUI 控制台**：模型、连接、权限、记忆、日志、数据看板，都在浏览器里可视化管理
-- 🌏 **多语言**：支持简体中文（默认）和英文。可在 WebUI 设置所有会话的机器人语言，用 `/lang` 单独切换某个会话，管理界面也能在顶栏切换语言；管理界面已全部翻译，机器人消息的英文翻译仍在进行中
+- 🧩 **插件系统**：用插件添加工具、命令或事件源，支持 ZIP / GitHub 安装、隔离运行环境依赖管理与热重载（详见 [插件指南](docs/PLUGINS.md)）
+- 📖 **知识库**：支持多知识库与会话绑定，可在 WebUI 上传或在私聊里发给 Bot，支持 txt、md、pdf、doc(x)、csv、xls(x)、ppt(x)，关键词与 Embedding 混合检索（详见 [知识库](docs/KNOWLEDGE.md)）
+- 📚 **技能系统**：安装 `.skill` 技能包（WebUI 上传或直接在聊天里发给 Bot），内置 `skill-creator` 与 `shiritai-plugin-dev`，助手可自己编写和改进技能或开发插件（详见 [技能系统](docs/SKILLS.md)）
+- 🔌 **MCP 接入**：连接 stdio / Streamable HTTP MCP 服务器，工具统一纳入权限与审批（详见 [MCP 接入](docs/MCP.md)）
+- 🌐 **多模型路由与订阅登录**：支持 OpenAI Chat Completions / Responses、OpenAI 订阅 OAuth、Anthropic、Gemini 协议，可设置主备模型和按任务路由，也可接入 Jev 等决策模型
+- 🖥️ **WebUI 工作台与桌面端**：提供全新工作台（支持切换旧版界面）、首次引导向导、多会话 Web Chat（支持文件与工作区）、权限/Shell 隔离管理、配置导入导出、日志与数据看板，并提供 Windows / macOS Electron 桌面客户端
+- 🌏 **多语言**：支持简体中文（默认）和英文。WebUI、机器人回复、内置工具与 Skill 均已完成双语支持；可在 WebUI「设置 → 通用」切换界面语言与全局机器人语言（登录页和引导向导也提供界面语言切换），或用 `/lang` 单独切换某个会话
 
 ## 快速部署
 
@@ -113,16 +114,18 @@ uv run shiritaibot token      # 源码启动
 shiritaibot token             # 一键安装（macOS / Linux）
 ```
 
+除 `run` 和 `token` 外，CLI 还提供 `sync`（同步隔离运行环境）、`export-config` / `import-config`（配置导出/导入）与 `doctor`（检查本机可执行环境）。
+
 > 服务默认只监听本机。远程访问建议使用 SSH 端口转发，如果要暴露到公网，请在启动命令后加上 `--allowed-host <域名>`。
 
-原生安装或手动 Git 部署时，在 WebUI 点击「检查更新」即可更新并重启（需通过 `shiritaibot run` 启动）。原生安装支持选择发布版本或最新开发版；手动 Git 部署更新到当前分支所跟踪的远程分支最新提交。Git 更新要求工作区干净，包含未跟踪文件在内的本地修改需先提交或移走；有本地独有提交、分支分叉、detached HEAD 或未设置 upstream 时会停止并提示。被 Git 忽略的数据、虚拟环境和独立插件会保留。
+原生安装或手动 Git 部署时，在 WebUI 点击「检查更新」即可更新并重启（需通过 `shiritaibot run` 启动）；Electron 桌面端则会跳转到 GitHub Releases 下载新安装包。原生安装支持选择发布版本或最新开发版；手动 Git 部署更新到当前分支所跟踪的远程分支最新提交。Git 更新要求工作区干净，包含未跟踪文件在内的本地修改需先提交或移走；有本地独有提交、分支分叉、detached HEAD 或未设置 upstream 时会停止并提示。被 Git 忽略的数据、虚拟环境和独立插件会保留。
 
 两种部署都会构建 WebUI、同步 Python 依赖，并在重启前用新版代码检查当前配置；配置不兼容时取消重启并尝试恢复旧版，具体原因见更新日志。
 
 
 ## 消息发送
 
-在 WebUI「设置 → 通用设定 → 消息发送」可以配置 OneBot 长消息折叠，以及 `/help` 的文字、亮色图片或暗色图片样式。图片菜单优先使用系统中文字体，缺少时使用随程序附带的 Noto Sans SC 2.004，可离线渲染。飞书发送图片需要应用开通 `im:resource` 权限。 [字体来源](https://github.com/notofonts/noto-cjk/blob/Sans2.004/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf) · [SIL Open Font License 1.1](src/shiritaibot/agent/fonts/OFL-NotoSansSC.txt)
+在 WebUI「设置 → 通用 → 消息发送」可以配置 OneBot 长消息折叠，以及 `/help` 的文字、亮色图片或暗色图片样式。图片菜单优先使用系统中文字体，缺少时使用随程序附带的 Noto Sans SC 2.004，可离线渲染。飞书发送图片需要应用开通 `im:resource` 权限。 [字体来源](https://github.com/notofonts/noto-cjk/blob/Sans2.004/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf) · [SIL Open Font License 1.1](src/shiritaibot/agent/fonts/OFL-NotoSansSC.txt)
 
 同页的「`/help` 菜单分区」可设置内置功能分区和已加载插件分区的显示及顺序。文字和图片共用这份设置，仍按发起者的会话权限筛选命令。未配置的分区按默认顺序追加。
 

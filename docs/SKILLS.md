@@ -17,11 +17,11 @@
 2. 任务与某个技能匹配时，模型调用 `skill_read` 读取其 SKILL.md，再按说明执行。
 3. SKILL.md 引用的其他文件按需用 `skill_read(path=...)` 读取。
 
-只有工具列表中包含 `skill_read` 时才注入技能列表；Chat 模式不提供技能工具，也不注入。
+只有工具列表中包含 `skill_read` 时才注入技能列表；Chat 模式不提供技能工具，也不注入。对于 ShiritaiBot 内置子代理，可通过 `native_skills` 限定该子代理可见与可读取的技能集合。
 
 ## 多语言
 
-技能可以在原文件旁附带英文版：`SKILL.md` 旁的 `SKILL.en.md`，或 `references/x.md` 旁的 `references/x.en.md`。对话语言为英文时，`skill_read` 优先返回英文文件，不存在时回退到原文件。详见 [I18N.md](I18N.md)。
+技能可以在原文件旁附带英文版：`SKILL.md` 旁的 `SKILL.en.md`，或 `references/x.md` 旁的 `references/x.en.md`。对话语言为英文时，`<skills>` 列表、`skill_list` 与 `skill_read` 都会优先使用英文文件，不存在时回退到原文件。详见 [I18N.md](I18N.md)。
 
 ## 存放位置
 
@@ -40,7 +40,7 @@
 | `skill_update` | normal | 修改单个文件：`content` 整体替换 / `old_text`+`new_text` 精确替换 / `delete` |
 | `skill_install` | sensitive | 从本地 .skill/.zip、SKILL.md 或目录安装；相对路径基于会话工作目录 |
 | `skill_remove` | dangerous | 删除已安装技能（内置技能不可删除） |
-| `skill_pack` | normal | 打包为 `<name>.skill` 放入会话工作目录，可再用 `qq_file_send` 发送 |
+| `skill_pack` | normal | 打包为 `<name>.skill` 放入会话工作目录，可再用 `qq_file_send` 或 `feishu_file_send` 发送 |
 
 `skill_update` 不允许通过修改 frontmatter 的 `name` 改名，也不能删除 SKILL.md。
 
@@ -63,9 +63,7 @@ inject = true           # 在系统提示中列出技能
 disabled = []           # 停用的技能名称：不注入、不能被 skill_read 读取
 ```
 
-## 示例：skill-creator
+## 内置技能
 
-内置的 `skill-creator` 指导助手创建、改进和打包技能，涵盖格式规范（`references/format.md`）、
-编写原则和创建流程。打包好的示例位于 `examples/skills/skill-creator.skill`，可用来测试安装流程。
-修改内置技能后可以重新生成该示例：让助手调用 `skill_pack`，或用任意 ZIP 工具把目录打包为
-`skill-creator/...` 结构。
+- **`skill-creator`**：指导助手创建、改进和打包技能，涵盖格式规范（`references/format.md`）、编写原则和创建流程。打包好的示例位于 `examples/skills/skill-creator.skill`，可用来测试安装流程。修改内置技能后可以重新生成该示例：让助手调用 `skill_pack`，或用任意 ZIP 工具把目录打包为 `skill-creator/...` 结构。
+- **`shiritai-plugin-dev`**：指导助手开发与调试 ShiritaiBot 插件，包含 v2 钩子、工具、配置 schema、主动性事件源、上下文 API 等参考文档与 `hello_world` 模板。

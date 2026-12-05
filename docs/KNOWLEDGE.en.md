@@ -18,7 +18,7 @@ Add knowledge bases under **Search and import settings**, choose which one the W
 
 ## 2. Storage
 
-- Existing files and indexes stay in the default knowledge base, with original files still at `<home>/knowledge/<sha256>`. Custom knowledge bases have their own SQLite database, full-text index, vector index, and file folder. Duplicate content is only detected within the same knowledge base.
+- Existing files and indexes stay in the default knowledge base, with original files still at `<home>/knowledge/<sha256>`. Custom knowledge bases live under `<home>/knowledge-libraries/library-<id>/`, each with its own `state.sqlite3`, full-text index, vector index, and `knowledge/<sha256>` folder. Duplicate content is only detected within the same knowledge base.
 - The default knowledge base keeps document IDs like `d12`. Custom knowledge bases add their ID, for example `project:d12`, and chunks are written `project:d12#3` (counting from 0).
 - `kb_fts` is an FTS5 full-text index whose `rowid` equals the chunk ID; `kb_vector` holds vectors, separate from memory and stickers.
 - All rows of a document are written in one transaction, so a failure partway never leaves half a document.
@@ -74,9 +74,9 @@ Vector search is brute force with numpy, and all vectors stay in memory: 100,000
 
 `kb_import` and `kb_delete` check again in code that they're only called from the owner's private chat. `kb_import`'s `path` can only point to the current session's working or download folder, so it can't be used to read arbitrary files.
 
-In a QQ private chat: the owner sends a file and says "save it to the knowledge base". The message contains `[QQ file ref ref: file name]`, and the model passes the ref to `kb_import`. Nothing is imported automatically; if the owner only sends a file without saying what it's for, the model asks or decides.
+In a QQ private chat: the owner sends a file and says "save it to the knowledge base". The message contains `[QQ file ref <ref>: file name]`, and the model passes the ref to `kb_import`. Nothing is imported automatically; if the owner only sends a file without saying what it's for, the model asks or decides.
 
-A Chat session that's explicitly bound can search the whole chosen knowledge base, still subject to the session's tool permissions. `knowledge.chat` controls whether unbound Chat sessions can search the default knowledge base. Changing a binding only affects later tool calls; content that already appeared in an old conversation stays there.
+A Chat session that's explicitly bound can search the whole chosen knowledge base, still subject to the session's tool permissions; `agent`-mode sessions and the background Proactive Loop can access their bound library (or the default library) automatically. `knowledge.chat` controls whether unbound Chat sessions can search the default knowledge base. Changing a binding only affects later tool calls; content that already appeared in an old conversation stays there.
 
 ## 6. Configuration
 

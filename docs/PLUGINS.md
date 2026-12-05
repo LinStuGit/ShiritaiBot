@@ -118,11 +118,13 @@ v2 插件在目录内的 `_conf_schema.json` 中声明配置项，格式与 Astr
 | `editor_mode` / `editor_language` | 等宽代码编辑框 |
 | `template_schema` | `dict` 的可选参数模板 |
 | `templates` | `template_list` 的条目模板，保存为带 `__template_key` 的对象数组；`display_item` 指定列表摘要字段 |
-| `minimum` / `maximum` / `pattern` / `format` | ShiritaiBot 扩展：按 JSON Schema 校验 |
+| `minimum` / `maximum` / `minLength` / `maxLength` / `pattern` / `format` | ShiritaiBot 扩展：按 JSON Schema 校验 |
 
 暂不支持 `file` 类型；`_special` 选择器会被忽略，按基础类型显示。宿主把这份定义转换为 JSON Schema（附带 `x-` 扩展字段，见 `plugin/core/manifest.py`），加载前校验配置，校验失败只报告字段路径。
 
 配置值保存在主配置 `config.toml`，凭据存放于 Vault。与 AstrBot 一样，插件更新配置定义后，重载时自动为新字段补默认值、移除已删除的字段。插件代码通过 `self.config`（`PluginSettings`，`dict` 子类）读取；修改后 `await self.config.save_config()` 写回主配置，密钥字段会自动加密。
+
+`metadata.yaml` 和 `_conf_schema.json` 中的展示文字可按语言提供映射，见下文[多语言](#多语言)。
 
 v1 插件继续在 `plugin.toml` 的 `[settings_schema]` 中使用 JSON Schema（`title`、`description`、`minimum`、`maximum`、`default`、`writeOnly`），也可用 `[settings]` 定义默认值。修改清单后点击“重载插件”即可更新表单和运行实例。
 
@@ -181,10 +183,10 @@ poll_seconds = 900
 
 `learn_query` 支持课程、公告、未交作业、课件和作业附件列表；`learn_download` 支持下载课件/附件到插件私有目录。没有作业提交功能。
 
-后台工具遇到需要主人处理的条件时，可以抛出 `InteractionRequired(key, reason, ttl=86400)`。
+后台工具遇到需要主人处理的条件时，可以抛出 `InteractionRequired(key, reason, ttl=86400)`（由 `shiritaibot.plugin_api` 导出）。
 宿主按插件 ID 隔离 key，并将对应主动事件保存为 `waiting`。同一等待期间只通知一次。
 主人私聊操作成功后，插件调用 `await self.context.resolve_interaction(key)`，所有仍有效的等待事件会自动重跑。
-超时的事件转为 `processed`。注册登录、验证码等工具时传入 `interactive=True`，后台任务会自动隐藏这些工具并拒绝直接调用。
+超时的事件转为 `processed`。通过 `Context.register_tool` 或 `Tool` 注册登录、验证码等工具时传入 `interactive=True`，后台任务会自动隐藏这些工具并拒绝直接调用。
 
 独立维护的清华插件可在仓库根目录执行 `git apply examples/plugins/thu-learn-interaction.patch` 接入此协议。
 
@@ -215,16 +217,20 @@ imap_security = "ssl"          # ssl / starttls / none（none 仅用于本机）
 username = "you@example.com"
 password = "secret:自动生成的凭据标识"   # IMAP 与可选 SMTP 共用
 mailbox = "INBOX"
+poll = true                    # 是否轮询 IMAP 收件
 poll_seconds = 300             # 最短 60
 max_per_poll = 20
 max_body_chars = 2000
 time_filter = "startup"         # startup / last_poll / none / custom
 filter_before = ""              # custom 模式必填，如 2026-10-28T09:00:00+08:00
+timeout = 30                   # IMAP/SMTP 单次连接超时（5–120 秒）
 # SMTP 发件开关独立于 IMAP 自动收件。填写服务器和通知收件人后可发送邮件。
 smtp_enabled = true
 smtp_host = ""
 smtp_port = 465
 smtp_security = "ssl"
+sender = ""                    # 发件人地址，留空默认使用 username
+subject_prefix = "[ShiritaiBot]"
 notify_to = []
 ```
 
@@ -346,7 +352,7 @@ short_desc: 一句话简介        # 侧栏显示
 version: 1.0.0
 author: you
 repo: https://github.com/you/repo
-support_platforms: [qq, web] # 仅展示
+support_platforms: [qq, web] # 可选值：qq、web（加载时会校验）
 shiritaibot_version: ">=0.2,<1"   # 可选；不满足时插件显示为加载失败
 ```
 
@@ -368,6 +374,10 @@ class MyPlugin(Plugin):
     async def terminate(self):              # 停用、重载、移除、退出时调用，必须取消自建任务
         ...
 
+    @hook.on_loaded(priority=0)
+    async def on_ready(self):               # 宿主启动完成或插件后续（重）载后调用
+        ...
+
     @hook.command("hello")
     async def hello(self, event: MessageEvent, name: str = ""):
         """打个招呼"""                       # 第一行是 /help 中的说明
@@ -378,14 +388,14 @@ class MyPlugin(Plugin):
 
 ### 指令
 
-在已启用的 QQ 群和飞书群，成员默认可以直接发送内置指令（如 `/help`）和插件指令（如 `/hello`），插件别名和子指令也可使用。在 WebUI「通用设定 → 称呼与唤起」开启「群聊 / 指令需要唤醒」后，需 @ 机器人，或带上唤醒词，例如 `小知，/hello`。
+在已启用的 QQ 群和飞书群，成员默认可以直接发送内置指令（如 `/help`）和插件指令（如 `/hello`），插件别名和子指令也可使用。在 WebUI「设置 → 通用 → 称呼与唤起」开启「群聊 / 指令需要唤醒」后，需 @ 机器人，或带上唤醒词，例如 `小知，/hello`。
 
 | 装饰器 | 作用 |
 |---|---|
 | `@hook.command(name, aliases={...}, priority=0)` | `/name 参数…`；参数按处理函数签名绑定，`int` / `float` / `bool` 自动转换，最后一个 `str` 参数吃掉剩余文本，`*args` 接收全部剩余参数；缺参数或类型不对时回复用法 |
-| `grp = hook.command_group(name)` + `@grp.command(sub)` / `grp.group(sub)` | 指令组 `/name sub 参数…`，可多层嵌套；只输入组名时回复子指令列表 |
+| `@hook.command_group(name)` + `@grp.command(sub)` / `@grp.group(sub)` | 装饰器定义指令组 `/name sub 参数…`（`@hook.command_group("name")` 装饰组方法返回 `CommandGroup` 对象 `grp`，再在其上用 `@grp.command` / `@grp.group` 嵌套）；只输入组名时回复子指令列表 |
 | `@hook.permission(Permission.OWNER)` | 仅主人可用；其他人调用会收到提示 |
-| `@hook.message_type(MessageType.PRIVATE)` / `@hook.platform(Platform.QQ)` | 与指令叠加时只在对应场景匹配 |
+| `@hook.message_type(MessageType.PRIVATE)` / `@hook.platform(Platform.QQ)` | 与指令叠加时只在对应场景匹配（`Platform` 支持 `QQ`、`WEB`、`FEISHU`、`ALL`，其中 `qq_official` 归入 `Platform.QQ`） |
 
 处理函数的前两个参数是 `self, event`。回复方式与 AstrBot 相同：`yield event.plain_result(...)`（可多次）、`return` 结果或字符串、或 `await event.send(...)`。指令在后台执行（上限 10 分钟），不阻塞后续消息；执行记录写入会话历史，但不进入模型上下文。
 
@@ -400,7 +410,7 @@ class MyPlugin(Plugin):
 
 监听器按 `priority` 从高到低依次执行，单个上限 30 秒。调用 `event.stop_event()` 后，后续监听器不再执行，消息也不会交给模型。群里没有 @ 机器人、也不含唤醒词的消息同样会送达监听器（`event.is_wake` 为 False），可用于统计或关键词触发；这类消息原本就不会交给模型。
 
-`MessageEvent` 字段：`session`（统一会话 ID，可传给 `Context.send_message`）、`text`（用户输入的纯文本）、`sender_id`、`sender_name` / `get_sender_name()`、`platform`（`qq` / `web`）、`adapter`、`group_id`、`is_group`、`is_private`、`is_owner`、`is_wake`、`message_id`、`segments`（OneBot 消息段）、`raw`（原始事件）。修改这些字段不会改变模型看到的内容，要改模型输入请用 `on_llm_request`。
+`MessageEvent` 字段：`session`（统一会话 ID，可传给 `Context.send_message`）、`text`（用户输入的纯文本）、`sender_id`、`sender_name` / `get_sender_name()`、`platform`（`qq` / `qq_official` / `feishu` / `web`）、`adapter`、`group_id`、`is_group`、`is_private`、`is_owner`、`is_wake`、`message_id`、`segments`（OneBot 消息段）、`raw`（原始事件）。修改这些字段不会改变模型看到的内容，要改模型输入请用 `on_llm_request`。
 
 ### LLM 工具
 
@@ -427,7 +437,7 @@ async def weather(self, ctx: ToolContext, city: str, days: int = 1):
 | `on_llm_response` | `(turn, response)` | 改写 `response.text`（会写入历史并发送） |
 | `on_tool_call` | `(turn, name, arguments)` | 观察；在权限检查之前调用 |
 | `on_tool_result` | `(turn, name, arguments, result)` | 观察 |
-| `on_agent_done` | `(turn, result)` | 观察 `result.status`（`completed` / `failed` / `cancelled`）、`result.steps`、`result.text` |
+| `on_agent_done` | `(turn, result)` | 观察 `result.status`（`completed` / `failed` / `cancelled` / `waiting_input` / `budget_stopped`）、`result.steps`、`result.text` |
 
 `Turn` 包含 `id`、`session`、`actor`、`owner`、`group`、`background`、`mode`、`route`、`text`；`turn.proactive` 和 `turn.event_id` 用于识别 Proactive Loop。这些 hook 作用于主循环和 Proactive Loop，不作用于子代理、分诊和记忆抽取等内部模型调用。
 
@@ -438,7 +448,7 @@ async def weather(self, ctx: ToolContext, city: str, days: int = 1):
 | `on_decorating_result` | `(message)` | 消息进入发送队列前调用：改写 `message.text`，或 `message.cancel()` 取消发送 |
 | `after_message_sent` | `(message)` | 消息进入发送队列后，在后台调用 |
 
-覆盖所有发往 QQ 和 WebUI 的文本，包括模型回复、指令输出和主动通知。权限审批提示除外，插件既不能改写也不能取消。
+覆盖所有发往各平台（OneBot QQ、QQ 官方机器人、飞书和 WebUI）的文本，包括模型回复、指令输出和主动通知。权限审批提示除外，插件既不能改写也不能取消。
 
 ### 主动性引擎 hook
 
@@ -460,10 +470,10 @@ async def weather(self, ctx: ToolContext, city: str, days: int = 1):
 | `await send_message(session, text)` | 主动向会话推送文本（会经过发送 hook） |
 | `await notify_owner(text)` | 直接给主人发消息，不经过分诊、免打扰和节流 |
 | `await emit(ExternalEvent(...))` / `emit_many` / `get_event` | 向主动性引擎提交事件（见下文“主动性引擎”） |
-| `await llm_generate(prompt, messages=None, system="", route="light")` | 一次不带工具的模型调用，返回文本 |
-| `await decide(state, questions, route="light")` | 向决策模型提出结构化问题；未配置决策模型时返回 None |
+| `await llm_generate(prompt=None, *, messages=None, system="", route="light")` | 一次不带工具的模型调用，返回文本（`messages` / `system` / `route` 为仅限关键字参数） |
+| `await decide(state, questions, *, route="light")` | 向决策模型提出结构化问题；未配置决策模型时返回 None（`route` 为仅限关键字参数） |
 | `get_plugins()` | 已加载插件的元数据 |
-| `get_platform(adapter_id)` | OneBot 协议端实例；`await platform.call(action, params)` 可直接调用协议端 API |
+| `get_platform(adapter_id)` | 协议端实例（飞书返回 `None`；OneBot 实例可直接 `await platform.call(action, params)`；QQ 官方实例不提供 `.call()`） |
 | `t(key, **params)` | 按当前语言读取插件 `locales/` 中的文字（与 `self.t` 相同） |
 
 ### 多语言
@@ -477,8 +487,8 @@ async def weather(self, ctx: ToolContext, city: str, days: int = 1):
 
 ### 运行约定
 
-- 所有处理函数和 hook 都不经过插件的重载锁，慢工具不会阻塞消息处理。插件被重载或停用后，旧实例的处理函数不再被调用。
-- hook 抛出异常或超时（流水线 hook 10 秒，主动性引擎 hook 30 秒）只会记录警告和 `plugin.hook_failed` 活动，不影响主流程。
+- 指令、消息监听器和各类 hook 不经过插件的重载锁，不会阻塞消息处理；所有注册的 LLM 工具（无论 v1 还是 v2）仍受插件重载锁保护。插件被重载或停用后，旧实例的处理函数不再被调用。
+- hook 抛出异常或超时（流水线 hook 与 `on_notification_sent` 为 10 秒，`on_proactive_event` / `on_proactive_judged` / `on_proactive_done` 为 30 秒）只会记录警告和 `plugin.hook_failed` 活动，不影响主流程。
 - 多个插件的同类 hook 按 `priority`（默认 0）从高到低执行；优先级相同时按加载顺序执行，后一个插件看到的是前一个修改后的对象。
 - 插件列表 API 和 WebUI 会展示每个插件的版本、作者、指令、工具（含 risk）和 hook。
 

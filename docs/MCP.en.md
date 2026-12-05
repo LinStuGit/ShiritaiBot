@@ -37,8 +37,8 @@ url = "https://example.com/mcp"
 headers = { Authorization = "Bearer xxx" }   # encrypted to secret:... on save
 ```
 
-- `command` is an argv list and doesn't go through a shell. If `cwd` is empty, the current directory is used; if set, it must be an absolute path.
-- Values in `env` and `headers` can be `env:VARIABLE_NAME` or `secret:...`. On save, every `headers` value, and every `env` value whose name contains KEY / TOKEN / SECRET / PASSWORD / CREDENTIAL / AUTH, is moved into the Vault automatically.
+- `enabled` defaults to `false` (explicitly set `enabled = true` to activate a server). `command` is an argv list and doesn't go through a shell. If `cwd` is empty, the current directory is used; if set, it must be an absolute path.
+- Values in `env` and `headers` can be `env:VARIABLE_NAME` or `secret:...`. On save, every `headers` value, and every `env` value whose name contains KEY / TOKEN / SECRET / PASSWORD / PASSWD / CREDENTIAL / AUTH, is moved into the Vault automatically.
 - HTTP URLs must be http(s) and can't contain a username or password.
 
 ## Tools and permissions
@@ -46,7 +46,7 @@ headers = { Authorization = "Bearer xxx" }   # encrypted to secret:... on save
 - Each tool is registered as `mcp_<server>_<tool>` (invalid characters become `_`; names over 64 characters are truncated with a hash added). Its description starts with `[MCP server]`, and its source shows as `mcp:<server>`.
 - Risk levels come only from the configuration: `tool_risks` overrides by original tool name; otherwise the server's `risk` applies (default `sensitive`). A server's own `readOnlyHint` is only shown in the WebUI and never lowers a tool to safe.
 - Like plugin tools, MCP tools are only available in Agent mode and are subject to per-session tool permissions, approvals, and block lists.
-- Text content returned by a tool is joined and passed to the model; `structuredContent` is attached as is; images, audio, and binary resources only return a placeholder. `isError` results are returned to the model as tool errors.
+- Text content, `resource_link`, and text `resource` items returned by a tool are joined and passed to the model; a `dict` `structuredContent` is attached under the `"structured"` field; images, audio, and binary resources only return a placeholder. `isError` results are returned to the model as tool errors.
 
 ## Lifecycle
 

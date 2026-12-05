@@ -16,8 +16,8 @@ Model reply ──► Injector: split ──► outbox ──► OneBot (text + 
 
 - Images are stored as `<home>/memes/<id>`, where `id` is the first 16 hex digits of the image's SHA-256, so identical images are stored once.
 - Metadata is a kind=`meme` record in the `records` table: `category` (category tag), `description` (short text description), `mime`, `bytes`, `source` (`group` collected from a group, `agent` saved by the model, `manual` uploaded in the WebUI), `origin`, and `created`.
-- Categories are set in `meme.categories`, with 10 by default: happy, sad, angry, think, surprised, shy, love, tired, smug, greet. Names may only use lowercase letters, digits, and underscores. Each category's note is shown both to the main model and to the category judgment.
-- Descriptions are written by the multimodal text model in the `meme` route (`CAPTION_PROMPT`, at most 80 characters). GIFs and animated WebPs are turned into a PNG of their first frame before going to the model, because not every API accepts animated images; the original is still what gets sent.
+- Categories are set in `meme.categories`, with 10 by default: happy, sad, angry, think, surprised, shy, love, tired, smug, greet (1–30 categories allowed). Names must start with a lowercase letter and use only lowercase letters, digits, and underscores, up to 32 characters (`^[a-z][a-z0-9_]{0,31}$`). Each category's note is shown both to the main model and to the category judgment.
+- Descriptions are written by the multimodal text model in the `meme` route (`MEME_CAPTION` in `prompts/{zh,en}.py`; the prompt asks for at most 80 characters and code clips at 300). GIFs and animated WebPs are turned into a PNG of their first frame before going to the model, because not every API accepts animated images; the original is still what gets sent.
 - Description vectors are stored in the `meme_vector` table (separate from memory's `mem_vector`) and kept in sync by a background loop using the Embedding route. Without an Embedding model, search falls back to keyword matching.
 
 ## 2. Collector (`meme/hooker.py`)
@@ -33,19 +33,19 @@ A "sticker" is an `image` segment reported by NapCat with `sub_type≠0` (or a `
 Collection steps:
 
 1. Describe: the `meme` route's multimodal text model writes a description. The decision model can't see images, so the description has to come before the judgment.
-2. Judge: the default persona's prompt and the description go to the `meme` route's decision model (Jev), which answers two questions at once: `fit` (`noul`: would this persona send this sticker?) and `category` (`choice`: which category does it belong to?). If there's no decision model or the answer is invalid, the same route's text model answers in JSON instead.
-3. Stickers with `fit` below `fit_threshold` aren't collected, and this is remembered in memory so they aren't judged again.
+2. Judge: when `persona_check = true` (default), the default persona's prompt and the description go to the `meme` route's decision model (Jev), which answers two questions at once: `fit` (`noul`: would this persona send this sticker?) and `category` (`choice`: which category does it belong to?). Turning `persona_check` off skips the persona-fit check and only classifies the category. If there's no decision model or the answer is invalid, the same route's text model answers in JSON instead.
+3. Stickers with `fit` below `fit_threshold` aren't collected, and this is remembered in memory (up to the most recent 2,000) so they aren't judged again.
 
 ## 3. Injector (`meme/inject.py`)
 
-**Prompt**: in QQ private and group chats (not the WebUI or the Proactive Loop), a `<memes>` section is added to the end of the system prompt. It explains the tag format, lists all configured categories, and gives the per-reply limit. It depends only on the configuration, not on the library's contents, so collecting new stickers doesn't change it and the prompt cache keeps hitting.
+**Prompt**: in QQ private and group chats (not the WebUI, Feishu, or the Proactive Loop), a `<memes>` section is added to the end of the system prompt. It explains the tag format, lists all configured categories, and gives the per-reply limit. It depends only on the configuration, not on the library's contents, so collecting new stickers doesn't change it and the prompt cache keeps hitting.
 
 **Splitting**: this happens after the send function `AdapterHub.enqueue` and before the protocol client. In a reply,
 
 - `<meme>happy</meme>` sends a random sticker from that category;
 - `<meme>0123456789abcdef</meme>` (or a unique prefix of at least 6 characters) sends that specific sticker;
 
-each becomes a separate outbox message. When a tag is in the middle of a sentence, the reply is split into three messages sent in order: text, sticker, text. Tags for unknown categories, empty categories, and anything beyond `max_per_reply` are removed, and the text around them is merged into one message. Stickers are sent as `base64://` image segments (`sub_type=1`); in group chat context and the WebUI they show as `[Sticker: description]`.
+each becomes a separate outbox message. When a tag is in the middle of a sentence, the reply is split into three messages sent in order: text, sticker, text. Tags for unknown categories, empty categories, and anything beyond `max_per_reply` are removed, and the text around them is merged into one message. On OneBot, stickers are sent as `base64://` image segments (`sub_type=1`); on Official QQ Bot, Feishu, the WebUI, and in group chat context they are rendered as plain text `[Sticker: description]` (truncated after 40 characters).
 
 ## 4. Tools (`meme/tools.py`)
 
@@ -53,11 +53,24 @@ each becomes a separate outbox message. When a tag is in the middle of a sentenc
 | --- | --- | --- |
 | `meme_search` | safe | Semantic search by description (Embedding, topped up with keywords), optionally within a category |
 | `meme_view` | safe | View a sticker image |
-| `meme_save` | normal | Save an image received in the current session (`[image ref=...]`) to the sticker library, subject to capacity |
+| `meme_save` | normal | Save an image received in the current session (`[image ref=...]`) to the sticker library, subject to capacity (skips persona check) |
 
-All three tools are also available in Chat mode and are given to every model, so the tool list doesn't change between models and the cache keeps hitting. A `meme_view` result only carries a marker, `[Sticker image meme=<id>]`, which request rendering (`llm/media.py`) handles for the model in use: a model that accepts image input gets a message with the image attached after that batch of tool results (the most recent `vision.max_images` images; older ones are dropped in batches); for a model that doesn't, the tool result is an error suggesting it use `meme_search`'s text descriptions instead.
+All three tools are also available in Chat mode (except in Feishu sessions) and are given to every model, so the tool list doesn't change between models and the cache keeps hitting. Semantic matches below 0.2 are dropped in `meme_search`. A `meme_view` result only carries a marker, `[Sticker image meme=<id>]`, which request rendering (`llm/media.py`) handles for the model in use: a model that accepts image input gets a message with the image attached after that batch of tool results (the most recent `vision.max_images` images; older ones are dropped in batches); for a model that doesn't, the tool result is an error suggesting it use `meme_search`'s text descriptions instead.
 
-## 5. WebUI
+## 5. Configuration and WebUI
+
+```toml
+[meme]
+enabled = false       # disabled by default
+capacity = 300        # 1–10000
+collect = true        # auto-collect group stickers
+collect_rate = 0.3    # 0.0–1.0
+stickers_only = true  # only stickers, not ordinary images
+persona_check = true  # check persona fit when collecting
+fit_threshold = 0.6   # 0.0–1.0
+inject = true         # inject stickers into replies
+max_per_reply = 2     # 1–10
+```
 
 The **Stickers** page has: on/off switches and collection and injection settings; category tag editing (applied with **Save configuration**); a library browser (filter by category, search, pages); uploads (category and description can be left empty to be judged and described automatically); and per-sticker editing of category and description, re-describing, and deleting. WebUI uploads skip the persona judgment and aren't limited by capacity.
 

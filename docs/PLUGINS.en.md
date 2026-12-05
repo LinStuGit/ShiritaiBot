@@ -118,7 +118,7 @@ A v2 plugin declares its settings in `_conf_schema.json` in its folder, in the s
 | `editor_mode` / `editor_language` | Monospace code editor |
 | `template_schema` | Optional parameter template for a `dict` |
 | `templates` | Item templates for a `template_list`, saved as an array of objects with `__template_key`; `display_item` picks the field shown in the list summary |
-| `minimum` / `maximum` / `pattern` / `format` | ShiritaiBot extensions: validated as JSON Schema |
+| `minimum` / `maximum` / `minLength` / `maxLength` / `pattern` / `format` | ShiritaiBot extensions: validated as JSON Schema |
 
 The `file` type isn't supported yet; `_special` selectors are ignored and shown as the base type. The host turns this definition into JSON Schema (with `x-` extension fields, see `plugin/core/manifest.py`) and validates settings before loading; a validation failure only reports the field path.
 
@@ -183,7 +183,7 @@ These two tools are only available in the owner's private chat / the WebUI's ord
 
 `learn_query` supports courses, announcements, unsubmitted homework, course files, and homework attachment lists; `learn_download` downloads course files and attachments to the plugin's private folder. There's no homework submission.
 
-When a background tool hits a condition the owner has to handle, it can raise `InteractionRequired(key, reason, ttl=86400)`. The host scopes the key by plugin ID and saves the related proactive event as `waiting`, notifying only once per waiting period. After the owner's action succeeds in the private chat, the plugin calls `await self.context.resolve_interaction(key)`, and all still-valid waiting events are rerun automatically. Expired events become `processed`. Pass `interactive=True` when registering sign-in, verification-code, and similar tools; background tasks then hide these tools automatically and refuse direct calls.
+When a background tool hits a condition the owner has to handle, it can raise `InteractionRequired(key, reason, ttl=86400)` (exported from `shiritaibot.plugin_api`). The host scopes the key by plugin ID and saves the related proactive event as `waiting`, notifying only once per waiting period. After the owner's action succeeds in the private chat, the plugin calls `await self.context.resolve_interaction(key)`, and all still-valid waiting events are rerun automatically. Expired events become `processed`. Pass `interactive=True` when registering sign-in, verification-code, and similar tools via `Context.register_tool` or `Tool`; background tasks then hide these tools automatically and refuse direct calls.
 
 A separately maintained Tsinghua plugin can adopt this protocol by running `git apply examples/plugins/thu-learn-interaction.patch` from the repository root.
 
@@ -214,16 +214,20 @@ imap_security = "ssl"          # ssl / starttls / none (none only for localhost)
 username = "you@example.com"
 password = "secret:auto-generated credential ID"   # shared by IMAP and optional SMTP
 mailbox = "INBOX"
+poll = true                    # whether to poll IMAP
 poll_seconds = 300             # at least 60
 max_per_poll = 20
 max_body_chars = 2000
 time_filter = "startup"         # startup / last_poll / none / custom
 filter_before = ""              # required for custom, e.g. 2026-10-28T09:00:00+08:00
+timeout = 30                   # IMAP/SMTP timeout in seconds (5–120)
 # The SMTP send switch is separate from IMAP receiving. Fill in the server and notification recipients to send email.
 smtp_enabled = true
 smtp_host = ""
 smtp_port = 465
 smtp_security = "ssl"
+sender = ""                    # From address; defaults to username when empty
+subject_prefix = "[ShiritaiBot]"
 notify_to = []
 ```
 
@@ -345,7 +349,7 @@ short_desc: One-line summary # shown in the sidebar
 version: 1.0.0
 author: you
 repo: https://github.com/you/repo
-support_platforms: [qq, web] # display only
+support_platforms: [qq, web] # allowed values: qq, web (validated on load)
 shiritaibot_version: ">=0.2,<1"   # optional; if not met, the plugin shows as failed to load
 ```
 
@@ -367,6 +371,10 @@ class MyPlugin(Plugin):
     async def terminate(self):              # called on disable, reload, remove, and exit; must cancel your own tasks
         ...
 
+    @hook.on_loaded(priority=0)
+    async def on_ready(self):               # called after host startup or after a subsequent (re)load
+        ...
+
     @hook.command("hello")
     async def hello(self, event: MessageEvent, name: str = ""):
         """Say hello"""                     # the first line is the description in /help
@@ -377,14 +385,14 @@ class MyPlugin(Plugin):
 
 ### Commands
 
-In enabled QQ groups and Feishu groups, members can send built-in commands (such as `/help`) and plugin commands (such as `/hello`) directly by default, including plugin aliases and subcommands. After turning on **Group / commands need waking** under **General → Names and wake words** in the WebUI, they need to @ the bot or include the wake word, for example `小知, /hello`.
+In enabled QQ groups and Feishu groups, members can send built-in commands (such as `/help`) and plugin commands (such as `/hello`) directly by default, including plugin aliases and subcommands. After turning on **Group / commands need waking** under **Settings → General → Names and wake words** in the WebUI, they need to @ the bot or include the wake word, for example `小知, /hello`.
 
 | Decorator | Purpose |
 |---|---|
 | `@hook.command(name, aliases={...}, priority=0)` | `/name args…`; arguments are bound by the handler's signature, `int` / `float` / `bool` are converted automatically, the last `str` parameter takes the remaining text, and `*args` takes all remaining arguments. Missing or mistyped arguments get a usage reply |
-| `grp = hook.command_group(name)` + `@grp.command(sub)` / `grp.group(sub)` | Command group `/name sub args…`, nestable; sending only the group name replies with the subcommand list |
+| `@hook.command_group(name)` + `@grp.command(sub)` / `@grp.group(sub)` | Decorator-defined command group `/name sub args…` (`@hook.command_group("name")` decorates a group method and returns a `CommandGroup` `grp`, on which `@grp.command` / `@grp.group` nest subcommands); sending only the group name replies with the subcommand list |
 | `@hook.permission(Permission.OWNER)` | Owner only; anyone else gets a notice |
-| `@hook.message_type(MessageType.PRIVATE)` / `@hook.platform(Platform.QQ)` | Combined with a command, it only matches in those situations |
+| `@hook.message_type(MessageType.PRIVATE)` / `@hook.platform(Platform.QQ)` | Combined with a command, it only matches in those situations (`Platform` supports `QQ`, `WEB`, `FEISHU`, `ALL`; `qq_official` matches `Platform.QQ`) |
 
 The handler's first two parameters are `self, event`. Replies work as in AstrBot: `yield event.plain_result(...)` (any number of times), `return` a result or string, or `await event.send(...)`. Commands run in the background (up to 10 minutes) without blocking later messages; their output is recorded in session history but doesn't enter the model's context.
 
@@ -399,7 +407,7 @@ Plugin commands can't share a name with built-in commands (`/help`, `/status`, `
 
 Listeners run from highest to lowest `priority`, each with a 30-second limit. After `event.stop_event()`, later listeners don't run and the message isn't passed to the model. Group messages that don't @ the bot and have no wake word still reach listeners (`event.is_wake` is False), which is useful for statistics or keyword triggers; these messages never go to the model anyway.
 
-`MessageEvent` fields: `session` (unified session ID, can be passed to `Context.send_message`), `text` (the user's plain text), `sender_id`, `sender_name` / `get_sender_name()`, `platform` (`qq` / `web`), `adapter`, `group_id`, `is_group`, `is_private`, `is_owner`, `is_wake`, `message_id`, `segments` (OneBot message segments), and `raw` (the original event). Changing these fields doesn't change what the model sees; to change model input, use `on_llm_request`.
+`MessageEvent` fields: `session` (unified session ID, can be passed to `Context.send_message`), `text` (the user's plain text), `sender_id`, `sender_name` / `get_sender_name()`, `platform` (`qq` / `qq_official` / `feishu` / `web`), `adapter`, `group_id`, `is_group`, `is_private`, `is_owner`, `is_wake`, `message_id`, `segments` (OneBot message segments), and `raw` (the original event). Changing these fields doesn't change what the model sees; to change model input, use `on_llm_request`.
 
 ### LLM tools
 
@@ -426,7 +434,7 @@ The parameter schema comes from, in order: an explicit `parameters=`, the docstr
 | `on_llm_response` | `(turn, response)` | Rewrite `response.text` (written to history and sent) |
 | `on_tool_call` | `(turn, name, arguments)` | Observe; called before the permission check |
 | `on_tool_result` | `(turn, name, arguments, result)` | Observe |
-| `on_agent_done` | `(turn, result)` | Observe `result.status` (`completed` / `failed` / `cancelled`), `result.steps`, `result.text` |
+| `on_agent_done` | `(turn, result)` | Observe `result.status` (`completed` / `failed` / `cancelled` / `waiting_input` / `budget_stopped`), `result.steps`, `result.text` |
 
 `Turn` has `id`, `session`, `actor`, `owner`, `group`, `background`, `mode`, `route`, and `text`; `turn.proactive` and `turn.event_id` identify a Proactive Loop. These hooks apply to the main loop and the Proactive Loop, not to subagents, triage, memory extraction, or other internal model calls.
 
@@ -437,7 +445,7 @@ The parameter schema comes from, in order: an explicit `parameters=`, the docstr
 | `on_decorating_result` | `(message)` | Called before a message enters the send queue: rewrite `message.text`, or cancel sending with `message.cancel()` |
 | `after_message_sent` | `(message)` | Called in the background after a message enters the send queue |
 
-These cover all text sent to QQ and the WebUI, including model replies, command output, and proactive notifications. Permission approval prompts are the exception: plugins can neither rewrite nor cancel them.
+These cover all text sent to every channel (OneBot QQ, Official QQ Bot, Feishu, and the WebUI), including model replies, command output, and proactive notifications. Permission approval prompts are the exception: plugins can neither rewrite nor cancel them.
 
 ### Proactive engine hooks
 
@@ -459,10 +467,10 @@ The host keeps fallback rules. Reminders and scheduled tasks set by the owner, a
 | `await send_message(session, text)` | Push text to a session (goes through send hooks) |
 | `await notify_owner(text)` | Message the owner directly, skipping triage, Do Not Disturb, and throttling |
 | `await emit(ExternalEvent(...))` / `emit_many` / `get_event` | Submit events to the proactive engine (see "Proactive engine" above) |
-| `await llm_generate(prompt, messages=None, system="", route="light")` | One model call without tools; returns text |
-| `await decide(state, questions, route="light")` | Ask the decision model structured questions; returns None if no decision model is configured |
+| `await llm_generate(prompt=None, *, messages=None, system="", route="light")` | One model call without tools; returns text (`messages`, `system`, `route` are keyword-only) |
+| `await decide(state, questions, *, route="light")` | Ask the decision model structured questions; returns None if no decision model is configured (`route` is keyword-only) |
 | `get_plugins()` | Metadata of loaded plugins |
-| `get_platform(adapter_id)` | The OneBot protocol client instance; `await platform.call(action, params)` calls the protocol client's API directly |
+| `get_platform(adapter_id)` | Protocol client instance (returns `None` for Feishu; OneBot instances support `await platform.call(action, params)`; Official QQ instances do not expose `.call()`) |
 | `t(key, **params)` | Text from the plugin's `locales/` in the current language (same as `self.t`) |
 
 ### Languages
@@ -476,8 +484,8 @@ Plugins can support both Chinese and English ([I18N.md](I18N.md)):
 
 ### Runtime conventions
 
-- No handler or hook goes through the plugin's reload lock, so slow tools don't block message handling. After a plugin is reloaded or disabled, the old instance's handlers are no longer called.
-- A hook that raises or times out (pipeline hooks 10 seconds, proactive engine hooks 30 seconds) only logs a warning and a `plugin.hook_failed` activity, without affecting the main flow.
+- Commands, message listeners, and hooks do not go through the plugin's reload lock, so they don't block message handling; all registered LLM tools (both v1 and v2) are guarded by the plugin's reload lock. After a plugin is reloaded or disabled, the old instance's handlers are no longer called.
+- A hook that raises or times out (10 seconds for pipeline hooks and `on_notification_sent`; 30 seconds for `on_proactive_event`, `on_proactive_judged`, and `on_proactive_done`) only logs a warning and a `plugin.hook_failed` activity, without affecting the main flow.
 - Hooks of the same kind from several plugins run from highest to lowest `priority` (default 0); with equal priority they run in load order, and each plugin sees the object as changed by the one before.
 - The plugin list API and the WebUI show each plugin's version, author, commands, tools (with risk), and hooks.
 

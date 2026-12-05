@@ -41,9 +41,9 @@ url = "https://example.com/mcp"
 headers = { Authorization = "Bearer xxx" }   # 保存时自动加密为 secret:...
 ```
 
-- `command` 是 argv，不经过 shell。`cwd` 留空时使用当前目录，填写时必须是绝对路径。
+- `enabled` 默认为 `false`（新增服务需显式启用）。`command` 是 argv，不经过 shell。`cwd` 留空时使用当前目录，填写时必须是绝对路径。
 - `env` 与 `headers` 的值可以写 `env:变量名` 或 `secret:...`。保存时：`headers` 的所有值、以及
-  `env` 中名称含 KEY / TOKEN / SECRET / PASSWORD / CREDENTIAL / AUTH 的值，会自动存入 Vault。
+  `env` 中名称含 KEY / TOKEN / SECRET / PASSWORD / PASSWD / CREDENTIAL / AUTH 的值，会自动存入 Vault。
 - HTTP 地址必须是 http(s)，不能在地址里写账号密码。
 
 ## 工具与权限
@@ -53,7 +53,7 @@ headers = { Authorization = "Bearer xxx" }   # 保存时自动加密为 secret:.
 - 安全等级完全由配置决定：`tool_risks` 按原始工具名覆盖，否则使用服务的 `risk`（默认
   `sensitive`）。服务器自报的 `readOnlyHint` 只在 WebUI 中展示，不会自动降级为 safe。
 - MCP 工具与插件工具一样只在 Agent 模式可用，并受逐会话的工具权限、审批和禁止列表控制。
-- 工具返回的文本内容合并后交给模型；`structuredContent` 原样附带；图片、音频和二进制资源
+- 工具返回的文本、`resource_link` 与文本型 `resource` 会合并后交给模型；字典类型的 `structuredContent` 会附带在返回对象的 `structured` 字段中；图片、音频和二进制资源
   只返回占位说明。`isError` 结果作为工具错误返回给模型。
 
 ## 生命周期

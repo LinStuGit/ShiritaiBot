@@ -19,9 +19,9 @@
 - 图片存为 `<home>/memes/<id>`，`id` 是图片 SHA-256 的前 16 位十六进制，内容相同只存一份。
 - 元数据是 `records` 表里 kind=`meme` 的记录：`category`（分类标签）、`description`（简短文字描述）、
   `mime`、`bytes`、`source`（`group` 群聊收录 / `agent` 模型收藏 / `manual` WebUI 上传）、`origin`、`created`。
-- 分类在 `meme.categories` 配置，默认 10 个：happy、sad、angry、think、surprised、shy、love、tired、smug、greet。
-  名称只能是小写字母、数字和下划线，说明会同时告诉主模型和分类判断。
-- 描述由 `meme` 路由里的多模态文本模型转述（`CAPTION_PROMPT`，不超过 80 字）。GIF 和动画 WebP
+- 分类在 `meme.categories` 配置，默认 10 个：happy、sad、angry、think、surprised、shy、love、tired、smug、greet（允许 1–30 个）。
+  名称必须以小写字母开头，仅含小写字母、数字和下划线，最长 32 字符（`^[a-z][a-z0-9_]{0,31}$`）；说明会同时告诉主模型和分类判断。
+- 描述由 `meme` 路由里的多模态文本模型转述（`prompts/{zh,en}.py` 中的 `MEME_CAPTION`，提示词要求不超过 80 字，代码上限截断为 300 字）。GIF 和动画 WebP
   先取第一帧转成 PNG 再交给模型，因为不是每家接口都接受动图；发送时仍用原图。
 - 描述的向量存在 `meme_vector` 表（和记忆的 `mem_vector` 分开），由后台循环按 Embedding 路由同步；
   没配 Embedding 时检索退回关键词匹配。
@@ -40,14 +40,14 @@
 收录流程：
 
 1. 转述：`meme` 路由的多模态文本模型写出描述。决策模型看不到图片，所以转述必须在判断之前。
-2. 判断：把默认人格的提示词和描述交给 `meme` 路由的决策模型（Jev），一次问两个问题——
-   `fit`（noul：这个人设会不会发这个表情）和 `category`（choice：属于哪个分类）。
+2. 判断：当 `persona_check = true`（默认）时，把默认人格的提示词和描述交给 `meme` 路由的决策模型（Jev），一次问两个问题——
+   `fit`（noul：这个人设会不会发这个表情）和 `category`（choice：属于哪个分类）。关闭 `persona_check` 时跳过人设契合度判断，仅做分类。
    没有决策模型或回答无效时，改用同一路由的文本模型输出 JSON。
-3. `fit` 低于 `fit_threshold` 的不收录，并在内存里记住，之后不再重复判断。
+3. `fit` 低于 `fit_threshold` 的不收录，并在内存里记住（最多保留最近 2000 条），之后不再重复判断。
 
 ## 3. 注入器（`meme/inject.py`）
 
-**提示词**：QQ 私聊和群聊（不含 WebUI、Proactive Loop）的系统提示词末尾加一段 `<memes>`，
+**提示词**：QQ 私聊和群聊（不含 WebUI、飞书、Proactive Loop）的系统提示词末尾加一段 `<memes>`，
 说明标记格式、全部已配置分类和每条回复的上限。这段只由配置决定、不含表情库内容，
 收录新表情不会改变它，提示词缓存保持命中。
 
@@ -57,8 +57,8 @@
 - `<meme>0123456789abcdef</meme>`（或至少 6 位的唯一前缀）：发送指定表情；
 
 会变成单独的 outbox 消息。标记在句子中间时，一条回复拆成“文本、表情、文本”三条按序发送。
-未知分类、空分类和超过 `max_per_reply` 的标记被删除，前后文本合并为一条。表情以
-`base64://` 图片段（`sub_type=1`）发出；群聊上下文和 WebUI 中显示为 `[表情：描述]`。
+未知分类、空分类和超过 `max_per_reply` 的标记被删除，前后文本合并为一条。在 OneBot 上表情以
+`base64://` 图片段（`sub_type=1`）发出；在 QQ 官方机器人、飞书、WebUI 和群聊上下文中显示为纯文本 `[表情：描述]`（描述超过 40 字时截断）。
 
 ## 4. 工具（`meme/tools.py`）
 
@@ -66,14 +66,27 @@
 | --- | --- | --- |
 | `meme_search` | safe | 按描述语义检索（Embedding，不足时补关键词），可限定分类 |
 | `meme_view` | safe | 查看表情图片 |
-| `meme_save` | normal | 把当前会话收到的图片（`[图片 ref=...]`）收藏进表情库，受容量限制 |
+| `meme_save` | normal | 把当前会话收到的图片（`[图片 ref=...]`）收藏进表情库，受容量限制、跳过人设判断 |
 
-三个工具在 Chat 模式也可用，并且对所有模型都注入，工具列表不随模型变化，以保持缓存命中。
+三个工具在 Chat 模式也可用（飞书会话除外），并且对所有模型都注入，工具列表不随模型变化，以保持缓存命中。`meme_search` 的语义命中低于 0.2 时丢弃。
 `meme_view` 的结果只带一个标记 `[表情图片 meme=<id>]`，由请求渲染（`llm/media.py`）按当次模型处理：
 支持图像输入的模型在这组工具结果之后收到一条附带图片的消息（最近 `vision.max_images` 张，超出后按批淘汰旧图）；
 不支持的模型看到的工具结果是一条错误，提示改用 `meme_search` 的文字描述。
 
-## 5. WebUI
+## 5. 配置与 WebUI
+
+```toml
+[meme]
+enabled = false       # 默认关闭
+capacity = 300        # 1–10000
+collect = true        # 是否自动收录群聊表情
+collect_rate = 0.3    # 0.0–1.0
+stickers_only = true  # 仅收录表情包而非普通图片
+persona_check = true  # 收录时检查人设契合度
+fit_threshold = 0.6   # 0.0–1.0
+inject = true         # 是否向回复注入表情
+max_per_reply = 2     # 1–10
+```
 
 “表情管理”页：开关与收录、注入参数，分类标签编辑（随“保存配置”生效），表情库浏览
 （按分类筛选、搜索、分页），上传（分类和描述可留空自动判断、自动转述），逐个修改分类与描述、

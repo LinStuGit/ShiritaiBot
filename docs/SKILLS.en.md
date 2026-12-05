@@ -14,11 +14,11 @@ Code: `src/shiritaibot/skill/`. Built-in Skills: `src/shiritaibot/skill/builtin/
 2. When a task matches a Skill, the model calls `skill_read` to read its SKILL.md, then follows the instructions.
 3. Other files referenced by SKILL.md are read with `skill_read(path=...)` as needed.
 
-The Skill list is only injected when the tool list includes `skill_read`. Chat mode has no Skill tools and gets no list.
+The Skill list is only injected when the tool list includes `skill_read`. Chat mode has no Skill tools and gets no list. For built-in ShiritaiBot subagents, `native_skills` can scope which Skills that subagent can see and read.
 
 ## Languages
 
-A Skill can ship English versions next to the originals: `SKILL.en.md` beside `SKILL.md`, or `references/x.en.md` beside `references/x.md`. When the conversation is in English, `skill_read` returns the English file if it exists and falls back to the original otherwise. See [I18N.md](I18N.md).
+A Skill can ship English versions next to the originals: `SKILL.en.md` beside `SKILL.md`, or `references/x.en.md` beside `references/x.md`. When the conversation is in English, the `<skills>` block, `skill_list`, and `skill_read` all prefer the English file and fall back to the original otherwise. See [I18N.md](I18N.md).
 
 ## Where Skills live
 
@@ -37,7 +37,7 @@ A Skill can ship English versions next to the originals: `SKILL.en.md` beside `S
 | `skill_update` | normal | Change one file: replace it whole with `content`, replace an exact snippet with `old_text`+`new_text`, or `delete` it |
 | `skill_install` | sensitive | Install from a local .skill/.zip, SKILL.md, or folder; relative paths are based on the session's working directory |
 | `skill_remove` | dangerous | Remove an installed Skill (built-in Skills can't be removed) |
-| `skill_pack` | normal | Pack as `<name>.skill` into the session's working directory; it can then be sent with `qq_file_send` |
+| `skill_pack` | normal | Pack as `<name>.skill` into the session's working directory; it can then be sent with `qq_file_send` or `feishu_file_send` |
 
 `skill_update` can't rename a Skill by changing the frontmatter `name`, and can't delete SKILL.md.
 
@@ -58,6 +58,7 @@ inject = true           # list Skills in the system prompt
 disabled = []           # names of disabled Skills: not injected and not readable by skill_read
 ```
 
-## Example: skill-creator
+## Built-in Skills
 
-The built-in `skill-creator` guides the assistant through creating, improving, and packing Skills, covering the format (`references/format.md`), writing principles, and the creation process. A packed example is at `examples/skills/skill-creator.skill` for testing the install flow. After changing the built-in Skill, regenerate the example by having the assistant call `skill_pack`, or by zipping the folder with any ZIP tool into a `skill-creator/...` layout.
+- **`skill-creator`**: guides the assistant through creating, improving, and packing Skills, covering the format (`references/format.md`), writing principles, and the creation process. A packed example is at `examples/skills/skill-creator.skill` for testing the install flow. After changing the built-in Skill, regenerate the example by having the assistant call `skill_pack`, or by zipping the folder with any ZIP tool into a `skill-creator/...` layout.
+- **`shiritai-plugin-dev`**: guides the assistant through building and debugging ShiritaiBot plugins, bundling references for v2 hooks, tools, config schemas, proactive sources, context APIs, and a `hello_world` template.

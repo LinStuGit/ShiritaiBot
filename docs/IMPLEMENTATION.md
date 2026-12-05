@@ -1,27 +1,30 @@
-# 0.1 实现范围与验证
+# 实现范围与现状（0.5.1）
 
-本文件描述当前代码实际行为；`DESIGN.md` 是目标架构，未将全部条目标记为已完成。2026-10-27 的目录调整优先于设计草案：OneLearn 核心在 `learn/`，具体学校和飞书实现是 `plugin/` 下的本地插件，主仓库只保留 `plugin/core/`。
+本文件描述当前代码（`0.5.1`）的实际实现范围与尚未实现的设计项；`docs/DESIGN.md` 为早期总体架构设计草案，各专题设计详见 `docs/superpowers/specs/`。当前 `src/shiritaibot/plugin/` 下同时包含插件核心 `core/` 与随仓内置插件（`email`、`feishu`、`github`、`thu_learn` 等）。
 
-| 模块 | 已实现的基础路径 | 尚未实现的设计项 |
+| 模块 | 已实现内容 | 尚未实现的设计项 |
 |---|---|---|
-| AgentLoop | 会话串行/跨会话并发、同一发送者消息去抖、插话、取消、工具参数校验、步数/墙钟/重复调用限制、消息持久化、中断历史修复 | 完整 recall、epoch 摘要压缩、优先级信号量、只读工具并行、按日费用预算 |
-| 权限 | Main 会话 Chat / Agent、四档逐工具权限和四种预设；会话及私聊/群聊默认；Proactive 创建时权限快照；人工/独立模型审批与审计；插件安全等级必填；兼容全局白名单 | Admin 角色、完整七层配置来源展示、操作系统沙箱 |
-| 工具 | Tavily、bash、时间、QQ（收发消息/文件/合并转发、撤回、消息历史、好友与申请、群成员分页、精华、公告、禁言、踢人、群邀请卡片）、记忆、日程、子代理、大输出 artifact 分页 | 网页正文、文档解析、OCR、完整文件管理 |
-| OneBot | 多实例正向 Universal WS、Bearer、echo、登录身份校验、ping/pong、重连、CQ 数组/字符串、白名单、持久化 Outbox、分段、文件引用、收到的图片/视频转为可下载引用并触发会话 | 反向 WS、HTTP、NapCat heartbeat 事件超时、全面平台扩展、撤回处理、图像渲染 |
-| LLM | 多 Provider / 模型 / 路由；四种 wire protocol；模型目录拉取及分页；不透明推理状态同模型回传；提供商可配置超时重试轮数及 HTTP(S)/SOCKS5 代理；模型自定义 JSON 请求参数、上下文估算上限及输入模态声明；会话图片按模型模态原生上传（四种协议，下载后本地缓存、仅最近 N 张），不支持图像的模型改用 vision 路由转述（按图缓存）或 [图片] 占位；HTTP 限流重试和候选 fallback；usage 落库及跨协议统计 | SSE、原生联网搜索、音频/视频输入、精确 tokenizer、细粒度计价、embedding |
-| Subagent | 多 Codex / Claude Code / DeepSeek Harness（`dsh --profile headless --json`）/ Google Antigravity CLI（`agy`）/ Generic CLI 实例；每个实例可配置网络代理，留空继承环境；按 CLI 分别配置权限（Codex：sandbox_mode、联网、额外可写目录；Claude Code：permission mode、工具集、allow/deny 规则、额外目录；DeepSeek Harness：权限预设、审批策略、额外可写目录，模型由 dsh profile 决定；Antigravity：执行模式、额外目录）；stdin prompt、工作目录隔离、三并发、无整轮时限、可手动取消、完成事件、CLI 版本检测；子代理以 `NEEDS_INPUT:` 标记或权限被拒停下时进入 needs_input，由 Proactive Agent 代答或转告主人，`subagent_send` 在原生会话中续接；Codex / DeepSeek Harness / Antigravity 的 NDJSON 边读边解析，尾部事件不受 256K 保留上限影响，Claude Code 上限 16 MiB，输出截断时在结果中标注，取不到最终结果则判失败 | 实时事件解析、app-server/ACP、MCP 审批桥接（运行中实时应答权限请求）、登录状态检测 |
-| 插件 | manifest 发现、启停、手动热重载、冲突检查、加载失败保留旧实例、公共 API、独立数据目录、主动通知通道注册；随仓库提供邮件插件（IMAP 收件事件源，可选 SMTP 通知） | 自动文件监视、依赖安装、MCP、完整 hook/command/source 装饰器 |
-| 飞书 | 本地只读 CLI 插件，固定操作/参数白名单、独立 profile、结构化脱敏 | 写操作、真实账号联调 |
-| Learn | 通用 stdio 子集、查询/下载工具、持久化同步基线和变化事件；本地清华登录/短信验证工具、查询/附件适配 | 正式协议完整实现、多个学校实例聚合、作业提交、课表转换、真实账号联调 |
-| Memory | Main/Proactive 每轮模型短期摘要（7 天）、持久化失败重试和会话隔离；长期记忆 P1（[MEMORY.md](MEMORY.md)）：人物/事物实体与别名、带有效期的事实、绝对时间事件、原文证据、冲突与取代、tombstone、实体合并；`memory_search/get/save/forget/resolve` 工具，证据由代码校验；名称链接 + jieba BM25 + 可选 Embedding（numpy 余弦）RRF 融合，按门槛注入分段记忆块并会话内去重；旧记忆一次性迁移；P2 自动抽取：主人私聊按条数/空闲切窗口、已处理的 Proactive 事件逐条读取，`ExternalEvent.actors` 身份绑定，代码校验证据/说话人/时间/编号，实体对齐与身份冲突，事实取代/历史/冲突合并 ；P3 框架：Jev 判断层（写入闸门、证据核验、实体对齐、事实合并、事件去重、注入门槛、召回重排）与判定日志、每日维护 | Jev 阈值的真实数据校准、群备忘、关注群 |
-| Routine | SQLite 待办/日程/提醒/cron；新建、修改（改时间自动重新排程，可标记完成 / 取消）、删除工具；列表默认隐藏已结束项，已完成 / 取消 / 触发的事项和过去的日程结束 30 天后每日自动清理（未完成待办不清理）；heapq 调度；UTC 持久化、时区 cron、重启后迟到提醒 | ICS 导入/订阅/导出、RRULE、free slots、snooze、过期提醒汇总策略 |
-| Proactive | 统一单条/批量事件入口与状态 API；预处理、持久化去重、light 分类 Filter（0–4）；0 丢弃、其余按重要度启动按默认权限快照调用工具的 Proactive Loop；4 强制通知；Loop 最终消息经通知策略后回写 Main context；失败/超时兜底；审计与每轮模型摘要分开 | Markdown Playbook、细粒度动作模板、反馈学习、关注群、课程日程感知 |
-| WebUI | 登录、12 个管理视图、哈希路由（可深链和刷新）、类型化 API 客户端、按页面拆分的组件、配置草稿与底部保存条、内联密钥填写、模型发现和加号添加、错误弹窗、会话模式和逐工具权限编辑、四种预设、自动审批记录、24h/3d/7d 逐小时看板、斜杠菜单、工具审批、日程/记忆操作、子代理状态、当前表单模型测试、插件重载、WS 指数退避重连与缓存失效 | 手机端实机验收、密码/QQ 验证码登录、生产级 Cookie session、完整 schema 自动表单、日历视图 |
+| AgentLoop & 长程任务 | 会话串行/跨会话并发、同一发送者消息去抖、插话、取消、工具参数校验、步数/墙钟/重复调用限制、消息持久化、中断历史修复、L2 Turn 状态机（`agent/execution.py`）、`update_plan` 任务清单、`/goal` 长程目标（步数/时间/Token/续跑预算 + 独立完成判断 + 看门狗）、`/context` Token 预算与构成视图 | 撤回事件处理、优先级信号量、只读工具并行、按日费用预算、多子代理共享任务看板 / DAG（`task_create/list/get/update`） |
+| 权限与审批 | Main 会话 Chat / Agent 模式、四档逐工具权限与预设（`strict` / `balanced` / `autonomous` / `full_access`，兼容旧预设名迁移）；会话及私聊/群聊默认；Proactive 创建时权限快照；人工/独立模型审批、交互式审批菜单与批量授权（`auth/menu.py`、`/grants`）；Linux `bubblewrap` Shell 工作区隔离；插件安全等级必填 | Admin 角色、完整七层配置来源展示、Windows / macOS 原生 OS 沙箱、跨平台 `PrincipalId` / `/bind` |
+| 工具 | 网页搜索（Tavily / SerpAPI / DeepSeek Search）、`shell`、时间、QQ 工具集（收发消息/文件/合并转发、撤回、消息历史、好友与申请、群成员分页、精华、公告、禁言、踢人、群邀请卡片）、飞书文件发送（`feishu_file_send`）、记忆、知识库、表情包、技能、日程、子代理、大输出 artifact 分页与首尾预览 | 通用网页正文抓取工具、OCR、独立文件管理套件、工具 Schema 精简与按需延迟加载（`tool_search` / `tool_load`） |
+| 协议适配器 | **OneBot V11**（多实例正向 Universal WS、Bearer、echo、登录校验、ping/pong、重连、协议端掉线自动拉起、CQ 段、白名单、入群可选自动启用、持久化 Outbox、长消息折叠、文件/图片/视频引用）；**飞书应用机器人**（长连接、扫码一键创建、文本/图片/合并转发、附件发送、群唤醒、独立记忆库，见 [FEISHU.md](FEISHU.md)）；**QQ 官方机器人**（Webhook 回调、沙箱开关、文本/图片上传与被动回复，见 [QQ-OFFICIAL.md](QQ-OFFICIAL.md)） | OneBot 反向 WS / HTTP / NapCat heartbeat 超时 / 撤回事件；QQ 官方频道收发、非图片媒体上传与主动推送；Telegram / Discord 适配器 |
+| LLM Gateway | 多 Provider / 模型 / 10 路路由（`chat` / `agent` / `agent_chat` / `router` / `light` / `memory` / `approval` / `embedding` / `vision` / `meme` + 会话级路由覆盖）；6 种协议（OpenAI Chat Completions / Responses、`openai_subscription` OAuth、Anthropic、Gemini、`systemone` 决策模型）；默认 SSE 流式与首字耗时采集；Embedding（OpenAI 兼容 & Gemini）；多断点提示词缓存（Anthropic `cache_ttl`、OpenAI `prompt_cache_key`）；不透明推理状态 / Gemini thought signature 同模型回传；代理与超时重试；图片原生上传或 vision 转述与按批淘汰；usage 落库与统计 | 原生提供商联网搜索、音频/视频输入（Schema 预留 `audio`/`video`，运行时未接入）、Gemini 显式 `cachedContents` API、按路由统计缓存命中率、精确多模型 tokenizer |
+| Subagent | **ShiritaiBot 内置子代理**（`subagent/native.py`，可选文本模型、工具集、Skill 范围与审批）以及外部 CLI 实例（Codex / Claude Code / DeepSeek Harness / Google Antigravity CLI `agy` / Generic CLI）；按实例独立代理、权限配置、工作目录隔离、三并发、手动取消、完成与 `needs_input` 主动汇报、`subagent_send` 原生续接 | 外部 CLI 实时事件流、app-server / ACP、MCP 审批桥接（运行中实时应答权限请求）、登录状态检测、`WORKTREE_PER_SESSION` |
+| 记忆层（Memory） | 短期每轮摘要（7 天，短纯文本轮次免调模型）；长期记忆 P1/P2/P3（[MEMORY.md](MEMORY.md)）：多记忆库物理隔离（`personal` 个人库 / `shared` 共享会话库、飞书独立库）、实体/事实/事件/证据/冲突/tombstone、自动抽取、Jev 判断层与维护任务；聊天记录原文全文检索 `history_query` 与 `<history>` 旧记录提示 | Jev 阈值的真实中文样本校准、实体简介自动压缩、群备忘、被动观察型关注群 |
+| 知识库（Knowledge） | 多知识库隔离与会话绑定；支持 txt / md / csv / pdf / doc(x) / xls(x) / ppt(x) 本地解析与分块；FTS5 BM25 + Embedding 混合检索；WebUI 上传与私聊文件入库（[KNOWLEDGE.md](KNOWLEDGE.md)） | 扫描版 PDF 内置 OCR、大规模向量近似索引 |
+| 情绪与群聊心流 | 独立情绪系统（`emotion/`：规则初筛 + 决策模型判断 + 状态衰减与融合 + 提示词渲染 + 主动情绪关怀事件）；群聊上下文感知、随机水群插话与**心流模式**（`heartflow.py`：四维评分、精力曲线、专注/休眠周期，OneBot 11） | 飞书与 QQ 官方机器人的心流模式接入 |
+| 表情包（Memes） | 群聊表情自动收录（概率控制 + 多模态描述 + Jev 人设契合与分类判断）、向量/关键词检索、`meme_search/view/save` 工具、OneBot 回复拆段发表情与 WebUI 管理（[MEMES.md](MEMES.md)） | 飞书/QQ 官方机器人原生表情发送 |
+| 技能（Skills） | `.skill` 技能包安装（WebUI / 聊天文件 / 本地目录）、渐进式 `<skills>` 注入、双语 `SKILL.en.md`、7 个 `skill_*` 工具、子代理技能作用域；内置 `skill-creator` 与 `shiritai-plugin-dev`（[SKILLS.md](SKILLS.md)） | — |
+| MCP 客户端 | 最小无额外依赖客户端（`mcp/client.py`），支持 stdio 与 Streamable HTTP、`tools/list` 分页、`tools/call`、`ping`、`list_changed` 自动刷新、Vault 密钥加密与统一权限审批（[MCP.md](MCP.md)） | 旧版 HTTP+SSE 双端点传输、MCP Resources / Prompts、ShiritaiBot 作为 MCP Server |
+| 插件系统 | API v2（`shiritaibot.api`：`metadata.yaml`、`_conf_schema.json`、指令/指令组、监听器、LLM 工具、Agent/发送/主动性 hook、`on_loaded`）与 v1 兼容；ZIP / GitHub 安装、`<home>/runtime/` 独立运行环境依赖管理、热重载与失败回退；内置 `email`、`feishu`（只读 CLI）、`github`、`thu_learn` 等插件（[PLUGINS.md](PLUGINS.md)） | 自动文件监视热重载（`--dev`）、插件市场 |
+| Routine | SQLite 待办/日程/课程/提醒/cron；增改删查工具与自动清理（30 天）；heapq 调度、UTC 持久化、时区 cron、重启补发；WebUI 月历视图与点击浮窗 | ICS 导入/订阅/导出、RFC 5545 RRULE、free slots、snooze、过期提醒汇总策略 |
+| Proactive | 统一单条/批量事件入口与状态 API；预处理、持久化去重、light/Jev 分类 Filter（0–4）；Proactive Loop 按默认权限快照执行；4 级强制通知、免打扰与通知策略；`InteractionRequired` 等待交互重跑；审计与短期摘要分离 | Markdown Playbook、细粒度动作模板、反馈学习、关注群、课程日程自动延后 |
+| WebUI、桌面端与分发 | 新版 Modern Workspace（支持切换旧版界面）、首次引导向导、多会话 Web Chat（工作区与文件附件、重启队列恢复、Token 用量条）、日程月历、记忆/知识库/表情库管理、监控看板、13 组设置页与搜索、配置导入导出、内置在线更新器；Electron 桌面端（Windows / macOS）；Docker 与一键安装脚本；中英双语 i18n（[I18N.md](I18N.md)） | 手机端实机全面验收、密码/QQ 验证码登录、生产级 HttpOnly Cookie session、CLI `init` / `backup` / `plugin` / `service` 子命令 |
 
 ## 关键运行语义
 
-- 四种文本协议默认从提供商接收 SSE，在返回完整回复前采集首段输出和生成时间。模型的自定义请求参数可设 `{"stream": false}` 使用普通 JSON 响应。按模型的调用错误率从启用采集后开始统计，同一候选的内部重试合并计一次，路由回退按各候选分别计数。
-- Chat 仅对话，所有工具均被执行层拒绝。每个 Main 会话可由主人或 WebUI 配置为 Agent，其他成员不能自行提权。
+- 文本协议默认从提供商接收 SSE，在返回完整回复前采集首段输出和生成时间。模型的自定义请求参数可设 `{"stream": false}` 使用普通 JSON 响应。按模型的调用错误率从启用采集后开始统计，同一候选的内部重试合并计一次，路由回退按各候选分别计数。
+- Chat 模式仅允许基础对话安全工具（`Tool.chat=True`，如时间查询、网页搜索、artifact 读取、群聊上下文查询、以及按配置开放的知识库/表情/共享记忆只读工具），其余工具由执行层拒绝。每个 Main 会话可由主人或 WebUI 配置为 Agent，其他成员不能自行提权。
 - Shell 按当前会话的工具权限执行。权限设置可对 Main 会话开启「Shell 工作区隔离」。Linux 上由 bubblewrap 按原路径挂载本会话目录，系统工具只读，其他会话和宿主机数据目录不挂载，`/tmp` 独立。网络仍可用。现有会话默认关闭隔离，继续在原会话工作目录运行。Codex 默认 `read-only`，可配置 `workspace-write`。Claude 默认只暴露 Read/Glob/Grep，edit 模式增加 Edit/Write。Generic CLI 的行为由管理员提供的程序决定。
 - 子代理启动按当前工具策略审批；这不是子代理内部逐个工具的审批桥接。子代理拿不到额外的 ShiritaiBot 工具权限。
 - 插件是可信进程内代码，工具策略不能防止恶意插件绕过框架直接访问系统。
@@ -34,7 +37,7 @@
 - 记忆和业务状态落 SQLite，历史和工具输出可能包含私人内容。日志只存操作标识/安全错误类型，不保存 Provider 请求体或密钥。请自行保护整个数据目录。
 - 默认 WebUI 显示最多 500 条记录；后台事件/Outbox 按 pending 状态批量处理，不被历史完成记录挤出查询窗口。调度器一次扫描上限 10,000 条 scheduled 项，适用于个人实例。
 
-## 验证方式
+## 历史阶段验证记录（早期里程碑）
 
 群聊上下文感知：214 项 pytest、26 项 Vitest、Ruff、核心 Pyright、TypeScript / Vite 构建及 Prettier 检查通过。覆盖开关控制的群消息记录、触发消息去重、条数/字符预算、注入不入档、查询工具的群隔离与分页、Chat 模式多步调用基础工具及 WebUI 配置。
 

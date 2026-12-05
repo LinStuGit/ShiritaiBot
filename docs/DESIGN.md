@@ -2,7 +2,7 @@
 
 > 一个基于 Python（asyncio）的、以 IM 为交互面、以事件驱动为核心的个人 Agent 框架。
 >
-> 状态：设计草案 v0.5。由 AutoWorker（Rust）设计草案 v0.3 迁移而来：设计理念和架构不变，技术栈换成 Python。第 19 节保留已确认决策；2026-10-28 按 Main / Proactive 双 Loop 状态机修订第 6、8、10 节；2026-10-30 确立“一切皆 Tool”原则（第 1.1 节），按 [MEMORY.md](MEMORY.md) 重写第 10 节。当前实现范围见 IMPLEMENTATION.md。
+> 状态：早期架构设计草案（v0.5，由 AutoWorker Rust v0.3 迁移而来）。第 19 节保留早期架构决策；后续新增的专题设计与实现细节见 `docs/superpowers/specs/` 及各功能文档（[MEMORY.md](MEMORY.md)、[KNOWLEDGE.md](KNOWLEDGE.md)、[MEMES.md](MEMES.md)、[PLUGINS.md](PLUGINS.md)、[SKILLS.md](SKILLS.md)、[MCP.md](MCP.md)、[FEISHU.md](FEISHU.md)、[QQ-OFFICIAL.md](QQ-OFFICIAL.md)）。**当前实际实现范围、目录、端口、CLI 与配置字段请以 [IMPLEMENTATION.md](IMPLEMENTATION.md) 和代码为准**（例如：数据库为 `data/state.sqlite3`、默认端口 `8765`、完整配置存于 `config.toml`、接口前缀 `/api/` 与 `/api/ws`、权限预设为 `strict`/`balanced`/`autonomous`/`full_access`、并已提供 Docker 镜像与 Electron 桌面端）。
 
 ---
 
@@ -187,7 +187,7 @@ shiritaibot/
 
 **模块边界**：Rust 版靠 crate 划分在编译期保证依赖方向，Python 没有这个约束，改用 `import-linter` 在 CI 中检查分层契约：`core` 不依赖任何其他模块；`store / config / auth` 只依赖 `core`；业务模块之间通过 `core` 中定义的接口和 EventBus 交互；只有 `app.py` 和 `cli.py` 可以把所有模块组装起来。
 
-**仓库外的项目**（第 12.7 节；协议草案见 [`LEARN_PROTOCOL.md`](LEARN_PROTOCOL.md)）：
+**仓库外的项目**（第 12.7 节；当前 OneLearn 协议实现见 `src/shiritaibot/learn/protocol.py` 与 [PLUGINS.md](PLUGINS.md)）：
 
 ```
 onelearn/                        # OneLearn 协议：规范、JSON Schema（SDK 和一致性测试工具以后视需要再做）
@@ -1649,7 +1649,7 @@ Hooks 有超时（默认 2 秒，`asyncio.timeout`），超时后按"放行"处�
 
 ### 12.7 Learn Manager 与 OneLearn 协议
 
-> Learn Manager 是**独立仓库**的项目，协议的完整草案见 [`LEARN_PROTOCOL.md`](LEARN_PROTOCOL.md)。这里只说明整体结构，以及 Learn Manager 怎么接入 ShiritaiBot。
+> 早期规划中 Learn Manager 为独立仓库项目；当前协议核心位于 `src/shiritaibot/learn/`，学校适配实现见 [PLUGINS.md](PLUGINS.md)。这里保留最初的整体结构说明。
 
 **要解决的问题**：现在接入学校课程平台的插件都是高度定制的，在清华只能用清华的插件，换个学校就要重新写，而且每个插件接入 Agent 的方式都不一样（hook 不同、数据格式不同），每接入一个学校就要把下游的问题重修一遍。
 
@@ -2062,7 +2062,7 @@ shiritaibot service install|uninstall [--user]   # 仅 Linux：生成或移除 s
 | 8 | 主动性默认等级 | **默认 safe_manual 权限预设**；统一入口 → 分类 Filter → Proactive Loop；新 Loop 固定默认工具权限快照；importance=0 丢弃、4 强制通知，其余由 Loop 决定；Main/Proactive 每轮生成模型短期摘要（2026-10-29 修订） | 8.3 |
 | 9 | 外部搜索后端 | 协议不自带搜索时，**先实现 Tavily**；`SearchBackend` 接口保留扩展（Brave、博查、SearXNG 等以后按需加） | 6.0、14.3 |
 | 10 | Chat 群里临时使用 Agent | **保留 `owner_escalation`（`/agent` 前缀），默认关闭**，按群开启 | 6.0 |
-| 11 | 学校平台接入的统一协议 | 仿照 OneBot V11 定义 **OneLearn 协议**（暂定名）：各校的实现端（任意语言）hack 完自己的平台后，把公告、作业、提交等包装成统一格式，通过 stdio / WebSocket 提供；Learn Manager 作为应用端，承担协议之后的全部处理（同步、变更检测、事件、接入 Agent Loop）。**协议就是集成边界**，学校相关的代码不进 Learn Manager | 12.7、[LEARN_PROTOCOL.md](LEARN_PROTOCOL.md)、18 |
+| 11 | 学校平台接入的统一协议 | 仿照 OneBot V11 定义 **OneLearn 协议**（暂定名）：各校的实现端（任意语言）hack 完自己的平台后，把公告、作业、提交等包装成统一格式，通过 stdio / WebSocket 提供；Learn Manager 作为应用端，承担协议之后的全部处理（同步、变更检测、事件、接入 Agent Loop）。**协议就是集成边界**，学校相关的代码不进 Learn Manager | 12.7、`src/shiritaibot/learn/protocol.py`、18 |
 | 12 | 好友私聊 | 非 Owner 的好友私聊**默认不回复**，可以在 WebUI 中按好友单独开启 Chat 模式 | 5.2、6.0 |
 | 13 | 语言与并发 | **Python ≥ 3.12 + 标准库 asyncio**，单进程单事件循环。**能异步的一定异步**：所有 I/O 用异步库，只有同步实现的库一律包装成异步（`asyncio.to_thread`），防止一处阻塞卡住所有会话和事件流 | 2.1、2.4、2.5、6.1 |
 | 14 | LLM 传输层 | **不使用厂商官方 SDK**，四种协议都直接用 `httpx.AsyncClient` + `httpx-sse` 实现，全程异步，请求体逐字节可控；也不用 LiteLLM 之类的统一封装 | 7.1、7.3 |
