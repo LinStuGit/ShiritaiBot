@@ -303,8 +303,17 @@ class ProbeRegistry:
         if kind == "file":
             return await asyncio.to_thread(file, p, cursor, workspace)
         if kind == "http":
-            async with asyncio.timeout(20):
-                return await http(p, cursor, self.app.config.value.watch.allow_private_http)
+            try:
+                async with asyncio.timeout(20):
+                    return await http(p, cursor, self.app.config.value.watch.allow_private_http)
+            except (TimeoutError, httpx.TimeoutException) as exc:
+                return Observation(
+                    data={"error": str(exc) or "HTTP probe timed out", "kind": "timeout"}
+                )
+            except (httpx.HTTPError, socket.gaierror) as exc:
+                return Observation(
+                    data={"error": str(exc) or "HTTP probe network error", "kind": "network"}
+                )
         if kind == "command":
             shell = self.app.registry.tools["shell"]
             if (row.get("approval") or {}).get("hash") != fingerprint(
