@@ -138,9 +138,13 @@ class _ChatMenu:
             self.batch.settled.add(key)
             self._spawn(self._refresh())
 
-    def _option(self, text: str) -> int | None:
-        match = re.fullmatch(r"[1-9]\d?", text.strip())
-        return int(match.group()) if match else None
+    def _parse_reply(self, text: str) -> tuple[int, str] | None:
+        match = re.fullmatch(
+            r"([1-9]\d?)(?:(?:\s+|[:：,，]\s*)(.+))?", text.strip(), re.S
+        )  # i18n: ok
+        if not match:
+            return None
+        return int(match.group(1)), (match.group(2) or "").strip()
 
     def _groups(self, requests: list[Request]) -> list[tuple[str, str, list[Request]]]:
         buckets: dict[tuple[str, str], list[Request]] = {}
@@ -153,8 +157,22 @@ class _ChatMenu:
             )
         ]
 
-    def _valid(self, number: int | None) -> bool:
+    def _is_deny_option(self, number: int) -> bool:
+        if self.batch is None:
+            return False
+        if self.batch.stage in {"single", "list"}:
+            return number == 2
+        if self.batch.stage == "detail":
+            groups = self._groups(
+                [req for req in self.batch.requests if req.key not in self.batch.settled]
+            )
+            return 2 <= number <= 2 * len(groups) and number % 2 == 0
+        return False
+
+    def _valid(self, number: int | None, feedback: str = "") -> bool:
         if number is None or self.batch is None:
+            return False
+        if feedback and not self._is_deny_option(number):
             return False
         if self.batch.stage == "single":
             requests = [req for req in self.batch.requests if req.key not in self.batch.settled]
@@ -171,15 +189,23 @@ class _ChatMenu:
         return not self.closed and self.permissions.approval_target_current(self.target)
 
     def accepts(self, text: str) -> bool:
-        return bool(self.batch and self.batch.shown and self._current() and self._valid(self._option(text)))
+        parsed = self._parse_reply(text)
+        return bool(
+            parsed is not None
+            and self.batch
+            and self.batch.shown
+            and self._current()
+            and self._valid(parsed[0], parsed[1])
+        )
 
     async def reply(self, text: str, approver: Context | None) -> bool:
-        number = self._option(text)
+        parsed = self._parse_reply(text)
         batch = self.batch
-        if number is None or batch is None or not batch.shown:
+        if parsed is None or batch is None or not batch.shown:
             return False
+        number, feedback = parsed
         async with self.refresh_lock:
-            if self.batch is not batch or not self._current() or not self._valid(number):
+            if self.batch is not batch or not self._current() or not self._valid(number, feedback):
                 return False
             remaining = await self._sync()
             if not self._current():
@@ -191,19 +217,21 @@ class _ChatMenu:
                 if batch.shown != (remaining[0].key,):
                     await self._show_single(remaining)
                     return True
-                return await self._reply_single(remaining[0], number, approver)
+                return await self._reply_single(remaining[0], number, approver, feedback=feedback)
             if batch.stage == "list":
                 if number in {1, 2}:
-                    await self._settle_all(remaining, number == 1, approver)
+                    await self._settle_all(remaining, number == 1, approver, feedback=feedback)
                     return True
                 return await self._open_detail(batch, remaining)
             # 过期条目会让分组重新编号；旧编号不能落到没展示过的分组上。
             if batch.shown != self._signature(self._groups(remaining)):
                 await self._show_detail(remaining)
                 return True
-            return await self._reply_detail(batch, remaining, number, approver)
+            return await self._reply_detail(batch, remaining, number, approver, feedback=feedback)
 
-    async def _reply_single(self, req: Request, number: int, approver: Context | None) -> bool:
+    async def _reply_single(
+        self, req: Request, number: int, approver: Context | None, *, feedback: str = ""
+    ) -> bool:
         if number in {3, 4} and not self._can_grant(req):
             return False
         if number == 4:
@@ -228,18 +256,19 @@ class _ChatMenu:
             return True
         if number not in {1, 2}:
             return False
-        if await self._resolve(req, number == 1, approver):
+        if await self._resolve(req, number == 1, approver, feedback=feedback if number == 2 else ""):
             verb = t("approvals.menu.verb.allow") if number == 1 else t("approvals.menu.verb.deny")
             await self._send(t("approvals.menu.settled", verb=verb, name=req.tool.name, key=req.key))
         await self._refresh_locked()
         return True
 
     async def _settle_all(
-        self, requests: list[Request], allow: bool, approver: Context | None
+        self, requests: list[Request], allow: bool, approver: Context | None, *, feedback: str = ""
     ) -> None:
         count = 0
+        note = "" if allow else feedback
         for req in requests:
-            count += await self._resolve(req, allow, approver)
+            count += await self._resolve(req, allow, approver, feedback=note)
         verb = t("approvals.menu.verb.allow") if allow else t("approvals.menu.verb.deny")
         if count:
             await self._send(t("approvals.menu.settledAll", verb=verb, count=count))
@@ -258,7 +287,13 @@ class _ChatMenu:
         return True
 
     async def _reply_detail(
-        self, batch: Batch, remaining: list[Request], number: int, approver: Context | None
+        self,
+        batch: Batch,
+        remaining: list[Request],
+        number: int,
+        approver: Context | None,
+        *,
+        feedback: str = "",
     ) -> bool:
         groups = self._groups(remaining)
         if number == 2 * len(groups) + 1:
@@ -270,9 +305,10 @@ class _ChatMenu:
             return False
         _, name, group = groups[index]
         allow = number % 2 == 1
+        note = "" if allow else feedback
         count = 0
         for req in group:
-            count += await self._resolve(req, allow, approver)
+            count += await self._resolve(req, allow, approver, feedback=note)
         verb = t("approvals.menu.verb.allow") if allow else t("approvals.menu.verb.deny")
         if count:
             await self._send(t("approvals.menu.settledGroup", name=name, verb=verb, count=count))
@@ -407,12 +443,14 @@ class _ChatMenu:
                 if self.batch:
                     return
 
-    async def _resolve(self, req: Request, allow: bool, approver: Context | None) -> bool:
+    async def _resolve(
+        self, req: Request, allow: bool, approver: Context | None, *, feedback: str = ""
+    ) -> bool:
         if not self._current():
             return False
         try:
             await self.permissions.resolve(
-                req.key, allow, approver=approver, menu_target=self.target
+                req.key, allow, approver=approver, menu_target=self.target, feedback=feedback
             )
         except PublicError:
             return False

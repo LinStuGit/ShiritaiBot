@@ -423,8 +423,14 @@ async def command(runtime, ctx, text):
         elif name in {"approve", "deny"}:
             if not argument:
                 raise PublicError("commands.approve.usage", name=name)
+            key, _, feedback = argument.strip().partition(" ")
+            if name == "approve" and feedback.strip():
+                raise PublicError("commands.approve.usage", name=name)
             await runtime.registry.permissions.resolve(
-                argument, name == "approve", approver=ctx
+                key,
+                name == "approve",
+                approver=ctx,
+                feedback=feedback if name == "deny" else "",
             )
             answer = t("commands.approve.allowed") if name == "approve" else t("commands.approve.denied")
         else:

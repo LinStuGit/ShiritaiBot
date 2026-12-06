@@ -120,6 +120,7 @@ class RoutineInput(RoutineItem):
 
 class ApprovalInput(Model):
     allow: bool
+    feedback: str = Field(default="", max_length=500)
 
 
 class ModelTestInput(Model):
@@ -912,7 +913,7 @@ def create_app(
 
     @api.post("/api/approvals/{key}", dependencies=protected)
     async def approval(key: str, body: ApprovalInput):
-        await runtime.permissions.resolve(key, body.allow)
+        await runtime.permissions.resolve(key, body.allow, feedback=body.feedback)
         return {"ok": True}
 
     # Read-only: the Agent maintains memory through tools (DESIGN.md §1.1).

@@ -9,6 +9,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 
 from shiritaibot.core import (
+    ApprovalDenied,
     Context,
     InteractionRequired,
     PublicError,
@@ -130,6 +131,11 @@ class ToolRegistry:
             raise
         except (ValidationError, json.JSONDecodeError):
             return canonical({"error": t("tools.schemaInvalidShort")})
+        except ApprovalDenied as exc:
+            payload = {"error": describe_error(exc)}
+            if exc.feedback:
+                payload["owner_feedback"] = redact_secrets(exc.feedback, self.secrets)
+            return canonical(payload)
         except PublicError as exc:
             return canonical({"error": describe_error(exc)})
         except TimeoutError:

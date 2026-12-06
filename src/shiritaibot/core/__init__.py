@@ -229,9 +229,13 @@ class RuntimePort(Protocol):
 class ApprovalPort(Protocol):
     menu: ApprovalMenu
 
-    async def resolve(self, key: str, allow: bool, *, approver: Context | None = None) -> None: ...
+    async def resolve(
+        self, key: str, allow: bool, *, approver: Context | None = None, feedback: str = ""
+    ) -> None: ...
 
-    async def resolve_latest(self, approver: Context, allow: bool) -> dict: ...
+    async def resolve_latest(
+        self, approver: Context, allow: bool, *, feedback: str = ""
+    ) -> dict: ...
 
 
 class EventBus:
@@ -273,3 +277,11 @@ class PublicError(Exception):
         if len(self.args) == 1 and isinstance(self.args[0], str):
             return t(self.args[0], **self.params)
         return super().__str__()
+
+
+class ApprovalDenied(PublicError):
+    """主人拒绝本次工具调用，可附带纠偏反馈。"""
+
+    def __init__(self, feedback: str = ""):
+        super().__init__("approvals.deniedByOwner")
+        self.feedback = feedback

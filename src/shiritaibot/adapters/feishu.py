@@ -14,7 +14,10 @@ from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import Text, t, use_locale
 
 # Control words work in either language.
-APPROVAL_REPLY = re.compile(r"(同意|拒绝|approve|deny)\s+([a-f0-9]{10})", re.I)  # i18n: ok
+APPROVAL_REPLY = re.compile(
+    r"(同意|拒绝|approve|deny)\s+([a-f0-9]{10})(?:(?:\s+|[:：,，]\s*)(.+))?",
+    re.I | re.S,
+)  # i18n: ok
 STOP_WORDS = {"停", "取消", "stop", "cancel"}  # i18n: ok
 ALLOW_WORDS = {"同意", "approve"}  # i18n: ok
 
@@ -221,12 +224,17 @@ class Feishu:
             ):
                 text = rest
         if not group and (match := APPROVAL_REPLY.fullmatch(text)):
-            try:
-                await self.permissions.resolve(match[2], match[1].lower() in ALLOW_WORDS, approver=ctx)
-                await self.reply(session, t("adapters.feishu.approvalHandled"))
-            except PublicError as exc:
-                await self.reply(session, str(exc))
-            return
+            allow = match[1].lower() in ALLOW_WORDS
+            feedback = "" if allow else (match[3] or "").strip()
+            if not (allow and match[3]):
+                try:
+                    await self.permissions.resolve(
+                        match[2], allow, approver=ctx, feedback=feedback
+                    )
+                    await self.reply(session, t("adapters.feishu.approvalHandled"))
+                except PublicError as exc:
+                    await self.reply(session, str(exc))
+                return
         if not group and await self.permissions.menu.reply(session, text, approver=ctx):
             return
         if (

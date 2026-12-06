@@ -22,7 +22,17 @@ from shiritaibot.config import (
     is_feishu_session,
     is_qq_official_session,
 )
-from shiritaibot.core import Context, Model, PublicError, Tool, canonical, fingerprint, now, uid
+from shiritaibot.core import (
+    ApprovalDenied,
+    Context,
+    Model,
+    PublicError,
+    Tool,
+    canonical,
+    fingerprint,
+    now,
+    uid,
+)
 from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import brief, describe_session, get_logger
 from shiritaibot.i18n import Text, t
@@ -142,6 +152,7 @@ class Permissions:
     def __init__(self, config, store):
         self.config, self.store = config, store
         self.pending: dict[str, asyncio.Future] = {}
+        self._pending_scope: dict[str, str] = {}
         self.resolve_lock = asyncio.Lock()
         self.notify: Callable[..., Awaitable[None]] | None = None
         self.llm: ProviderManager | None = None
@@ -413,6 +424,7 @@ class Permissions:
         key = uid()[:10]
         future = asyncio.get_running_loop().create_future()
         self.pending[key] = future
+        self._pending_scope[key] = ctx.session
         body = {
             "tool": tool.name,
             "args": args,
@@ -433,10 +445,11 @@ class Permissions:
             log.log(Text("approvals.log.waiting", key=key, name=tool.name, brief=brief(args, 80)), where)
             await self.menu.submit(ctx, tool, args, key)
             async with asyncio.timeout(self.config.value.policy.approval_timeout):
-                approved = await future
+                outcome = await future
+            approved, feedback = outcome if isinstance(outcome, tuple) else (bool(outcome), "")
             if not approved:
                 log.log(Text("approvals.log.ownerDenied", name=tool.name), where)
-                raise PublicError("approvals.deniedByOwner")
+                raise ApprovalDenied(feedback)
             log.log(Text("approvals.log.ownerApproved", name=tool.name), where)
             if self.decision(ctx, tool) not in {"approve", "allow", "auto"}:
                 raise PublicError("approvals.changedDuring")
@@ -449,6 +462,7 @@ class Permissions:
             raise
         finally:
             self.pending.pop(key, None)
+            self._pending_scope.pop(key, None)
 
     def quick_granted(self, ctx: Context, tool: Tool, args: dict) -> bool:
         if ctx.background or ctx.require_manual_approval:
@@ -646,7 +660,20 @@ class Permissions:
                 await self.store.put("approval", key, row, row["scope"])
         self.menu.settled(key)
 
-    async def resolve_latest(self, approver: Context, allow: bool) -> dict:
+    @staticmethod
+    def _clean_feedback(feedback: str) -> str:
+        return " ".join(str(feedback or "").split())[:500]
+
+    def has_pending(self, approver: Context | None = None) -> bool:
+        return any(
+            not future.done()
+            and (approver is None or self.can_review(self._pending_scope.get(key, ""), approver))
+            for key, future in self.pending.items()
+        )
+
+    async def resolve_latest(
+        self, approver: Context, allow: bool, *, feedback: str = ""
+    ) -> dict:
         async with self.resolve_lock, self.config.lock:
             rows = [
                 row
@@ -656,7 +683,7 @@ class Permissions:
             if not rows:
                 raise PublicError("approvals.noPending")
             row = next((row for row in rows if row["scope"] == approver.session), rows[0])
-            return await self._resolve(row["id"], allow, approver, None)
+            return await self._resolve(row["id"], allow, approver, None, feedback=feedback)
 
     async def resolve(
         self,
@@ -665,13 +692,20 @@ class Permissions:
         *,
         approver: Context | None = None,
         menu_target: str | None = None,
+        feedback: str = "",
     ) -> None:
         # Serialize the identity check and decision with live config saves.
         async with self.resolve_lock, self.config.lock:
-            await self._resolve(key, allow, approver, menu_target)
+            await self._resolve(key, allow, approver, menu_target, feedback=feedback)
 
     async def _resolve(
-        self, key: str, allow: bool, approver: Context | None, menu_target: str | None
+        self,
+        key: str,
+        allow: bool,
+        approver: Context | None,
+        menu_target: str | None,
+        *,
+        feedback: str = "",
     ) -> dict:
         row = await self.store.get("approval", key)
         if (
@@ -681,12 +715,15 @@ class Permissions:
         ):
             raise PublicError("approvals.notFound")
         future = self.pending[key]
+        note = "" if allow else self._clean_feedback(feedback)
         row["status"] = "approved" if allow else "denied"
+        if note:
+            row["feedback"] = note
         await self.store.put("approval", key, row, row["scope"])
         if future.done():
             row["status"] = "cancelled"
             await self.store.put("approval", key, row, row["scope"])
             raise PublicError("approvals.waitCancelled")
-        future.set_result(allow)
+        future.set_result((allow, note))
         self.menu.settled(key)
         return row

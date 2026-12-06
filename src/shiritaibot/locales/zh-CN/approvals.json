@@ -68,7 +68,7 @@
     "replyNumber": "回数字：",
     "option": {
       "allow": "1 同意",
-      "deny": "2 拒绝",
+      "deny": "2 拒绝（可附原因）",
       "dangerous": "（⚠ 高危，慎重）",
       "perCall": "此子代理要求逐次审批",
       "quick": "3 五分钟内 {name} 都同意",
@@ -78,7 +78,7 @@
     "batch": {
       "details": "3 看详情",
       "allowAll": "1 全部同意",
-      "denyAll": "2 全部拒绝",
+      "denyAll": "2 全部拒绝（可附原因）",
       "title_other": "有 {count} 条待确认："
     },
     "detailOpened": "已打开详情。",

@@ -192,9 +192,15 @@ ALLOW_WORDS = {"同意", "approve"}  # i18n: ok
 
 
 def approval_reply(text: str) -> re.Match | None:
-    """Approve or deny (同意 / 拒绝) on its own handles the latest request; with a
-    10-character ID it handles that one."""
-    return re.fullmatch(r"(同意|拒绝|approve|deny)\s*([a-f0-9]{10})?", text, re.I)  # i18n: ok
+    """解析同意/拒绝回复；不带 10 位 ID 处理最新一条，拒绝时可在空格或标点后附带原因。"""
+    match = re.fullmatch(
+        r"(同意|拒绝|approve|deny)(?:\s*([a-f0-9]{10})(?=$|\s|[:：,，]))?(?:(?:\s+|[:：,，]\s*)(.+))?",
+        text,
+        re.I | re.S,
+    )  # i18n: ok
+    if match and match[3] and match[1].lower() in ALLOW_WORDS:
+        return None
+    return match
 
 
 async def file_ref(store, adapter: str, group_id: str, data: dict, session: str) -> str:
@@ -579,11 +585,21 @@ class AdapterHub:
         token = current_reply.set(anchor)
         try:
             if owner and (reply := approval_reply(text)):
+                allow = reply[1].lower() in ALLOW_WORDS
+                feedback = "" if allow else (reply[3] or "").strip()
+                has_pending = getattr(self.permissions, "has_pending", None)
+                if not reply[2] and feedback and callable(has_pending) and not has_pending(ctx):
+                    reply = None
+            else:
+                reply = None
+            if owner and reply:
                 try:
                     if reply[2]:
-                        await self.permissions.resolve(reply[2], reply[1].lower() in ALLOW_WORDS, approver=ctx)
+                        await self.permissions.resolve(
+                            reply[2], allow, approver=ctx, feedback=feedback
+                        )
                     else:
-                        await self.permissions.resolve_latest(ctx, reply[1].lower() in ALLOW_WORDS)
+                        await self.permissions.resolve_latest(ctx, allow, feedback=feedback)
                 except PublicError as exc:
                     await self.enqueue(session, str(exc), decorate=False)
                 else:
@@ -786,13 +802,24 @@ class AdapterHub:
             match = approval_reply(text)
             if match:
                 allow = match[1].lower() in ALLOW_WORDS
+                feedback = "" if allow else (match[3] or "").strip()
+                has_pending = getattr(self.permissions, "has_pending", None)
+                if not match[2] and feedback and callable(has_pending) and not has_pending(approver):
+                    match = None
+            if match:
+                allow = match[1].lower() in ALLOW_WORDS
+                feedback = "" if allow else (match[3] or "").strip()
                 try:
                     if match[2]:
-                        await self.permissions.resolve(match[2], allow, approver=approver)
+                        await self.permissions.resolve(
+                            match[2], allow, approver=approver, feedback=feedback
+                        )
                         key, label = match[2], ""
                     else:
                         # 不带 id：作用于最新一条待审批，回复里说明处理的是哪条。
-                        row = await self.permissions.resolve_latest(approver, allow)
+                        row = await self.permissions.resolve_latest(
+                            approver, allow, feedback=feedback
+                        )
                         key, label = row["id"], f"{row.get('tool')} "
                     bot.log.log(
                         Text("adapters.log.ownerAllowed" if allow else "adapters.log.ownerDenied", key=key),
