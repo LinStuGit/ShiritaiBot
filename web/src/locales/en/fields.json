@@ -420,13 +420,6 @@
       "help": "One per line. A message ending with any of these doesn't wait. Leave empty to always wait the full time."
     }
   },
-  "discovery": {
-    "enabled": {
-      "label": "Discover new model releases",
-      "help": "With the Proactive Engine enabled, read official announcements and let the agent create a one-shot watch for API availability."
-    },
-    "interval": { "label": "Announcement check interval (seconds)" }
-  },
   "proactive": {
     "enabled": {
       "label": "Enable the proactive engine",

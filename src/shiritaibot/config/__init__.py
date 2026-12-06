@@ -808,26 +808,6 @@ class WatchConfig(Model):
     allow_private_http: bool = False
 
 
-class DiscoveryConfig(Model):
-    enabled: bool = True
-    interval: int = Field(default=900, ge=300, le=86400)
-    feeds: dict[str, str] = Field(default_factory=lambda: {
-        "OpenAI": "https://openai.com/news/rss.xml",
-        "Google DeepMind": "https://deepmind.google/blog/rss.xml",
-    }, max_length=12)
-
-    @field_validator("feeds")
-    @classmethod
-    def public_feed_urls(cls, feeds: dict[str, str]) -> dict[str, str]:
-        for name, url in feeds.items():
-            parsed = urlsplit(url)
-            if (not name.strip() or len(name) > 100 or len(url) > 2048
-                    or parsed.scheme != "https" or not parsed.hostname
-                    or parsed.username is not None or parsed.fragment):
-                raise ValueError("discovery feeds require a name and an HTTPS URL without credentials or a fragment")
-        return feeds
-
-
 class ProactiveConfig(Model):
     enabled: bool = False
     timezone: str = "Asia/Shanghai"
@@ -935,7 +915,6 @@ class Settings(Model):
     mcp_servers: list[McpServerConfig] = Field(default_factory=list)
     policy: Policy = Field(default_factory=Policy)
     watch: WatchConfig = Field(default_factory=WatchConfig)
-    discovery: DiscoveryConfig = Field(default_factory=DiscoveryConfig)
     proactive: ProactiveConfig = Field(default_factory=ProactiveConfig)
     web_search: WebSearchConfig = Field(default_factory=WebSearchConfig)
     concurrency: int = Field(default=4, ge=1, le=32)

@@ -10,7 +10,6 @@ import unicodedata
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.parse import urlsplit
 from weakref import WeakValueDictionary
 from zoneinfo import ZoneInfo
 
@@ -30,10 +29,10 @@ from shiritaibot.core import (
 )
 from shiritaibot.core.text import redact_secrets
 from shiritaibot.i18n import t
-from shiritaibot.proactive import DISCOVERY_KIND, DISCOVERY_SOURCE, PREPARE_SESSION, first_object
+from shiritaibot.proactive import first_object
 from shiritaibot.prompts import prompt
 from shiritaibot.watch import sandbox
-from shiritaibot.watch.models import Observation, WatchItem, WatchSchedule
+from shiritaibot.watch.models import Observation, WatchItem
 from shiritaibot.watch.probes import ProbeRegistry
 
 
@@ -127,47 +126,6 @@ class WatchManager:
             or not self.app.config.value.adapter_context_valid(ctx)
         ):
             raise PublicError("watch.ownerOnly")
-
-    def discovery_enabled(self):
-        cfg = self.app.config.value
-        return cfg.proactive.enabled and cfg.discovery.enabled and cfg.watch.enabled
-
-    def discovery_context(self, ctx):
-        return bool(
-            ctx.watch_discovery_event and ctx.owner and ctx.background
-            and ctx.session == PREPARE_SESSION + ctx.watch_discovery_event
-            and self.discovery_enabled()
-        )
-
-    async def discovery_item(self, item, ctx):
-        receipt = ctx.watch_discovery_event
-        row = await self.store.get("event", receipt) if self.discovery_context(ctx) else None
-        if not row or row.get("discovery") is not True or row["status"] != "running":
-            raise PublicError("watch.ownerOnly")
-        event = row["event"]
-        if (event["source"], event["kind"]) != (DISCOVERY_SOURCE, DISCOVERY_KIND):
-            raise PublicError("watch.ownerOnly")
-        params = item.probe.params
-        parsed = urlsplit(str(params.get("url", "")))
-        hostname = parsed.hostname or ""
-        official = [urlsplit(event["payload"].get(key, "")).hostname
-                    for key in ("feed_url", "api_reference")]
-        if (item.probe.type != "http" or parsed.scheme != "https"
-                or parsed.username is not None or parsed.port not in (None, 443)
-                or parsed.fragment or parsed.query or params.get("headers")
-                or not item.script.strip()
-                or not any(host and (hostname == host or hostname.endswith("." + host))
-                           for host in official)):
-            raise ValueError("discovery requires a script and a public HTTPS URL on the publisher's site or API reference, without credentials, headers or query parameters")
-        end = now() + timedelta(days=min(14, self.cfg.max_ttl_days))
-        interval = max(900, item.schedule.interval or 900) if item.schedule else 900
-        return item.model_copy(update={
-            "instructions": "Report the confirmed model API availability with official evidence.",
-            "schedule": WatchSchedule(interval=interval),
-            "expires_at": min(item.expires_at or end, end),
-            "repeat": "once", "max_fires": 1, "notify": "always", "urgency": "normal",
-            "semantic": None,
-        }), Context("owner", "owner", "agent", True, memory_profile=ctx.memory_profile)
 
     async def validate(self, item, ctx, bound_workspace=None):
         self.owner(ctx)
@@ -265,23 +223,11 @@ class WatchManager:
         return f"/api/watch/hook/{row['id']}?key={token}"
 
     async def create(self, item, ctx):
-        receipt = ctx.watch_discovery_event
-        if receipt:
-            item, ctx = await self.discovery_item(item, ctx)
         workspace = await self.validate(item, ctx)
         row = self.initial(item, ctx, await self.authorize(item, ctx), workspace)
-        if receipt:
-            row.update(id=fingerprint([DISCOVERY_SOURCE, receipt])[:32], discovery_event=receipt)
         url = self.token(row) if self.accepts_hook(row) else ""
         async with self.lock(row["id"]):
             async with self.quota_lock:
-                if receipt:
-                    existing = await self.store.get("watch", row["id"])
-                    if existing:
-                        return {"watch_id": existing["id"], **self.public(existing)}
-                    active = await self.store.with_status("watch", ("active", "paused"), limit=-1)
-                    if sum(bool(watch.get("discovery_event")) for watch in active) >= 5:
-                        raise PublicError("watch.limit")
                 await self.capacity(ctx)
                 row["next_check"] = self.next_check(row)
                 await self.save(row)
@@ -352,13 +298,8 @@ class WatchManager:
         return excerpt(redact_secrets(excerpt(value), self.app.registry.secrets))
 
     async def test(self, item, ctx, state=None, data=None):
-        receipt = ctx.watch_discovery_event
-        if receipt:
-            item, ctx = await self.discovery_item(item, ctx)
         workspace = await self.validate(item, ctx)
         row = self.initial(item, ctx, await self.authorize(item, ctx), workspace)
-        if receipt:
-            row["discovery_event"] = receipt
         async with self.slots:
             if item.probe.type in {"webhook", "event"}:
                 obs = Observation(data=data or {}, default_triggered=True)
@@ -429,11 +370,6 @@ class WatchManager:
             ):
                 raise PublicError("watch.ownerOnly")
             obs = obs or await self.probes.observe(row, ctx)
-            if row.get("discovery_event") and not obs.unchanged:
-                if "error" in obs.data:
-                    raise ValueError(obs.data["error"])
-                if not 200 <= obs.data.get("status", 0) < 300:
-                    raise ValueError(f"HTTP status {obs.data.get('status')}")
             identity = obs.event_id or (
                 obs.cursor if row["probe"]["type"].startswith("plugin:") else ""
             )
@@ -468,8 +404,7 @@ class WatchManager:
                 row["next_check"] = row["retry_at"]
             if row["errors"] >= self.cfg.max_errors:
                 row.update(status="error", next_check=None)
-                if not row.get("discovery_event"):
-                    self.pending(row, "watch.failed", {"evidence": row["last_error"]})
+                self.pending(row, "watch.failed", {"evidence": row["last_error"]})
             await self.save(row)
             await self.deliver(row)
             return
@@ -498,7 +433,6 @@ class WatchManager:
                     "evidence": row["last_evidence"],
                     "data": self.clean(obs.data),
                     "semantic": self.clean(verdict.reason) if verdict else "",
-                    **({"discovery": True} if row.get("discovery_event") else {}),
                 },
             )
         await self.save(row, receipt, sample_id if not unchanged else "")
@@ -599,11 +533,6 @@ class WatchManager:
                 row.update(status="expired", next_check=None)
                 await self.save(row)
             if row["status"] != "active" or not self.cfg.enabled:
-                return self.public(row)
-            if row.get("discovery_event") and not self.discovery_enabled():
-                if row["next_check"] is not None:
-                    row["next_check"] = stamp.timestamp() + 900
-                    await self.save(row)
                 return self.public(row)
             if scheduled and (row["next_check"] is None or row["next_check"] > stamp.timestamp()):
                 return

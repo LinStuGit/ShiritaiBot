@@ -147,7 +147,7 @@ def http_params(params):
     return url, headers
 
 
-async def http(params, cursor, private, *, max_bytes=262144):
+async def http(params, cursor, private):
     url, headers = http_params(params)
     addresses = await asyncio.get_running_loop().getaddrinfo(
         url.raw_host.decode(),
@@ -188,8 +188,8 @@ async def http(params, cursor, private, *, max_bytes=262144):
                 raise ValueError("unsupported HTTP response encoding")
             body = bytearray()
             async for chunk in response.aiter_raw(16384):
-                body.extend(chunk[: max_bytes - len(body)])
-                if len(body) >= max_bytes:
+                body.extend(chunk[: 262144 - len(body)])
+                if len(body) >= 262144:
                     break
             text = body.decode(response.encoding or "utf-8", errors="replace")
             try:
@@ -305,10 +305,7 @@ class ProbeRegistry:
         if kind == "http":
             try:
                 async with asyncio.timeout(20):
-                    return await http(
-                        p, cursor, self.app.config.value.watch.allow_private_http
-                        and not row.get("discovery_event"),
-                    )
+                    return await http(p, cursor, self.app.config.value.watch.allow_private_http)
             except (TimeoutError, httpx.TimeoutException) as exc:
                 return Observation(
                     data={"error": str(exc) or "HTTP probe timed out", "kind": "timeout"}

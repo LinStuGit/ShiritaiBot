@@ -1,7 +1,6 @@
 from shiritaibot.core import Tool
 from shiritaibot.tools import schema
 from shiritaibot.watch.models import WatchItem
-from shiritaibot.watch.probes import SCHEMAS
 
 
 def watch_tools(app):
@@ -36,8 +35,6 @@ def watch_tools(app):
         return permission_target(args.get("changes", {}).get("probe"))
 
     async def probes(ctx, args):
-        if ctx.watch_discovery_event:
-            return {"http": {"schema": SCHEMAS["http"], "min_interval": 900, "snapshot": True}}
         return app.watch.probes.describe(ctx)
 
     async def test(ctx, args):
@@ -81,9 +78,8 @@ def watch_tools(app):
                 "update": target_for_update,
             }.get(name),
             timeout=None,
-            available=lambda ctx, name=name: (
-                name in {"probes", "test", "create"} and app.watch.discovery_context(ctx)
-                if ctx.watch_discovery_event else ctx.owner
+            available=lambda ctx: (
+                ctx.owner
                 and not (ctx.background or ctx.subagent_run or ctx.routine_event)
                 and getattr(app.config.value, "watch", None) is not None
                 and app.config.value.watch.enabled

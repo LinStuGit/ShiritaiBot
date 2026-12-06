@@ -19,7 +19,6 @@ const domains: Record<string, string[]> = {
     "heartflowAdvanced",
     "emotion",
     "proactive",
-    "discovery",
   ],
   capabilities: ["policy", "mcpCommon", "mcpStdio", "mcpHttp", "mcpPolicy"],
   memory: ["memory"],
@@ -120,7 +119,7 @@ export function settingsIndex(): SettingResult[] {
               ? "identity"
               : ["context", "messageMerge", "outboundMessage"].includes(domain)
                 ? "context"
-                : ["proactive", "discovery", "emotion"].includes(domain)
+                : ["proactive", "emotion"].includes(domain)
                   ? "proactive"
                   : "groups"
             : undefined;

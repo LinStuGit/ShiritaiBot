@@ -97,12 +97,7 @@ class ToolRegistry:
                 return canonical({"error": t("tools.schemaInvalid") + "\n".join(details)})
             with record_usage_for(ctx.session):
                 if watch_grant is None:
-                    target = (
-                        tool.permission_target(args)
-                        if tool.permission_target and not (
-                            ctx.watch_discovery_event and name in {"watch_test", "watch_create"}
-                        ) else None
-                    )
+                    target = tool.permission_target(args) if tool.permission_target else None
                     if target:
                         tool = replace(tool, risk=target.risk)
                     # The Watch handler checks the target after binding its parameters. An
