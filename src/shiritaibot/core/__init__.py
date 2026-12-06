@@ -128,6 +128,7 @@ class Context:
     goal_id: str = ""
     # The sender's display name (nickname) on the platform, when the adapter knows it.
     actor_name: str = ""
+    watch_discovery_event: str = ""
 
     @property
     def summary_eligible(self) -> bool:

@@ -34,6 +34,16 @@ PREPARE_SESSION = "background:proactive:"
 ROUTINE_KINDS = {"routine.reminder", "routine.job"}
 WATCH_KINDS = {"watch.triggered", "watch.failed"}
 OWNED_KINDS = ROUTINE_KINDS | WATCH_KINDS
+DISCOVERY_SOURCE = "model_discovery"
+DISCOVERY_KIND = "model.announcement"
+DISCOVERY_TOOLS = (
+    "watch_probes",
+    "watch_test",
+    "watch_create",
+    "memory_search",
+    "web_search",
+    "proactive_report",
+)
 log = get_logger("Proactive")
 
 
@@ -298,8 +308,22 @@ class ProactiveEngine:
         self, event: ExternalEvent, *, routine_session: str | None = None, routine_actor: str = ""
     ) -> str:
         event = self.preprocess(event)
-        if (is_owned(event) or event.source == "watch") and routine_session is None:
+        if event.source == DISCOVERY_SOURCE or (
+            (is_owned(event) or event.source == "watch") and routine_session is None
+        ):
             raise PublicError("proactive.routineOnlyScheduler")
+        return await self._emit(event, routine_session=routine_session, routine_actor=routine_actor)
+
+    async def emit_discovery(self, event: ExternalEvent) -> str:
+        event = self.preprocess(event)
+        if (event.source, event.kind) != (DISCOVERY_SOURCE, DISCOVERY_KIND):
+            raise ValueError("expected an official announcement candidate")
+        return await self._emit(event, discovery=True)
+
+    async def _emit(
+        self, event: ExternalEvent, *, routine_session: str | None = None,
+        routine_actor: str = "", discovery: bool = False,
+    ) -> str:
         origin = (
             {"routine_session": routine_session, "routine_actor": routine_actor}
             if routine_session is not None
@@ -314,6 +338,7 @@ class ProactiveEngine:
                 "status": "pending",
                 "received_at": now().isoformat(),
                 **origin,
+                **({"discovery": True} if discovery else {}),
             },
         ):
             event_log(key).log(
@@ -328,7 +353,7 @@ class ProactiveEngine:
 
     async def emit_many(self, events: list[ExternalEvent]) -> list[str]:
         normalized = [self.preprocess(event) for event in events]
-        if any(is_owned(event) or event.source == "watch" for event in normalized):
+        if any(is_owned(event) or event.source in {"watch", DISCOVERY_SOURCE} for event in normalized):
             raise PublicError("proactive.routineOnlyScheduler")
         return [await self.emit(event) for event in normalized]
 
@@ -454,6 +479,7 @@ class ProactiveEngine:
             key, "received", event.title, source=event.source, kind=event.kind, title=event.title
         )
         scheduled = is_owned(event)
+        discovery = row.get("discovery") is True
         watch = scheduled and event.source == "watch"
         always = watch and event.kind == "watch.triggered" and event.payload.get("notify") == "always"
         reminder = scheduled and event.kind == "routine.reminder"
@@ -512,6 +538,10 @@ class ProactiveEngine:
                 if reminder
                 else prompt_text("TRIAGE_JOB"),
             )
+        elif discovery:
+            # The discovery turn can evaluate relevance using the owner's context.
+            decision = Decision(importance=2, decision="log", message=event.title,
+                                reason=prompt_text("TRIAGE_DISCOVERY"))
         elif internal:
             decision = Decision(
                 importance=1,
@@ -527,6 +557,8 @@ class ProactiveEngine:
             if requested:
                 # The owner is waiting on a delegated run: plugins cannot silence it.
                 decision = decision.model_copy(update={"importance": 4, "decision": "notify"})
+        if discovery and decision.importance:
+            decision = decision.model_copy(update={"importance": 2, "decision": "log"})
         if scheduled:
             # Scheduled items cannot be downgraded by the judgement hook.
             decision = decision.model_copy(
@@ -583,7 +615,8 @@ class ProactiveEngine:
         if event["source"] == "watch":
             payload = event["payload"]
             description = prompt_text(
-                "TASK_WATCH", title=event["title"],
+                "TASK_DISCOVERY_WATCH" if payload.get("discovery") is True else "TASK_WATCH",
+                title=event["title"],
                 instructions=payload.get("instructions") or t("watch.failed"),
                 evidence=canonical({k:payload.get(k) for k in ("evidence","data","semantic")}),
             )
@@ -606,6 +639,8 @@ class ProactiveEngine:
         if event["source"] == "routine" and event["kind"] == "routine.job":
             instructions = event["payload"].get("routine_title", event["title"])
             prompt += prompt_text("TASK_JOB", recipient=recipient) + str(instructions)
+        if ctx.watch_discovery_event:
+            prompt += prompt_text("TASK_MODEL_DISCOVERY")
         row.update(status="running", loop_started=now().timestamp())
         event_log(key).log("proactive.log.toAgent")
         await self.store.put("event", key, row)
@@ -621,10 +656,28 @@ class ProactiveEngine:
 
     async def task_context(self, row: dict) -> Context | None:
         key, event = row["id"], row["event"]
+        if row.get("discovery") is True and (event["source"], event["kind"]) == (
+            DISCOVERY_SOURCE, DISCOVERY_KIND
+        ):
+            cfg = self.config.value
+            if not (cfg.discovery.enabled and cfg.proactive.enabled and cfg.watch.enabled):
+                return None
+            return Context(
+                PREPARE_SESSION + key, "owner", "agent", True, background=True,
+                allowed_tools=DISCOVERY_TOOLS, watch_discovery_event=key,
+                memory_profile=cfg.session_memory(cfg.owner_notification_session()),
+            )
         if is_owned(event):
             session, actor = await self.routine_origin(row)
             if session != "owner":
                 return await self.routine_context(session, actor, key)
+            if event["source"] == "watch" and event["payload"].get("discovery") is True:
+                cfg = self.config.value
+                return Context(
+                    PREPARE_SESSION + key, "owner", "agent", True, background=True,
+                    allowed_tools=(REPORT_TOOL,),
+                    memory_profile=cfg.session_memory(cfg.owner_notification_session()),
+                )
         if delegated(event) and (target := await self.subagent_target(event)):
             if ctx := await self.routine_context(target, "", key):
                 return ctx

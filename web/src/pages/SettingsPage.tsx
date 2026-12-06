@@ -16,6 +16,7 @@ import {
 import {
   BASIC_SETTINGS_FIELDS,
   PROACTIVE_FIELDS,
+  DISCOVERY_FIELDS,
   IDENTITY_FIELDS,
   LANGUAGE_FIELDS,
   PERSONA_FIELDS,
@@ -425,6 +426,11 @@ export function SettingsPage({
               />
             ))}
           </div>
+          <FieldForm
+            value={config.discovery}
+            fields={DISCOVERY_FIELDS}
+            onChange={(discovery) => setConfig({ ...config, discovery })}
+          />
         </section>
         <section className="settings-group">
           <h2>{i18n.t("settings:sections.emotion")}</h2>

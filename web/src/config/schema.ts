@@ -811,6 +811,22 @@ export const PROACTIVE_FIELDS: FieldSpec[] = [
   },
 ];
 
+export const DISCOVERY_FIELDS: FieldSpec[] = [
+  {
+    key: "enabled",
+    label: "fields:discovery.enabled.label",
+    help: "fields:discovery.enabled.help",
+    kind: "boolean",
+  },
+  {
+    key: "interval",
+    label: "fields:discovery.interval.label",
+    kind: "number",
+    min: 300,
+    max: 86400,
+  },
+];
+
 export const WORK_PROMPT_FIELD = {
   key: "work_prompt",
   label: "fields:workPrompt.body.label",

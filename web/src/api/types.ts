@@ -542,6 +542,11 @@ export interface Settings {
   mcp_servers: McpServerConfig[];
   policy: Policy;
   proactive: ProactiveConfig;
+  discovery: {
+    enabled: boolean;
+    interval: number;
+    feeds: Record<string, string>;
+  };
   web_search: WebSearchConfig;
   concurrency: number;
   /** Bot language for sessions without a /lang override. */

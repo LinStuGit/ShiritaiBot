@@ -38,6 +38,8 @@ ShiritaiBot践行Proactive Agent的设计理念，除了与用户对话的Main L
 
 我们希望，ShiritaiBot能够做到“行动在指令之前”：在你输入一段prompt之前，ShiritaiBot已经做好了一切先期工作。
 
+在「人设 → 主动性」开启主动性引擎和「发现新模型发布」后，ShiritaiBot 会读取 OpenAI 和 Google DeepMind 的官方资讯。首次读取建立基线，之后 Agent 会判断新公告与你是否相关。如果模型值得跟进但 API 尚未开放，Agent 可以为官方公开来源编写一次性的 Watch，等确认开放再通知你。可在「事件 → 监听」查看和取消。通过配置文件的 `[discovery.feeds]` 可替换或添加其他提供商的官方 HTTPS RSS/Atom 地址。
+
 ### Tools for Everything（一切皆工具）
 
 ShiritaiBot践行“一切皆工具（与 Skill）”的理念，希望能够尽可能减少对话中命令和WebUI的使用，用自然语言让ShiritaiBot处理尽可能多的工作，实现自我维护与更新。

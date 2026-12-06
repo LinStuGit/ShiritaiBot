@@ -55,6 +55,8 @@ ShiritaiBot runs two loops side by side:
 
 The goal is simple: by the time you think to ask, ShiritaiBot has already done the groundwork.
 
+Enable the Proactive Engine and **Discover new model releases** under **Persona → Proactive** to follow the official OpenAI and Google DeepMind feeds. The first read establishes a baseline. When a new announcement matters to you and API access is still pending, the agent can write a one-shot Watch against a public official source and notify you when it confirms availability. View or cancel these watches under **Events → Watches**. Configure other providers' official HTTPS RSS or Atom feeds under `[discovery.feeds]` in the settings file.
+
 ### Key terms
 
 | Term | Meaning |

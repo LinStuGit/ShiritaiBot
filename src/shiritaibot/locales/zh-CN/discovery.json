@@ -1,0 +1,3 @@
+{
+  "feedFailed": "读取 {provider} 官方公告失败：{reason}"
+}

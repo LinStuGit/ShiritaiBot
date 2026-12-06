@@ -19,6 +19,7 @@ from shiritaibot.config import (
 from shiritaibot.config.transfer import export_settings, parse_settings, restore_secrets
 from shiritaibot.core import EventBus, PublicError
 from shiritaibot.core.logs import describe_session, get_logger
+from shiritaibot.discovery import AnnouncementDiscovery
 from shiritaibot.emotion import EmotionManager
 from shiritaibot.heartflow import Heartflow
 from shiritaibot.i18n import Text, t
@@ -135,6 +136,7 @@ class Application:
             NativeRunner(self.config, self.store, self.llm, self.registry, self.skills, self.plugins.hooks),
         )
         self.watch = WatchManager(self)
+        self.discovery = AnnouncementDiscovery(self)
         self.plugins.watch = self.watch
         self.proactive.watch_observer = self.watch.enqueue
         self.plugins.hooks.watch_message = self.watch.message
@@ -179,6 +181,7 @@ class Application:
             asyncio.create_task(self.routine.run()),
             asyncio.create_task(self.watch.run()),
             asyncio.create_task(self.watch.consume()),
+            asyncio.create_task(self.discovery.run()),
             asyncio.create_task(self.proactive.run()),
             asyncio.create_task(self.short_term.run()),
             asyncio.create_task(self.memory.run()),

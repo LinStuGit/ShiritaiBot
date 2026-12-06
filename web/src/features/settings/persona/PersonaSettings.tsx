@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ConfigPageProps } from "../../../pages/common";
 import {
+  DISCOVERY_FIELDS,
   EMOTION_FIELDS,
   GROUP_CONTEXT_FIELDS,
   HEARTFLOW_FIELDS,
@@ -92,6 +93,11 @@ export function PersonaSettings(props: ConfigPageProps) {
               fields={PROACTIVE_FIELDS}
               value={config.proactive}
               onChange={(proactive) => setConfig({ ...config, proactive })}
+            />
+            <SettingsFields
+              fields={DISCOVERY_FIELDS}
+              value={config.discovery}
+              onChange={(discovery) => setConfig({ ...config, discovery })}
             />
           </SettingSection>
         </>
