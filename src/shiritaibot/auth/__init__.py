@@ -13,7 +13,8 @@ from typing import TYPE_CHECKING, Awaitable, Callable
 from cryptography.fernet import Fernet
 from pydantic import Field, StrictBool
 
-from shiritaibot.auth.menu import QUICK_SECONDS, SENSITIVE_FILE, ApprovalMenu
+from shiritaibot.auth.guards import command_touches_sensitive
+from shiritaibot.auth.menu import QUICK_SECONDS, ApprovalMenu
 from shiritaibot.config import (
     ConfigRevisionConflict,
     SessionPolicy,
@@ -389,7 +390,9 @@ class Permissions:
             raise PublicError("approvals.policyDenied")
         # Credential-bearing files are never auto-approved or exempted, however the shell
         # policy is set: reading config.toml keeps leaking keys into the conversation.
-        sensitive = tool.name == "shell" and SENSITIVE_FILE.search(str(args.get("command", "")))
+        sensitive = tool.name == "shell" and bool(
+            command_touches_sensitive(str(args.get("command", "")))
+        )
         if decision == "allow" and not sensitive and not ctx.require_manual_approval:
             return
         if decision in {"auto", "allow"} and sensitive:
@@ -450,7 +453,7 @@ class Permissions:
     def quick_granted(self, ctx: Context, tool: Tool, args: dict) -> bool:
         if ctx.background or ctx.require_manual_approval:
             return False
-        if tool.name == "shell" and SENSITIVE_FILE.search(str(args.get("command", ""))):
+        if tool.name == "shell" and command_touches_sensitive(str(args.get("command", ""))):
             return False
         key = (ctx.session, tool.name)
         if self.quick.get(key, 0) <= time.monotonic():
@@ -469,7 +472,7 @@ class Permissions:
             if row.get("require_manual_approval"):
                 continue
             command = str((row.get("args") or {}).get("command", ""))
-            if tool == "shell" and SENSITIVE_FILE.search(command):
+            if tool == "shell" and command_touches_sensitive(command):
                 continue
             try:
                 await self.resolve(row["id"], True)
@@ -511,6 +514,9 @@ class Permissions:
             if row.get("status") != "pending" or row.get("tool") != tool:
                 continue
             if row.get("require_manual_approval"):
+                continue
+            command = str((row.get("args") or {}).get("command", ""))
+            if tool == "shell" and command_touches_sensitive(command):
                 continue
             try:
                 await self.resolve(row["id"], True)

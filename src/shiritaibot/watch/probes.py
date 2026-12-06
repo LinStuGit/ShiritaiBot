@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import json
+import os
 import socket
 import stat
 from pathlib import Path
@@ -11,6 +12,7 @@ import httpx
 import psutil
 from jsonschema import Draft202012Validator, ValidationError
 
+from shiritaibot.auth.guards import is_sensitive_path
 from shiritaibot.core import Context, fingerprint
 from shiritaibot.core.process import run_process
 from shiritaibot.tools import schema
@@ -83,17 +85,22 @@ def process(params, cursor):
     )
 
 
-def local_path(value, workspace):
+def local_path(value, workspace, home: Path | None = None):
     if workspace.resolve() != workspace.absolute():
         raise ValueError("session workspace has been redirected")
-    path = (workspace / Path(value).expanduser()).resolve()
+    raw = workspace / Path(value).expanduser()
+    if is_sensitive_path(raw, home=home, workspace=workspace):
+        raise ValueError("path points to a protected sensitive file")
+    path = raw.resolve()
     if not any(path.is_relative_to(root.resolve()) for root in (Path.home(), workspace)):
         raise ValueError("path outside home and session workspace")
+    if is_sensitive_path(path, home=home, workspace=workspace):
+        raise ValueError("path points to a protected sensitive file")
     return path
 
 
-def file(params, cursor, workspace):
-    path = local_path(params["path"], workspace)
+def file(params, cursor, workspace, home: Path | None = None):
+    path = local_path(params["path"], workspace, home=home)
     mode = params.get("mode", "exists")
     previous = json.loads(cursor) if cursor else {}
     try:
@@ -110,10 +117,19 @@ def file(params, cursor, workspace):
     if mode == "tail":
         if not stat.S_ISREG(info.st_mode):
             raise ValueError("tail requires a regular file")
-        offset = previous.get("offset", max(0, info.st_size - 16384))
-        if previous and (previous.get("inode") != info.st_ino or offset > info.st_size):
-            offset = 0
-        with path.open("rb") as stream:
+        flags = (
+            os.O_RDONLY
+            | getattr(os, "O_BINARY", 0)
+            | getattr(os, "O_NONBLOCK", 0)
+            | getattr(os, "O_NOFOLLOW", 0)
+        )
+        with os.fdopen(os.open(path, flags), "rb") as stream:
+            opened = os.fstat(stream.fileno())
+            if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(opened, info):
+                raise ValueError("tail requires a regular file")
+            offset = previous.get("offset", max(0, opened.st_size - 16384))
+            if previous and (previous.get("inode") != opened.st_ino or offset > opened.st_size):
+                offset = 0
             stream.seek(offset)
             text = stream.read(16384).decode(errors="replace")
             stamp["offset"] = stream.tell()
@@ -290,9 +306,11 @@ class ProbeRegistry:
         if kind == "event" and p.get("source") == "watch":
             raise ValueError("recursive watch event")
         if kind == "file":
-            p["path"] = str(await asyncio.to_thread(local_path, p["path"], workspace))
+            p["path"] = str(await asyncio.to_thread(local_path, p["path"], workspace, self.app.home))
         if kind == "command":
-            p["cwd"] = str(await asyncio.to_thread(local_path, p.get("cwd", "."), workspace))
+            p["cwd"] = str(
+                await asyncio.to_thread(local_path, p.get("cwd", "."), workspace, self.app.home)
+            )
 
     async def observe(self, row, ctx: Context):
         kind, p = row["probe"]["type"], row["probe"]["params"]
@@ -301,7 +319,7 @@ class ProbeRegistry:
         if kind == "process":
             return await asyncio.to_thread(process, p, cursor)
         if kind == "file":
-            return await asyncio.to_thread(file, p, cursor, workspace)
+            return await asyncio.to_thread(file, p, cursor, workspace, self.app.home)
         if kind == "http":
             try:
                 async with asyncio.timeout(20):
@@ -320,7 +338,7 @@ class ProbeRegistry:
                 row["probe"]
             ) or self.app.permissions.decision(ctx, shell) == "deny":
                 raise ValueError("command approval no longer valid")
-            cwd = await asyncio.to_thread(local_path, p["cwd"], workspace)
+            cwd = await asyncio.to_thread(local_path, p["cwd"], workspace, self.app.home)
             if cwd == workspace:
                 await asyncio.to_thread(cwd.mkdir, parents=True, exist_ok=True)
             argv = [

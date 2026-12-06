@@ -22,6 +22,7 @@ from shiritaibot.adapters.onebot11 import (
     qq_download_url,
     segments,
 )
+from shiritaibot.auth.guards import SENSITIVE_DIRS, SENSITIVE_FILES, is_sensitive_path
 from shiritaibot.config import is_feishu_session
 from shiritaibot.core import Context, PublicError, Tool
 from shiritaibot.core import session_dir as session_dir
@@ -58,18 +59,6 @@ IMAGE = {
 }
 MAX_UPLOAD = 30 * 1024 * 1024
 MAX_DOWNLOAD = 50 * 1024 * 1024
-# Framework-internal files under the data home that must never leave the machine.
-SENSITIVE_FILES = frozenset(
-    {
-        "config.toml",
-        "master.key",
-        "web.token",
-        "state.sqlite3",
-        "state.sqlite3-shm",
-        "state.sqlite3-wal",
-    }
-)
-SENSITIVE_DIRS = frozenset({"logs", "memory-profiles"})
 
 
 def _decode_file(encoded: str) -> bytes:
@@ -181,16 +170,17 @@ async def download_qq_file(app, session: str, ref: str) -> dict:
 
 
 def is_sensitive(home: Path, path: Path) -> bool:
-    """True for top-level secrets/state in the data home or anything under its logs/."""
-    home = home.resolve()
-    if not path.is_relative_to(home):
-        return False
-    parts = path.relative_to(home).parts
-    if not parts:
-        return False
-    if len(parts) == 1 and parts[0] in SENSITIVE_FILES:
-        return True
-    return parts[0] in SENSITIVE_DIRS
+    """True for framework-internal state/secrets under home or universal sensitive files."""
+    resolved_home = home.resolve()
+    resolved_path = path.resolve()
+    if resolved_path.is_relative_to(resolved_home):
+        parts = resolved_path.relative_to(resolved_home).parts
+        if parts and (
+            (len(parts) == 1 and parts[0].casefold() in SENSITIVE_FILES)
+            or parts[0].casefold() in SENSITIVE_DIRS
+        ):
+            return True
+    return bool(is_sensitive_path(resolved_path))
 
 
 def owner_only(ctx: Context) -> None:

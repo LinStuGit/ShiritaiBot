@@ -5,6 +5,8 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from shiritaibot.auth.guards import SENSITIVE_FILE as SENSITIVE_FILE
+from shiritaibot.auth.guards import command_touches_sensitive
 from shiritaibot.config import is_feishu_session
 from shiritaibot.core import Context, PublicError, Tool, canonical, uid
 from shiritaibot.core.logs import brief
@@ -20,10 +22,6 @@ QUICK_SECONDS = 300
 PAGE_SIZE = 5
 RISK_LABELS = {level: f"approvals.risk.{level}" for level in ("safe", "normal", "sensitive", "dangerous")}
 RISK_ORDER = {"dangerous": 0, "sensitive": 1, "normal": 2, "safe": 3}
-# Credential-bearing files are never auto-approved: the prompt must always be one-shot.
-SENSITIVE_FILE = re.compile(
-    r"config\.toml|master\.key|web\.token|\.credentials|state\.sqlite3|profiles[\\/]", re.I
-)
 
 
 @dataclass
@@ -485,7 +483,7 @@ class _ChatMenu:
             return False
         return not (
             req.tool.name == "shell"
-            and SENSITIVE_FILE.search(str(req.args.get("command", "")))
+            and command_touches_sensitive(str(req.args.get("command", "")))
         )
 
     def _single_text(self, req: Request) -> str:
