@@ -448,6 +448,12 @@
       "help": "修改后需要重启进程生效。"
     }
   },
+  "workPrompt": {
+    "body": {
+      "label": "Agent 工作指令（Work Prompt）",
+      "help": "用于 Agent Work 和内置子代理的工具协作与安全规则。填写后将完整替换内置工作指令。"
+    }
+  },
   "identity": {
     "assistant_name": {
       "label": "助手称呼",

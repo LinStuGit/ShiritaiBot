@@ -98,6 +98,7 @@ export interface ApiClient {
   ): Promise<UpdateInspect>;
   applyUpdate(kind: "release" | "commit", ref: string): Promise<UpdateStatus>;
   config(): Promise<Settings>;
+  configDefaults(): Promise<{ default_work_prompt: string }>;
   configSnapshot(): Promise<ConfigSnapshot>;
   tools(session?: string): Promise<ToolCatalog>;
   saveConfig(settings: Settings, revision?: string): Promise<ConfigSaveResult>;
@@ -358,6 +359,8 @@ export function createClient(getToken: () => string): ApiClient {
     applyUpdate: (kind, ref) =>
       request<UpdateStatus>("/update/apply", "POST", { kind, ref }),
     config: () => request<Settings>("/config"),
+    configDefaults: () =>
+      request<{ default_work_prompt: string }>("/config/defaults"),
     sessionLocales: () => request<SessionLocale[]>("/session-locales"),
     clearSessionLocale: (session) =>
       request("/session-locales?" + new URLSearchParams({ session }), "DELETE"),

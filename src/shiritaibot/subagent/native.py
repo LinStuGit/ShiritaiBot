@@ -16,6 +16,7 @@ from shiritaibot.core import (
     delegated_workspace,
     uid,
 )
+from shiritaibot.i18n import current_locale
 from shiritaibot.prompts import prompt as prompt_text
 from shiritaibot.tools.deferred import ToolBundle
 
@@ -107,8 +108,10 @@ class NativeRunner:
             allowed_skills=allowed_skills,
             require_manual_approval=require_manual_approval,
         )
+        lang = current_locale.get() or cfg.locale
         system = (
-            prompt_text("SUBAGENT_SYSTEM", id=instance.id)
+            prompt_text("SUBAGENT_SYSTEM", lang, id=instance.id)
+            + cfg.work_prompt_block(locale=lang)
             + system
         )
         if instance.instructions:

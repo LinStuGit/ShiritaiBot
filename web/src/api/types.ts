@@ -549,6 +549,7 @@ export interface Settings {
   persona: string;
   personas: PersonaConfig[];
   default_persona: string;
+  work_prompt: string;
   assistant_name: string;
   owner_name: string;
   wake_keywords: string[];

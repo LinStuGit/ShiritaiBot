@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import platform
 import re
 import tomllib
 from pathlib import Path
@@ -903,6 +904,7 @@ class Settings(Model):
     # Bot language for sessions without a /lang override (docs/I18N.md).
     locale: Locale = DEFAULT_LOCALE
     persona: str = zh_prompts.DEFAULT_PERSONA
+    work_prompt: str = Field(default="", max_length=16000)
     personas: list[PersonaConfig] = Field(default_factory=list)
     default_persona: str = ""
     assistant_name: str = Field(default="ShiritaiBot", min_length=1, max_length=100)
@@ -940,7 +942,9 @@ class Settings(Model):
     @classmethod
     def migrate_default_persona(cls, data):
         # Saved configs hold every default; only the untouched shipped persona is replaced.
-        if isinstance(data, dict) and data.get("persona") == zh_prompts.LEGACY_DEFAULT_PERSONA:
+        if isinstance(data, dict) and data.get("persona") in (
+            zh_prompts.LEGACY_DEFAULT_PERSONA, zh_prompts.PRE_WORK_DEFAULT_PERSONA,
+        ):
             data = {**data, "persona": zh_prompts.DEFAULT_PERSONA}
         return data
 
@@ -1036,6 +1040,15 @@ class Settings(Model):
             (p for p in self.personas if p.id == (selected or self.default_persona) and p.enabled),
             None,
         )
+
+    def resolved_work_prompt(self, *, locale: Locale | None = None) -> str:
+        return self.work_prompt.strip() or prompt_text("DEFAULT_WORK_PROMPT", locale or self.locale)
+
+    def work_prompt_block(self, *, locale: Locale | None = None, os_name: str | None = None) -> str:
+        body = self.resolved_work_prompt(locale=locale)
+        os_name = platform.system() if os_name is None else os_name
+        env = prompt_text("WORK_ENV_LINE", locale or self.locale, os_name=os_name) if os_name else ""
+        return f"\n\n<work_prompt>\n{body}\n</work_prompt>{env}\n"
 
     def system_prompt(
         self,

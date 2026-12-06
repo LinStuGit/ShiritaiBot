@@ -3,6 +3,7 @@ import { ModelOptions } from "../components/ModelOptions";
 import { DesktopSettings } from "../components/DesktopSettings";
 import { ConfigTransfer } from "../components/ConfigTransfer";
 import { OpenOnboardingButton } from "../features/onboarding/OnboardingProvider";
+import { WorkPrompt } from "../features/settings/persona/WorkPrompt";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Field, FieldForm } from "../components/FieldForm";
@@ -328,6 +329,9 @@ export function SettingsPage({
             </select>
           </label>
         </section>
+        {tab === "persona" && (
+          <WorkPrompt client={client} config={config} setConfig={setConfig} />
+        )}
         <InstanceCollection
           title={i18n.t("settings:persona.collection")}
           items={config.personas}

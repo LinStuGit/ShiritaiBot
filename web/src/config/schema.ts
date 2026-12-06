@@ -811,6 +811,13 @@ export const PROACTIVE_FIELDS: FieldSpec[] = [
   },
 ];
 
+export const WORK_PROMPT_FIELD = {
+  key: "work_prompt",
+  label: "fields:workPrompt.body.label",
+  help: "fields:workPrompt.body.help",
+  kind: "textarea",
+} as const satisfies FieldSpec;
+
 export const BASIC_SETTINGS_FIELDS: FieldSpec[] = [
   {
     key: "persona",

@@ -57,6 +57,7 @@ from shiritaibot.llm.subscription import PROTOCOL as SUBSCRIPTION_PROTOCOL
 from shiritaibot.meme.core import MAX_MEME_BYTES
 from shiritaibot.plugin.core.packages import MAX_ARCHIVE, download_github, validate_id
 from shiritaibot.proactive import PREPARE_SESSION
+from shiritaibot.prompts import prompt as prompt_text
 from shiritaibot.routine import RoutineItem
 from shiritaibot.skill import MAX_ARCHIVE as MAX_SKILL_ARCHIVE
 from shiritaibot.store.statistics import (
@@ -530,6 +531,10 @@ def create_app(
     @api.get("/api/config/schema", dependencies=protected)
     async def config_schema():
         return Settings.model_json_schema()
+
+    @api.get("/api/config/defaults", dependencies=protected)
+    async def config_defaults():
+        return {"default_work_prompt": prompt_text("DEFAULT_WORK_PROMPT")}
 
     @api.post("/api/adapters/qq-official/{adapter_id}/callback")
     async def qq_official_callback(adapter_id: str, request: Request):

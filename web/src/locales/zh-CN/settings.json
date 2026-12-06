@@ -49,6 +49,12 @@
     "groups": "群聊心流",
     "proactive": "情绪主动"
   },
+  "workPrompt": {
+    "builtin": "使用内置默认 · 随会话语言更新",
+    "editDefault": "基于默认编辑",
+    "restore": "恢复内置默认",
+    "loadFailed": "无法加载默认工作指令。"
+  },
   "sections": {
     "emotion": "情绪（开发者选项）",
     "proactive": "主动性与打扰策略",

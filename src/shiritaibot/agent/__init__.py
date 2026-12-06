@@ -782,19 +782,20 @@ class AgentRuntime:
             forced=forced,
         )
         chat_system = system
+        session_hints = ""
         if not ctx.background and ctx.session.startswith(("private:", "group:")):
             if not is_feishu_session(ctx.session):
-                system += meme_prompt(cfg)
+                session_hints = meme_prompt(cfg)
             else:
-                system += prompt_text("FEISHU_SESSION")
-                chat_system = system
+                session_hints = prompt_text("FEISHU_SESSION")
+                chat_system += session_hints
                 file_tool = self.registry.tools.get("feishu_file_send")
                 if file_tool and self.registry.permissions.decision(ctx, file_tool) != "deny":
-                    system += (
+                    session_hints += (
                         prompt_text("FEISHU_FILES")
                     )
         if ctx.interject:
-            system += (
+            session_hints += (
                 prompt_text("INTERJECT")
             )
         emotion_block = emotion_key = ""
@@ -1130,6 +1131,9 @@ class AgentRuntime:
                 tools: list[dict] = []
                 bundle = execution.tool_bundle
                 if chat_reply is None:
+                    if route == "agent":
+                        system += cfg.work_prompt_block(locale=locale)
+                    system += session_hints
                     if not ctx.interject:
                         bundle = ToolBundle.for_turn(self.registry, ctx, cfg.context)
                     tools = bundle.specs

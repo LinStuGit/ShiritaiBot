@@ -11,11 +11,13 @@ import {
 import type { ConfigPageProps } from "../../../pages/common";
 import { IconButton, SettingRow } from "../../../ui/workspace";
 import { SettingSection, SettingsFields } from "../SettingsFields";
+import { WorkPrompt } from "./WorkPrompt";
 
 export function Identity({
   config,
   setConfig,
-}: Pick<ConfigPageProps, "config" | "setConfig">) {
+  client,
+}: Pick<ConfigPageProps, "client" | "config" | "setConfig">) {
   const { t } = useTranslation(["settings", "common"]);
   const [open, show] = useState(
     new URLSearchParams(location.hash.split("?")[1])
@@ -65,6 +67,7 @@ export function Identity({
               </select>
             </SettingRow>
           </SettingSection>
+          <WorkPrompt client={client} config={config} setConfig={setConfig} />
         </>
       )}
       <SettingsCollection

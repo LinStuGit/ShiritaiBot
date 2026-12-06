@@ -49,6 +49,12 @@
     "groups": "Groups",
     "proactive": "Initiative"
   },
+  "workPrompt": {
+    "builtin": "Built-in default · follows the session language",
+    "editDefault": "Edit from default",
+    "restore": "Restore built-in default",
+    "loadFailed": "Could not load the default work prompt."
+  },
   "sections": {
     "emotion": "Emotion (developer option)",
     "proactive": "Proactive behavior and interruptions",

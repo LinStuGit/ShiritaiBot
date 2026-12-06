@@ -448,6 +448,12 @@
       "help": "Takes effect after restarting the process."
     }
   },
+  "workPrompt": {
+    "body": {
+      "label": "Work prompt",
+      "help": "Instructions for tool use and safety in Agent Work and built-in subagents. A custom prompt replaces the built-in instructions."
+    }
+  },
   "identity": {
     "assistant_name": {
       "label": "Assistant's name",

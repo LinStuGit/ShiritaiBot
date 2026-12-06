@@ -39,6 +39,7 @@ const extraFields: Record<string, string[]> = {
   appearance: ["shell:workspace.colorMode", "shell:workspace.edition"],
   persona: [
     "fields:basicSettings.persona.label",
+    "fields:workPrompt.body.label",
     "settings:persona.default",
     "settings:context.strategy",
     "settings:context.model",
