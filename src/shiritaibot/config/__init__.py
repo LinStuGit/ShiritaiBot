@@ -792,6 +792,22 @@ class Policy(Model):
         return value
 
 
+class WatchConfig(Model):
+    enabled: bool = True
+    max_active_per_session: int = Field(default=20, ge=1)
+    max_active_total: int = Field(default=100, ge=1)
+    default_ttl_days: int = Field(default=7, ge=1)
+    max_ttl_days: int = Field(default=90, ge=1)
+    concurrency: int = Field(default=8, ge=1, le=100)
+    max_errors: int = Field(default=5, ge=1)
+    max_l2_calls_per_day: int = Field(default=24, ge=0)
+    script_timeout_ms: int = Field(default=1000, ge=1, le=1000)
+    script_max_steps: int = Field(default=10000, ge=1, le=10000)
+    max_state_bytes: int = Field(default=32768, ge=2, le=32768)
+    tool_min_intervals: dict[str, int] = Field(default_factory=lambda: {"web_search": 900})
+    allow_private_http: bool = False
+
+
 class ProactiveConfig(Model):
     enabled: bool = False
     timezone: str = "Asia/Shanghai"
@@ -898,6 +914,7 @@ class Settings(Model):
     skills: SkillsConfig = Field(default_factory=SkillsConfig)
     mcp_servers: list[McpServerConfig] = Field(default_factory=list)
     policy: Policy = Field(default_factory=Policy)
+    watch: WatchConfig = Field(default_factory=WatchConfig)
     proactive: ProactiveConfig = Field(default_factory=ProactiveConfig)
     web_search: WebSearchConfig = Field(default_factory=WebSearchConfig)
     concurrency: int = Field(default=4, ge=1, le=32)

@@ -147,7 +147,7 @@ class McpManager:
                 "original": original,
                 "description": str(item.get("description") or "")[:2000],
                 "risk": cfg.tool_risks.get(original, cfg.risk),
-                "read_only_hint": bool((item.get("annotations") or {}).get("readOnlyHint")),
+                "read_only_hint": (item.get("annotations") or {}).get("readOnlyHint") is True,
                 "enabled": original not in cfg.disabled_tools,
                 "error": "",
             }
@@ -171,6 +171,7 @@ class McpManager:
                         schema,
                         self._handler(server, original),
                         risk=entry["risk"],
+                        read_only=entry["read_only_hint"],
                         timeout=cfg.timeout + 10,
                         plugin=self.owner(key),
                         tier="deferred",

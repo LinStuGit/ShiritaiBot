@@ -1,0 +1,344 @@
+from __future__ import annotations
+
+import asyncio
+import ipaddress
+import json
+import socket
+import stat
+from pathlib import Path
+
+import httpx
+import psutil
+from jsonschema import Draft202012Validator
+
+from shiritaibot.core import Context, fingerprint
+from shiritaibot.core.process import run_process
+from shiritaibot.tools import schema
+from shiritaibot.tools.shell_workspace import isolated_shell
+from shiritaibot.watch.models import Observation
+
+STRING = {"type": "string", "minLength": 1}
+POSITIVE = {"type": "integer", "minimum": 1}
+SCHEMAS = {
+    "process": {
+        **schema({"pid": POSITIVE, "name": STRING, "cmdline_contains": STRING}),
+        "oneOf": [{"required": ["pid"]}, {"required": ["name"]}],
+    },
+    "file": schema({"path": STRING, "mode": {"enum": ["exists", "mtime", "tail"]}}, ["path"]),
+    "command": schema(
+        {"command": STRING, "cwd": STRING, "timeout": {**POSITIVE, "maximum": 60}}, ["command"]
+    ),
+    "http": schema(
+        {
+            "url": STRING,
+            "method": {"enum": ["GET", "HEAD"]},
+            "headers": {"type": "object", "additionalProperties": {"type": "string"}},
+        },
+        ["url"],
+    ),
+    "tool": schema({"tool_name": STRING, "arguments": {"type": "object"}}, ["tool_name"]),
+    "event": schema({"source": STRING, "kind": STRING, "sender_id": STRING}),
+    "webhook": schema({}),
+}
+INTERVALS = {
+    "process": 10,
+    "file": 10,
+    "command": 30,
+    "http": 60,
+    "tool": 60,
+    "event": 0,
+    "webhook": 0,
+}
+
+
+def process(params, cursor):
+    matches = []
+    birth = cursor
+    pid = params.get("pid")
+    try:
+        candidates = [psutil.Process(pid)] if pid else psutil.process_iter()
+        for p in candidates:
+            try:
+                if pid:
+                    created = str(p.create_time())
+                    if birth and created != birth:
+                        break
+                    birth = created
+                elif p.name().casefold() != params["name"].casefold():
+                    continue
+                if params.get("cmdline_contains") and params["cmdline_contains"] not in " ".join(
+                    p.cmdline()
+                ):
+                    continue
+                if p.status() != psutil.STATUS_ZOMBIE:
+                    matches.append(p.pid)
+            except psutil.NoSuchProcess:
+                continue
+    except psutil.NoSuchProcess:
+        pass
+    return Observation(
+        data={"alive": bool(matches), "count": len(matches), "pids": matches},
+        default_triggered=not matches,
+        cursor=birth,
+    )
+
+
+def local_path(value, workspace):
+    if workspace.resolve() != workspace.absolute():
+        raise ValueError("session workspace has been redirected")
+    path = (workspace / Path(value).expanduser()).resolve()
+    if not any(path.is_relative_to(root.resolve()) for root in (Path.home(), workspace)):
+        raise ValueError("path outside home and session workspace")
+    return path
+
+
+def file(params, cursor, workspace):
+    path = local_path(params["path"], workspace)
+    mode = params.get("mode", "exists")
+    previous = json.loads(cursor) if cursor else {}
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return Observation(
+            data={"exists": False, "mtime": 0, "text": ""},
+            default_triggered=mode == "mtime" and "inode" in previous,
+            cursor='{"exists":false}',
+        )
+    stamp = {"inode": info.st_ino, "mtime": info.st_mtime_ns, "offset": info.st_size}
+    changed = bool(previous) and previous != stamp
+    text = ""
+    if mode == "tail":
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("tail requires a regular file")
+        offset = previous.get("offset", max(0, info.st_size - 16384))
+        if previous and (previous.get("inode") != info.st_ino or offset > info.st_size):
+            offset = 0
+        with path.open("rb") as stream:
+            stream.seek(offset)
+            text = stream.read(16384).decode(errors="replace")
+            stamp["offset"] = stream.tell()
+    hit = mode == "exists" or (bool(text) and bool(previous) if mode == "tail" else changed)
+    return Observation(
+        data={"exists": True, "mtime": info.st_mtime, "text": text},
+        default_triggered=hit,
+        cursor=json.dumps(stamp),
+    )
+
+
+def http_params(params):
+    url = httpx.URL(params["url"])
+    if url.scheme not in {"https", "http"} or not url.host or url.userinfo:
+        raise ValueError("expected HTTP(S) URL without credentials")
+    headers = httpx.Headers(params.get("headers", {}))
+    if any(
+        k in headers
+        for k in (
+            "authorization",
+            "proxy-authorization",
+            "cookie",
+            "host",
+            "connection",
+            "content-length",
+            "transfer-encoding",
+            "upgrade",
+        )
+    ):
+        raise ValueError("unsupported HTTP header")
+    return url, headers
+
+
+async def http(params, cursor, private):
+    url, headers = http_params(params)
+    addresses = await asyncio.get_running_loop().getaddrinfo(
+        url.raw_host.decode(),
+        url.port or (443 if url.scheme == "https" else 80),
+        type=socket.SOCK_STREAM,
+    )
+    ips = [ipaddress.ip_address(entry[4][0]) for entry in addresses]
+    # Translation/tunnel prefixes may encode a private IPv4 destination.
+    tunnels = [
+        ipaddress.ip_network(prefix)
+        for prefix in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "2001::/32")
+    ]
+    if (
+        not ips
+        or not private
+        and any(
+            not ip.is_global or ip.is_multicast or any(ip in prefix for prefix in tunnels)
+            for ip in ips
+        )
+    ):
+        raise ValueError("HTTP destination is not public")
+    # Connect to the validated address. Preserve Host and TLS identity without a second DNS lookup.
+    host = url.raw_host.decode()
+    headers["Host"] = url.netloc.decode()
+    headers["Accept-Encoding"] = "identity"
+    if cursor:
+        headers["If-None-Match"] = cursor
+    async with httpx.AsyncClient(trust_env=False, timeout=20) as client:
+        async with client.stream(
+            params.get("method", "GET"),
+            url.copy_with(host=str(ips[0])),
+            headers=headers,
+            extensions={"sni_hostname": host},
+        ) as response:
+            if response.status_code == 304 and cursor:
+                return Observation(data={}, unchanged=True, cursor=cursor)
+            if response.headers.get("content-encoding", "identity").lower() != "identity":
+                raise ValueError("unsupported HTTP response encoding")
+            body = bytearray()
+            async for chunk in response.aiter_raw(16384):
+                body.extend(chunk[: 262144 - len(body)])
+                if len(body) >= 262144:
+                    break
+            text = body.decode(response.encoding or "utf-8", errors="replace")
+            try:
+                data = json.loads(text)
+            except ValueError:
+                data = None
+            return Observation(
+                data={
+                    "status": response.status_code,
+                    "text": text,
+                    "json": data,
+                    "headers": {
+                        k: v
+                        for k, v in response.headers.items()
+                        if k not in {"set-cookie", "authorization"}
+                    },
+                },
+                cursor=response.headers.get("etag", ""),
+            )
+
+
+class ProbeRegistry:
+    def __init__(self, app):
+        self.app = app
+
+    def plugins(self):
+        return {
+            f"plugin:{h.plugin}.{h.options['name']}": h
+            for h in self.app.plugins.hooks.of("watch_probe")
+        }
+
+    def target(self, params, ctx):
+        name = params["tool_name"]
+        if name == "current_time":
+            raise ValueError("use routine_create for time-based reminders")
+        tool = self.app.registry.tools.get(name)
+        if not tool or not tool.read_only or self.app.permissions.decision(ctx, tool) == "deny":
+            raise ValueError("probe requires a permitted read-only tool")
+        Draft202012Validator(tool.schema).validate(params.get("arguments", {}))
+        return tool
+
+    def describe(self, ctx):
+        result = {
+            k: {
+                "schema": v,
+                "min_interval": INTERVALS[k],
+                "risk": {"command": "dangerous", "tool": "inherited"}.get(k, "normal"),
+                "snapshot": bool(INTERVALS[k]),
+                "push": not INTERVALS[k],
+            }
+            for k, v in SCHEMAS.items()
+        }
+        result.update(
+            {
+                k: {**h.options, "snapshot": True, "push": True, "risk": "normal"}
+                for k, h in self.plugins().items()
+            }
+        )
+        result["tool"]["tools"] = [
+            {
+                "name": t.name,
+                "risk": t.risk,
+                "min_interval": self.minimum("tool", {"tool_name": t.name}),
+            }
+            for t in self.app.registry.tools.values()
+            if t.read_only
+            and t.name != "current_time"
+            and self.app.permissions.decision(ctx, t) != "deny"
+        ]
+        return result
+
+    def minimum(self, kind, params):
+        if kind.startswith("plugin:"):
+            return self.plugins()[kind].options["min_interval"]
+        if kind == "tool":
+            return max(
+                60, self.app.config.value.watch.tool_min_intervals.get(params["tool_name"], 60)
+            )
+        return INTERVALS[kind]
+
+    async def validate(self, probe, ctx, workspace):
+        kind, p = probe.type, probe.params
+        spec = (
+            self.plugins()[kind].options["schema"] if kind in self.plugins() else SCHEMAS.get(kind)
+        )
+        if spec is None:
+            raise ValueError("unknown watch probe")
+        Draft202012Validator(spec).validate(p)
+        if kind == "http":
+            http_params(p)
+        if kind == "tool":
+            self.target(p, ctx)
+        if kind == "event" and p.get("source") == "watch":
+            raise ValueError("recursive watch event")
+        if kind == "file":
+            p["path"] = str(await asyncio.to_thread(local_path, p["path"], workspace))
+        if kind == "command":
+            p["cwd"] = str(await asyncio.to_thread(local_path, p.get("cwd", "."), workspace))
+
+    async def observe(self, row, ctx: Context):
+        kind, p = row["probe"]["type"], row["probe"]["params"]
+        cursor = row["cursor"]
+        workspace = Path(row["workspace"])
+        if kind == "process":
+            return await asyncio.to_thread(process, p, cursor)
+        if kind == "file":
+            return await asyncio.to_thread(file, p, cursor, workspace)
+        if kind == "http":
+            async with asyncio.timeout(20):
+                return await http(p, cursor, self.app.config.value.watch.allow_private_http)
+        if kind == "command":
+            shell = self.app.registry.tools["shell"]
+            if (row.get("approval") or {}).get("hash") != fingerprint(
+                row["probe"]
+            ) or self.app.permissions.decision(ctx, shell) == "deny":
+                raise ValueError("command approval no longer valid")
+            cwd = await asyncio.to_thread(local_path, p["cwd"], workspace)
+            if cwd == workspace:
+                await asyncio.to_thread(cwd.mkdir, parents=True, exist_ok=True)
+            argv = [
+                *self.app.config.value.policy.shell_command,
+                self.app.plugins.filter_shell(p["command"]),
+            ]
+            if self.app.permissions.session_policy(ctx).shell_workspace_isolation:
+                if not cwd.is_relative_to(workspace):
+                    raise ValueError("command must run inside its session workspace")
+                argv = await asyncio.to_thread(isolated_shell, argv, cwd)
+            data = await run_process(
+                argv,
+                cwd,
+                timeout=p.get("timeout", 30),
+                env=self.app.plugins.child_env(),
+                limit=16384,
+            )
+            return Observation(data=data)
+        if kind == "tool":
+            target = self.target(p, ctx)
+            if not row.get("approval"):
+                raise ValueError("missing read-only tool grant")
+            data = json.loads(
+                await self.app.registry.execute(
+                    ctx, target.name, p.get("arguments", {}), watch_grant=row["approval"]
+                )
+            )
+            if isinstance(data, dict) and "error" in data:
+                raise ValueError(str(data["error"]))
+            return Observation(data=data if isinstance(data, dict) else {"result": data})
+        if kind in self.plugins():
+            handler = self.plugins()[kind]
+            async with asyncio.timeout(60):
+                return Observation.model_validate(await handler.func(ctx, p))
+        raise ValueError("push probe requires a sample event")

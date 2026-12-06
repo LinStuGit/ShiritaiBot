@@ -40,6 +40,7 @@ from shiritaibot.subagent import SubagentManager
 from shiritaibot.subagent.native import NativeRunner
 from shiritaibot.tools import ToolRegistry
 from shiritaibot.tools.builtin import register_builtin
+from shiritaibot.watch import WatchManager
 
 log = get_logger("ShiritaiBot")
 
@@ -133,6 +134,10 @@ class Application:
             self.config, self.store, self.home, self.proactive.emit,
             NativeRunner(self.config, self.store, self.llm, self.registry, self.skills, self.plugins.hooks),
         )
+        self.watch = WatchManager(self)
+        self.plugins.watch = self.watch
+        self.proactive.watch_observer = self.watch.enqueue
+        self.plugins.hooks.watch_message = self.watch.message
         self.plugins.llm, self.plugins.adapters = self.llm, self.adapters
         self.plugins.hooks.send = self.adapters.enqueue
         self.adapters.hooks = self.proactive.hooks = self.plugins.hooks
@@ -172,6 +177,8 @@ class Application:
         self.tasks += [
             asyncio.create_task(self.runtime.goals.watch()),
             asyncio.create_task(self.routine.run()),
+            asyncio.create_task(self.watch.run()),
+            asyncio.create_task(self.watch.consume()),
             asyncio.create_task(self.proactive.run()),
             asyncio.create_task(self.short_term.run()),
             asyncio.create_task(self.memory.run()),

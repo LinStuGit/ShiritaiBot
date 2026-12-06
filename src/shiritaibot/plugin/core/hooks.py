@@ -186,6 +186,7 @@ def collect(plugin: str, instance: object, counter: Callable[[], int]) -> list[H
 
 class HookBus:
     def __init__(self, store, alive: Callable[[Handler], bool]):
+        self.watch_message: Callable[[MessageEvent], None] | None = None
         self.store = store
         self.alive = alive
         self.handlers: dict[str, list[Handler]] = {}

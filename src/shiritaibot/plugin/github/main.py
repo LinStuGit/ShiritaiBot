@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
+import json
 import os
 import re
 import shlex
@@ -19,7 +21,7 @@ from urllib.parse import quote
 
 import httpx
 
-from shiritaibot.api import Plugin, PublicError, check_proxy, run_process, schema
+from shiritaibot.api import Plugin, PublicError, check_proxy, hook, run_process, schema
 from shiritaibot.core.errors import describe_error
 from shiritaibot.i18n import Text, join_list, t
 
@@ -355,6 +357,7 @@ class GitHubPlugin(Plugin):
                 },
             ),
             self.read,
+            read_only=True,
             risk="safe",
         )
         register(
@@ -458,6 +461,71 @@ class GitHubPlugin(Plugin):
             risk="sensitive",
             timeout=300,
         )
+
+    @hook.watch_probe("ci", min_interval=60, schema={
+        **schema({"repo": REPO_ARG, "run_id": INT, "pr": NUMBER}, ["repo"]),
+        "oneOf": [{"required": ["run_id"]}, {"required": ["pr"]}],
+    })
+    async def watch_ci(self, ctx, params):
+        self.require_owner(ctx)
+        repo = await self.repo(params)
+        if "run_id" in params:
+            run = await self.api("GET", f"/repos/{repo}/actions/runs/{params['run_id']}")
+            data = {k:run.get(k) for k in ("id","run_attempt","head_sha","status","conclusion","html_url")}
+            finished = data["status"] == "completed"
+        else:
+            data = await self.required_checks(repo,params["pr"])
+            finished = bool(data["checks"]) and all(c["done"] for c in data["checks"])
+        identity = hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest()
+        return {"data":data,"default_triggered":finished,"event_id":identity}
+
+    async def required_checks(self,repo,number):
+        owner,name = repo.split("/")
+        variables = {"owner":owner,"name":name,"pr":number,"after":None}
+        query = """query($owner:String!, $name:String!, $pr:Int!, $after:String) {
+          repository(owner:$owner,name:$name) { pullRequest(number:$pr) {
+            headRefOid baseRefName baseRef { branchProtectionRule { requiredStatusCheckContexts } }
+            commits(last:1) { nodes { commit { statusCheckRollup { contexts(first:100,after:$after) {
+              pageInfo {hasNextPage endCursor} nodes {
+                ... on CheckRun { name status conclusion isRequired(pullRequestNumber:$pr) }
+                ... on StatusContext { name:context state isRequired(pullRequestNumber:$pr) }
+              }
+            } } } } }
+          } }
+        }"""
+        checks = []
+        head = None
+        while True:
+            reply = await self.api("POST","/graphql",body={"query":query,"variables":variables})
+            if reply.get("errors"):
+                raise ValueError(reply["errors"][0]["message"])
+            pr = reply["data"]["repository"]["pullRequest"]
+            if head and head != pr["headRefOid"]:
+                raise ValueError("PR head changed during snapshot")
+            head = pr["headRefOid"]
+            rollup = pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]
+            if not rollup:
+                break
+            page = rollup["contexts"]
+            for check in page["nodes"]:
+                if check["isRequired"]:
+                    state = check.get("status") or check["state"]
+                    checks.append({"name":check["name"],"state":state,"conclusion":check.get("conclusion") or state,
+                                   "done":state in {"COMPLETED","SUCCESS","FAILURE","ERROR"}})
+            if not page["pageInfo"]["hasNextPage"]:
+                break
+            variables["after"] = page["pageInfo"]["endCursor"]
+        # A required check that has never reported has no rollup node yet.
+        protection = (pr["baseRef"] or {}).get("branchProtectionRule") or {}
+        required = set(protection.get("requiredStatusCheckContexts") or [])
+        branch = quote(pr["baseRefName"],safe="")
+        rules = await self.api("GET",f"/repos/{repo}/rules/branches/{branch}")
+        for rule in rules:
+            if rule["type"]=="required_status_checks":
+                required.update(c["context"] for c in rule["parameters"]["required_status_checks"])
+        for missing in sorted(required-{c["name"] for c in checks}):
+            checks.append({"name":missing,"state":"EXPECTED","done":False})
+        return {"repo":repo,"pr":number,"head_sha":head,"checks":sorted(checks,key=lambda c:c["name"])}
 
     async def terminate(self):
         client = getattr(self, "client", None)

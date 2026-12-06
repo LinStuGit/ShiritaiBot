@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from itertools import islice
 
 from jsonschema import Draft202012Validator
@@ -13,6 +14,7 @@ from shiritaibot.core import (
     PublicError,
     Tool,
     canonical,
+    fingerprint,
     record_usage_for,
     uid,
 )
@@ -75,7 +77,7 @@ class ToolRegistry:
              and self.permissions.decision(ctx, tool) != "deny"), args,
         )
 
-    async def execute(self, ctx: Context, name: str, arguments: str | dict, *, deferred_names=None) -> str:
+    async def execute(self, ctx: Context, name: str, arguments: str | dict, *, deferred_names=None, watch_grant=None) -> str:
         try:
             if name == "tool_search" and deferred_names:
                 value = self.search_tools(ctx, arguments, deferred_names)
@@ -94,7 +96,20 @@ class ToolRegistry:
             if details:
                 return canonical({"error": t("tools.schemaInvalid") + "\n".join(details)})
             with record_usage_for(ctx.session):
-                await self.permissions.check(ctx, tool, args)
+                if watch_grant is None:
+                    target = tool.permission_target(args) if tool.permission_target else None
+                    if target:
+                        tool = replace(tool, risk=target.risk)
+                    # The Watch handler checks the target after binding its parameters. An
+                    # identical inherited decision only needs one approval. Explicit wrapper
+                    # overrides and visibility restrictions still apply independently.
+                    if (target is None or tool.name in self.permissions.tool_policy(ctx).tools
+                        or self.permissions.decision(ctx, tool) == "deny"
+                        or self.permissions.decision(ctx,tool) != self.permissions.decision(ctx,target)):
+                        await self.permissions.check(ctx, tool, args)
+                elif (not tool.read_only or self.permissions.decision(ctx, tool) == "deny"
+                      or watch_grant.get("hash") != self.watch_fingerprint(ctx, tool, args)):
+                    raise PublicError("watch.grantInvalid")
                 async with asyncio.timeout(tool.timeout):
                     try:
                         value = await tool.handler(ctx, args)
@@ -105,6 +120,11 @@ class ToolRegistry:
                         raise InteractionRequired(
                             f"{tool.plugin}:{request.key}", reason, request.ttl
                         ) from None
+            if watch_grant is not None:
+                result = redact_secrets(canonical(value), self.secrets)
+                if len(result.encode()) > 1024 * 1024:
+                    raise PublicError("watch.toolResultLimit")
+                return result
             return await self.render_result(ctx, name, value)
         except InteractionRequired:
             raise
@@ -122,6 +142,10 @@ class ToolRegistry:
             )
             await self.store.activity("tool.failed", f"{name}: {describe_error(exc)}", ctx.session)
             return canonical({"error": t("tools.failed", name=describe_error(exc))})
+
+    def watch_fingerprint(self, ctx, tool, args):
+        return fingerprint([ctx.session, ctx.actor, ctx.memory_profile, tool.name, tool.plugin,
+                            tool.risk, tool.schema, self.permissions.configured(ctx, tool), args])
 
     async def render_result(self, ctx, name, value):
         result = redact_secrets(canonical(value), self.secrets)

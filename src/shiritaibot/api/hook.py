@@ -149,6 +149,16 @@ class _Hook:
 
     # Model tools ---------------------------------------------------------------------
 
+    def watch_probe(self, name: str, *, schema: dict, min_interval: int = 60):
+        """Register an async snapshot(ctx, params) returning data, default_triggered and event_id."""
+        from jsonschema import Draft202012Validator
+
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", name) or min_interval < 1:
+            raise ValueError("invalid watch probe name or interval")
+        Draft202012Validator.check_schema(schema)
+        options = {"name": name, "schema": schema, "min_interval": min_interval}
+        return lambda func: _register(func, Registration("watch_probe", 0, options))
+
     def llm_tool(
         self,
         name: str | None = None,
@@ -158,6 +168,7 @@ class _Hook:
         parameters: dict | None = None,
         chat: bool = False,
         timeout: int = 60,
+        read_only: bool = False,
         tier: str = "deferred",
     ):
         """Expose a method as a model tool: ``async def tool(self, ctx, **arguments)``.
@@ -172,6 +183,7 @@ class _Hook:
             options = {
                 "name": name or func.__name__,
                 "risk": risk,
+                "read_only": read_only,
                 "description": description,
                 "parameters": parameters,
                 "chat": chat,

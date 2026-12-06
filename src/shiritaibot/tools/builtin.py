@@ -24,6 +24,7 @@ from shiritaibot.tools.qq import qq_tools
 from shiritaibot.tools.shell_diff import file_diffs, snapshot
 from shiritaibot.tools.shell_workspace import isolated_shell
 from shiritaibot.tools.web_search import search_token, search_web
+from shiritaibot.watch.tools import watch_tools
 
 
 async def register_builtin(app) -> None:
@@ -393,7 +394,7 @@ async def register_builtin(app) -> None:
                 }
             ),
             history_query,
-            risk="safe",
+            risk="safe", read_only=True,
         ),
         Tool(
             "group_context_query",
@@ -411,7 +412,7 @@ async def register_builtin(app) -> None:
             available=group_context_available,
         ),
         Tool(
-            "current_time", "tools.current_time.description", schema({}), current_time, risk="safe", chat=True
+            "current_time", "tools.current_time.description", schema({}), current_time, risk="safe", chat=True, read_only=True
         ),
         Tool(
             "shell",
@@ -442,7 +443,7 @@ async def register_builtin(app) -> None:
             Text("tools.routine_list.description", value=KEEP_FINISHED // 86400),
             schema({"include_finished": {"type": "boolean"}}),
             routine_list,
-            risk="safe",
+            risk="safe", read_only=True,
         ),
         Tool(
             "routine_create",
@@ -534,7 +535,7 @@ async def register_builtin(app) -> None:
             "tools.subagent_list.description",
             schema({}),
             subagent_list,
-            risk="safe",
+            risk="safe", read_only=True,
         ),
         Tool(
             "subagent_cancel",
@@ -548,12 +549,13 @@ async def register_builtin(app) -> None:
             "tools.artifact_read.description",
             schema({"id": TEXT, "offset": {"type": "integer", "minimum": 0}}, ["id"]),
             artifact_read,
-            risk="safe",
+            risk="safe", read_only=True,
             chat=True,
         ),
         feishu_file_tool(app),
         file_read_tool(app),
     ]
+    entries += watch_tools(app)
     entries += memory_tools(app)
     entries += qq_tools(app)
     entries += meme_tools(app)
@@ -573,7 +575,7 @@ async def register_builtin(app) -> None:
                     ["query"],
                 ),
                 search,
-                risk="safe",
+                risk="safe", read_only=True,
                 chat=True,
             )
         )

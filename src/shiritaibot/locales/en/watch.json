@@ -1,0 +1,18 @@
+{
+  "ownerOnly": "Only the owner can manage watches in this session.",
+  "limit": "Active watch limit reached.",
+  "grantInvalid": "The read-only tool grant changed. Authorize it again.",
+  "triggered": "Watch condition matched.",
+  "failed": "The watch stopped after repeated errors. Report the reason.",
+  "budget": "Daily semantic check budget exhausted.",
+  "queueFull": "Watch ingress queue is full.",
+  "toolResultLimit": "Tool output exceeds 1 MiB. Narrow the query.",
+  "tools": {
+    "probes": "List probe schemas, read-only tools and minimum polling intervals.",
+    "test": "Dry-run a probe and check(data,state); supply sample data for push probes.",
+    "create": "Report to this session when an external condition matches. Run watch_test first. Use routine_create for time-only reminders.",
+    "list": "List this session’s watches and their last successful checks.",
+    "update": "Edit, pause or resume a watch. Command changes require fresh approval.",
+    "delete": "Cancel a watch in this session."
+  }
+}

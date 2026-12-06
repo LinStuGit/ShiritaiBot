@@ -178,6 +178,9 @@ class Tool:
     category: str = ""
     brief: str | Text = ""
     core_when: Callable[[Context], bool] | None = None
+    read_only: bool = False
+    # Composite operations which check the target tool before invoking or granting it.
+    permission_target: Callable[[dict], Tool | None] | None = None
 
     def deferred(self, ctx: Context) -> bool:
         return self.tier == "deferred" and not (self.core_when and self.core_when(ctx))

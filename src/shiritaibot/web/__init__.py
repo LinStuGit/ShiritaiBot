@@ -68,6 +68,7 @@ from shiritaibot.store.statistics import (
 )
 from shiritaibot.tools.builtin import register_builtin
 from shiritaibot.updater import Updater
+from shiritaibot.watch.web import register_watch_routes
 from shiritaibot.web.chat_files import upload_attachment, workspace_for, workspace_suggestions
 from shiritaibot.web.exchange_rates import ExchangeRates
 from shiritaibot.web.feishu_qr import FeishuQrApply, FeishuQrRegistration, FeishuQrStart
@@ -258,6 +259,7 @@ def create_app(
             raise HTTPException(401, t("web.token_required"))
 
     protected = [Depends(auth)]
+    register_watch_routes(api, runtime, protected)
 
     async def source_deployment():
         if desktop:

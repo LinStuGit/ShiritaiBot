@@ -79,7 +79,20 @@ export interface LogFilter {
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
 
+export interface WatchRecord {
+  id: string;
+  title: string;
+  scope: string;
+  probe: {type: string; params: Record<string, unknown>};
+  status: "active" | "paused" | "error" | "expired" | "fired" | "cancelled";
+  last_ok_at: string | null;
+  last_error: string;
+  fires: number;
+}
+
 export interface ApiClient {
+  watches(): Promise<WatchRecord[]>;
+  watchAction(id: string, action: string): Promise<{webhook_url?: string}>;
   health(): Promise<Health>;
   sessionLocales(): Promise<SessionLocale[]>;
   clearSessionLocale(session: string): Promise<unknown>;
@@ -337,6 +350,8 @@ export function createClient(getToken: () => string): ApiClient {
   }
 
   return {
+    watches: () => request<WatchRecord[]>("/watch"),
+    watchAction: (id, action) => request<{webhook_url?: string}>(`/watch/${encodeURIComponent(id)}/${action}`, "POST"),
     health: () => request<Health>("/health"),
     restart: () => request("/restart", "POST"),
     updateStatus: () => request<UpdateStatus>("/update/status"),

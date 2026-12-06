@@ -1,4 +1,5 @@
 import type { PageProps } from "../../pages/common";
+import { WatchTabs } from "./WatchTabs";
 import { ApprovalQueue } from "./ApprovalQueue";
 import { EventTimeline, SubagentRuns } from "./ActivityViews";
 import { LogViewer } from "./LogViewer";
@@ -11,7 +12,9 @@ export function MonitorView({ page, ...props }: PageProps & { page: string }) {
       {page === "approvals" ? (
         <ApprovalQueue {...props} />
       ) : page === "events" ? (
-        <EventTimeline {...props} />
+        <WatchTabs client={props.client}>
+          <EventTimeline {...props} />
+        </WatchTabs>
       ) : page === "logs" ? (
         <LogViewer {...props} />
       ) : page === "subagents" ? (

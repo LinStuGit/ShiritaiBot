@@ -60,7 +60,7 @@ class PluginContext:
     def register_tool(
         self,
         name: str,
-        description: str,
+        description: str | Text,
         parameters: dict,
         handler: Callable[[Context, dict], Awaitable[Any]],
         risk: str,
@@ -68,6 +68,7 @@ class PluginContext:
         chat: bool = False,
         interactive: bool = False,
         tier: str = "deferred",
+        read_only: bool = False,
     ) -> None:
         if risk not in {"safe", "normal", "sensitive", "dangerous"}:
             raise ValueError("tool risk must be safe, normal, sensitive or dangerous")
@@ -83,6 +84,7 @@ class PluginContext:
                 plugin=self.id,
                 interactive=interactive,
                 tier=tier,
+                read_only=read_only,
                 category=f"plugin:{self.id}",
             )
         )

@@ -3,5 +3,26 @@
   "loading": "Loading events…",
   "empty": "Events from plugins, reminders, and subagents show up here.",
   "loadFailed": "Couldn't load events: {error}",
-  "timeline": "Event timeline"
+  "timeline": "Event timeline",
+  "watches": "Watches",
+  "noWatches": "No watches yet.",
+  "lastOk": "Last successful check",
+  "fires": "Fires",
+  "pause": "Pause",
+  "resume": "Resume",
+  "check": "Check now",
+  "resetToken": "Reset token",
+  "delete": "Cancel watch",
+  "confirmDelete": "Cancel this watch?",
+  "confirmReset": "Reset the token and invalidate the previous URL?",
+  "newUrl": "New callback URL",
+  "hide": "Hide",
+  "status": {
+    "active": "Active",
+    "paused": "Paused",
+    "fired": "Fired",
+    "expired": "Expired",
+    "cancelled": "Cancelled",
+    "error": "Failed"
+  }
 }

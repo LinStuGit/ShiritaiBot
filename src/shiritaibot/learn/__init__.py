@@ -69,6 +69,7 @@ class OneLearnPlugin(Plugin):
             ),
             self.query,
             risk="safe",
+            read_only=True,
             timeout=240,
         )
         self.context.register_tool(

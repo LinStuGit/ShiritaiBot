@@ -61,6 +61,7 @@ class PluginManager:
         self.hooks = HookBus(store, self._alive)
         self.metadata: dict[str, dict] = {}
         # Host services for v2 contexts, wired by the application after construction.
+        self.watch: Any = None
         self.llm: Any = None
         self.adapters: Any = None
         # on_loaded hooks run once the host has started, then after every later (re)load.
@@ -595,6 +596,7 @@ class PluginManager:
             timeout=options["timeout"],
             chat=options["chat"],
             tier=options["tier"],
+            read_only=options.get("read_only", False),
         )
 
     async def _loaded(self, key: str) -> None:

@@ -61,6 +61,7 @@ class Context(PluginContext):
                 tool.schema,
                 tool.handler,
                 risk=tool.risk,
+                read_only=tool.read_only,
                 timeout=int(tool.timeout) if tool.timeout is not None else None,
                 chat=tool.chat,
                 interactive=tool.interactive,
@@ -92,6 +93,13 @@ class Context(PluginContext):
         ``llm_generate``.
         """
         return await self._require_host().decide(state, questions, route)
+
+    async def push_watch(self, name: str, params: dict, observation: dict, *, session: str):
+        """Publish a sample to watches for this plugin, binding and originating session."""
+        host = self._require_host()
+        if getattr(host.loaded.get(self.id), "context", None) is not self:
+            raise RuntimeError("stale plugin context")
+        await host.watch.plugin_push(f"plugin:{self.id}.{name}", params, observation, session)
 
     def get_plugins(self) -> list[dict]:
         """Metadata of every loaded plugin."""

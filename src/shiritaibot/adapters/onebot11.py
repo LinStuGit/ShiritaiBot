@@ -547,6 +547,9 @@ class AdapterHub:
             "INSERT OR IGNORE INTO seen_messages VALUES(?,?)", (dedup, now().timestamp())
         ):
             return
+        if observer := getattr(self.hooks, "watch_message", None):
+            observer(MessageEvent(session, incoming.text, user, platform="qq_official", adapter=cfg.id,
+                                  group_id=target if group else "", message_id=incoming.message_id))
         text = incoming.text
         owner = not group and user == cfg.owner_id
         keyword = settings.matches_wake_keyword(text)
@@ -733,6 +736,8 @@ class AdapterHub:
                 raw=event,
             )
 
+        if observer := getattr(self.hooks, "watch_message", None):
+            observer(message(not group or bool(mentioned or keyword)))
         if not group and settings.private_require_keyword and not keyword:
             owner_reply = user == cfg.owner_id and (
                 approval_reply(text) or self.permissions.menu.accepts(session, text)

@@ -28,11 +28,12 @@ from shiritaibot.core import (
 from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import brief, get_logger
 from shiritaibot.i18n import Text, TranslatedDict, localize, t
-from shiritaibot.memory.judge import remember_question
 from shiritaibot.prompts import prompt as prompt_text
 
 PREPARE_SESSION = "background:proactive:"
 ROUTINE_KINDS = {"routine.reminder", "routine.job"}
+WATCH_KINDS = {"watch.triggered", "watch.failed"}
+OWNED_KINDS = ROUTINE_KINDS | WATCH_KINDS
 log = get_logger("Proactive")
 
 
@@ -42,6 +43,11 @@ def event_log(key: str):
 
 def is_routine(event: ExternalEvent) -> bool:
     return event.source == "routine" and event.kind in ROUTINE_KINDS
+
+
+def is_owned(event: ExternalEvent | dict) -> bool:
+    source, kind = (event["source"], event["kind"]) if isinstance(event, dict) else (event.source, event.kind)
+    return kind in OWNED_KINDS and kind.partition(".")[0] == source
 
 
 class Decision(Model):
@@ -274,6 +280,7 @@ class ProactiveEngine:
         self.interaction_lock = asyncio.Lock()
         self.runtime: RuntimePort | None = None
         # Long-term memory reads each handled event afterwards (memory/extract.py).
+        self.watch_observer: Callable[[dict, str], None] | None = None
         self.memory_sink: Callable[[dict], Awaitable[None]] | None = None
         self.channels: dict[str, list[Callable[[str, str], Awaitable[None]]]] = {}
         # shiritaibot.plugin.core.hooks.HookBus: on_proactive_event / _judged / _done.
@@ -291,7 +298,7 @@ class ProactiveEngine:
         self, event: ExternalEvent, *, routine_session: str | None = None, routine_actor: str = ""
     ) -> str:
         event = self.preprocess(event)
-        if is_routine(event) and routine_session is None:
+        if (is_owned(event) or event.source == "watch") and routine_session is None:
             raise PublicError("proactive.routineOnlyScheduler")
         origin = (
             {"routine_session": routine_session, "routine_actor": routine_actor}
@@ -313,13 +320,15 @@ class ProactiveEngine:
                 Text("proactive.log.received", brief=brief(event.title, 80), source=event.source, kind=event.kind, urgency=event.urgency)
             )
             self.wake.set()
+            if self.watch_observer and event.source != "watch":
+                self.watch_observer(event.model_dump(mode="json"), routine_session or event.payload.get("session", ""))
         else:
             event_log(key).debug(Text("proactive.log.duplicate", brief=brief(event.title, 60)))
         return key
 
     async def emit_many(self, events: list[ExternalEvent]) -> list[str]:
         normalized = [self.preprocess(event) for event in events]
-        if any(is_routine(event) for event in normalized):
+        if any(is_owned(event) or event.source == "watch" for event in normalized):
             raise PublicError("proactive.routineOnlyScheduler")
         return [await self.emit(event) for event in normalized]
 
@@ -330,8 +339,9 @@ class ProactiveEngine:
         if "routine_session" in row:
             return row["routine_session"], row.get("routine_actor", "")
         # Previously queued occurrences can recover the same origin as their routine.
-        routine_id = row["event"]["payload"].get("routine_id")
-        item = await self.store.get("routine", routine_id) if isinstance(routine_id, str) else None
+        source = row["event"]["source"]
+        routine_id = row["event"]["payload"].get(f"{source}_id")
+        item = await self.store.get(source, routine_id) if isinstance(routine_id, str) else None
         return (item["scope"], item.get("actor", "")) if item else ("", "")
 
     async def routine_context(self, session: str, actor: str, key: str) -> Context | None:
@@ -386,6 +396,7 @@ class ProactiveEngine:
 
     async def judge_by_decision_model(self, event: ExternalEvent) -> Decision | None:
         """Classify with a System One model such as Jev; it scores but writes no summary."""
+        from shiritaibot.memory.judge import remember_question
         answers = await self.llm.decide(
             "light",
             event.model_dump(mode="json"),
@@ -442,7 +453,9 @@ class ProactiveEngine:
         await self.short_term.record(
             key, "received", event.title, source=event.source, kind=event.kind, title=event.title
         )
-        scheduled = is_routine(event)
+        scheduled = is_owned(event)
+        watch = scheduled and event.source == "watch"
+        always = watch and event.kind == "watch.triggered" and event.payload.get("notify") == "always"
         reminder = scheduled and event.kind == "routine.reminder"
         # Memory's own questions for the owner are never discarded, but never urgent either.
         internal = event.source == "memory"
@@ -454,7 +467,7 @@ class ProactiveEngine:
             await self.short_term.record(key, "logged", row["reason"])
             return
         view = None
-        if self.hooks is not None:
+        if self.hooks is not None and not watch:
             view = await self.hooks.proactive_event(
                 self.hooks.view(key, row["event"], scheduled or requested)
             )
@@ -486,6 +499,9 @@ class ProactiveEngine:
                 if event.kind == "subagent.needs_input"
                 else prompt_text("TRIAGE_SUBAGENT_DONE"),
             )
+        elif watch:
+            decision = Decision(importance=4 if always else 3, decision="notify", message=event.title,
+                                reason=t("watch.failed" if event.kind == "watch.failed" else "watch.triggered"))
         elif scheduled:
             # Scheduled instructions skip the classifier; reminders bypass quiet hours.
             decision = Decision(
@@ -525,7 +541,7 @@ class ProactiveEngine:
                 update={"importance": max(1, min(2, decision.importance)), "decision": "digest"}
             )
         decision = decision.model_copy(
-            update={"urgency": ("low", "low", "normal", "high", "critical")[decision.importance]}
+            update={"urgency": event.urgency if watch else ("low", "low", "normal", "high", "critical")[decision.importance]}
         )
         row.update(status="filtered", decision=decision.model_dump(), action=grade(decision))
         event_log(key).log(
@@ -564,12 +580,21 @@ class ProactiveEngine:
             if decision.importance == 4
             else prompt_text("TASK_MAY_SKIP")
         )
+        if event["source"] == "watch":
+            payload = event["payload"]
+            description = prompt_text(
+                "TASK_WATCH", title=event["title"],
+                instructions=payload.get("instructions") or t("watch.failed"),
+                evidence=canonical({k:payload.get(k) for k in ("evidence","data","semantic")}),
+            )
+        else:
+            description = describe_event(event, ZoneInfo(self.config.value.proactive.timezone))
         prompt = (
             prompt_text("TASK_INTRO", recipient=recipient, recipient2=recipient)
             + must
             + prompt_text("TASK_RULES")
             + prompt_text("TASK_EVENT_HEAD")
-            + describe_event(event, ZoneInfo(self.config.value.proactive.timezone))
+            + description
             + prompt_text("TASK_TRIAGE_HEAD")
             + describe_decision(decision)
         )
@@ -596,7 +621,7 @@ class ProactiveEngine:
 
     async def task_context(self, row: dict) -> Context | None:
         key, event = row["id"], row["event"]
-        if event["source"] == "routine" and event["kind"] in ROUTINE_KINDS:
+        if is_owned(event):
             session, actor = await self.routine_origin(row)
             if session != "owner":
                 return await self.routine_context(session, actor, key)
@@ -723,11 +748,13 @@ class ProactiveEngine:
         explicit_reminder = (
             row["event"]["source"] == "routine" and row["event"]["kind"] == "routine.reminder"
         )
-        scheduled = row["event"]["source"] == "routine" and row["event"]["kind"] in ROUTINE_KINDS
+        scheduled = is_owned(row["event"])
+        watch = scheduled and row["event"]["source"] == "watch"
+        explicit_reminder |= watch and row["event"]["kind"] == "watch.failed"
         session, _ = await self.routine_origin(row) if scheduled else ("", "")
         if not session:
             session = await self.subagent_target(row["event"])
-        if self.hooks is not None and self.hooks.has("proactive_done"):
+        if not watch and self.hooks is not None and self.hooks.has("proactive_done"):
             event = row["event"]
             protected = delegated(event) or scheduled
             outcome = await self.hooks.proactive_done(
@@ -751,7 +778,7 @@ class ProactiveEngine:
             not scheduled or bool(session)
         )
         if must_notify:
-            decision = decision.model_copy(update={"decision": "notify", "urgency": "critical"})
+            decision = decision.model_copy(update={"decision": "notify", "urgency": decision.urgency if watch else "critical"})
         elif result.notify and decision.decision not in {"notify", "digest"}:
             decision = decision.model_copy(update={"decision": "notify"})
         if should_notify:
@@ -812,7 +839,7 @@ class ProactiveEngine:
         by_target: dict[tuple[str, str], list[dict]] = {}
         for note in pending:
             target = note.get("target_session", "")
-            if note["source"] == "routine" and not target:
+            if note["source"] in {"routine", "watch"} and not target:
                 event = await self.get_event(note["id"])
                 if event:
                     target, _ = await self.routine_origin(event)

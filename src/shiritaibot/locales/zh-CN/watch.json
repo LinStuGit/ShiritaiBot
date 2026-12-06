@@ -1,0 +1,18 @@
+{
+  "ownerOnly": "仅主人可以管理当前会话的监听。",
+  "limit": "活跃监听数量已达上限。",
+  "grantInvalid": "只读工具的授权已变更，请重新授权。",
+  "triggered": "监听命中。",
+  "failed": "监听因连续检查出错已停止，请汇报原因。",
+  "budget": "今天的语义核验预算已用完。",
+  "queueFull": "监听入站队列已满。",
+  "toolResultLimit": "只读工具返回的数据超过 1 MiB，请缩小查询范围。",
+  "tools": {
+    "probes": "列出可用探针、参数、只读工具与最短采样间隔。",
+    "test": "创建前试跑采样和 check(data,state)，推送探针可提供 data 样本。",
+    "create": "条件满足时回报到当前会话。先 watch_test，纯时间提醒用 routine_create。",
+    "list": "列出当前会话的监听与最近一次成功检查。",
+    "update": "修改监听定义、暂停或恢复。修改命令需要重新审批。",
+    "delete": "取消本会话的监听。"
+  }
+}
