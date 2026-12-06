@@ -9,7 +9,7 @@ from pathlib import Path
 
 import httpx
 import psutil
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 
 from shiritaibot.core import Context, fingerprint
 from shiritaibot.core.process import run_process
@@ -277,7 +277,12 @@ class ProbeRegistry:
         )
         if spec is None:
             raise ValueError("unknown watch probe")
-        Draft202012Validator(spec).validate(p)
+        try:
+            Draft202012Validator(spec).validate(p)
+        except ValidationError as err:
+            raise ValueError(
+                f"invalid params for {kind} probe at {err.json_path}: {err.message}"
+            ) from err
         if kind == "http":
             http_params(p)
         if kind == "tool":
