@@ -95,6 +95,18 @@
     "quickGranted": "五分钟内 {name} 的审批将自动同意",
     "settled": "已{verb}：{name} {key}",
     "args": "参数：{brief}",
+    "todo": "要做：{summary}",
+    "summary": {
+      "shell": "运行 shell 命令：{command}",
+      "file": "操作文件：{path}",
+      "routine": "定时任务：{detail}",
+      "watch": "监听（{probe}）：{detail}",
+      "watchItem": "监听任务：{detail}",
+      "github": "GitHub {action}（{repo}）",
+      "subagent": "子代理 {target}：{detail}",
+      "subagentTarget": "子代理：{target}",
+      "qq": "QQ 操作（{target}）"
+    },
     "fallback": "要做：{name} {brief}\n为什么：（说明生成失败，请按上面的参数判断）"
   }
 }

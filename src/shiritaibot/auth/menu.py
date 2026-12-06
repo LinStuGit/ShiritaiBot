@@ -22,6 +22,105 @@ QUICK_SECONDS = 300
 PAGE_SIZE = 5
 RISK_LABELS = {level: f"approvals.risk.{level}" for level in ("safe", "normal", "sensitive", "dangerous")}
 RISK_ORDER = {"dangerous": 0, "sensitive": 1, "normal": 2, "safe": 3}
+SHORT_CMD_LIMIT = 140
+
+
+def deterministic_summary(tool: Tool, args: dict) -> str:
+    """为常见结构化工具生成 0-token 确定性一行摘要；长脚本或未知工具返回空串以便按需走 light 模型。"""
+    name = tool.name
+    if name == "shell":
+        cmd = str(args.get("command", "")).strip()
+        if cmd and "\n" not in cmd and "\r" not in cmd and len(cmd) <= SHORT_CMD_LIMIT:
+            return t("approvals.menu.summary.shell", command=brief(cmd, 120))
+        return ""
+    if name in {"file_read", "feishu_file_send", "qq_file_send", "qq_file_download"}:
+        path = str(
+            args.get("path") or args.get("ref") or args.get("file") or args.get("file_id") or ""
+        ).strip()
+        if path:
+            return t("approvals.menu.summary.file", path=brief(path, 120))
+        return ""
+    if name.startswith("routine_"):
+        detail = str(args.get("title") or args.get("id") or "").strip()
+        if detail:
+            return t("approvals.menu.summary.routine", detail=brief(detail, 100))
+        return ""
+    if name.startswith("watch_"):
+        raw_probe = args.get("probe")
+        probe: dict = raw_probe if isinstance(raw_probe, dict) else {}
+        if not probe:
+            raw_changes = args.get("changes")
+            if isinstance(raw_changes, dict):
+                nested = raw_changes.get("probe")
+                if isinstance(nested, dict):
+                    probe = nested
+        probe_type = str(probe.get("type") or "").strip()
+        raw_params = probe.get("params")
+        params: dict = raw_params if isinstance(raw_params, dict) else {}
+        if probe_type == "command":
+            cmd = str(params.get("command") or "").strip()
+            if not cmd or "\n" in cmd or "\r" in cmd or len(cmd) > SHORT_CMD_LIMIT:
+                return ""
+            return t("approvals.menu.summary.watch", probe=probe_type, detail=brief(cmd, 100))
+        detail = str(
+            args.get("title")
+            or params.get("url")
+            or params.get("path")
+            or params.get("tool_name")
+            or args.get("id")
+            or ""
+        ).strip()
+        if detail:
+            if probe_type:
+                return t(
+                    "approvals.menu.summary.watch",
+                    probe=probe_type,
+                    detail=brief(detail, 100),
+                )
+            return t("approvals.menu.summary.watchItem", detail=brief(detail, 100))
+        return ""
+    if name.startswith("github_"):
+        action = str(args.get("action") or name.removeprefix("github_")).strip()
+        repo = str(args.get("repo") or args.get("owner") or "").strip()
+        if repo:
+            suffix = (
+                f" #{args['number']}"
+                if args.get("number")
+                else f" {args['branch']}"
+                if args.get("branch")
+                else f" {args['tag']}"
+                if args.get("tag")
+                else ""
+            )
+            return t("approvals.menu.summary.github", action=action, repo=repo + suffix)
+        return ""
+    if name.startswith("subagent_"):
+        target = str(args.get("instance") or args.get("role") or args.get("id") or "native").strip()
+        detail = str(args.get("prompt") or args.get("message") or "").strip()
+        if detail:
+            if "\n" not in detail and "\r" not in detail and len(detail) <= SHORT_CMD_LIMIT:
+                return t(
+                    "approvals.menu.summary.subagent",
+                    target=brief(target, 40),
+                    detail=brief(detail, 100),
+                )
+            return ""
+        if args.get("id"):
+            return t("approvals.menu.summary.subagentTarget", target=brief(target, 40))
+        return ""
+    if name.startswith("qq_"):
+        target = str(
+            args.get("group_id")
+            or args.get("user_id")
+            or args.get("id")
+            or args.get("message_id")
+            or args.get("request")
+            or args.get("notice_id")
+            or args.get("target")
+            or name.removeprefix("qq_")
+        ).strip()
+        return t("approvals.menu.summary.qq", target=brief(target, 80))
+    return ""
 
 
 @dataclass
@@ -124,8 +223,9 @@ class _ChatMenu:
             await self.permissions.notify(text, session=self.target, batch_id=batch_id)
 
     def submit(self, ctx: Context, tool: Tool, args: dict, key: str) -> None:
-        req = Request(key=key, ctx=ctx, tool=tool, args=args)
-        req.reason_task = self._spawn(self._describe(req))
+        summary = deterministic_summary(tool, args)
+        reason = t("approvals.menu.todo", summary=summary) if summary else ""
+        req = Request(key=key, ctx=ctx, tool=tool, args=args, reason=reason)
         if self.batch is not None:
             self.queue.append(req)
             return
@@ -369,9 +469,6 @@ class _ChatMenu:
             if not batch.requests:
                 return
             self.batch = batch
-        requests = batch.requests
-        for req in requests:
-            await self._await_reason(req)
         requests = await self._sync()
         if not requests:
             self.batch = None
@@ -392,8 +489,11 @@ class _ChatMenu:
         await self._send(self._single_text(req), prompt=True)
 
     async def _await_reason(self, req: Request) -> None:
-        if req.reason or req.reason_task is None:
+        if req.reason:
             return
+        if req.reason_task is None:
+            # 仅在进入单条详情且无确定性摘要时，才按需调用 light 模型生成说明。
+            req.reason_task = self._spawn(self._describe(req))
         try:
             await asyncio.wait_for(asyncio.shield(req.reason_task), REASON_BUDGET)
         except TimeoutError:
@@ -550,8 +650,11 @@ class _ChatMenu:
         )
         lines = [t("approvals.menu.batch.title", count=len(ordered))]
         for index, req in enumerate(ordered, 1):
-            summary = (req.reason or self._fallback(req)).splitlines()[0]
-            summary = summary.removeprefix("要做：").removeprefix("To do:").strip()  # i18n: ok
+            if req.reason:
+                summary = req.reason.splitlines()[0]
+                summary = summary.removeprefix("要做：").removeprefix("To do:").strip()  # i18n: ok
+            else:
+                summary = brief(req.args, 48) or "{}"
             lines.append(
                 f"{index}. "
                 + t(
@@ -559,7 +662,7 @@ class _ChatMenu:
                     label=req.tool.name,
                     detail=t(RISK_LABELS.get(req.tool.risk, req.tool.risk)),
                 )
-                + f" — {brief(summary, 30)}"
+                + f" — {brief(summary, 48)}"
             )
         lines += [t("approvals.menu.replyNumber"), t("approvals.menu.batch.allowAll"), t("approvals.menu.batch.denyAll"), t("approvals.menu.batch.details")]
         return "\n".join(lines)

@@ -96,6 +96,18 @@
     "quickGranted": "Approvals for {name} in the next five minutes will be allowed automatically",
     "settled": "{verb}: {name} {key}",
     "args": "Arguments: {brief}",
+    "todo": "To do: {summary}",
+    "summary": {
+      "shell": "Run shell command: {command}",
+      "file": "Access file: {path}",
+      "routine": "Routine: {detail}",
+      "watch": "Watch ({probe}): {detail}",
+      "watchItem": "Watch task: {detail}",
+      "github": "GitHub {action} ({repo})",
+      "subagent": "Subagent {target}: {detail}",
+      "subagentTarget": "Subagent: {target}",
+      "qq": "QQ action ({target})"
+    },
     "fallback": "To do: {name} {brief}\nWhy: (couldn't write an explanation; judge from the arguments above)"
   }
 }
