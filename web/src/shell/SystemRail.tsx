@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { desktop } from "../components/DesktopTitleBar";
+import { DesktopUpdateButton } from "../components/DesktopUpdateButton";
 import type { Theme } from "../hooks/useAppearance";
 import { IconButton } from "../ui/workspace";
 export interface SystemRailProps {
@@ -19,6 +20,7 @@ export interface SystemRailProps {
   restartDisabled: boolean;
   restarting: boolean;
   updateAvailable: boolean;
+  updateBusy: boolean;
   onRestart: () => void;
   onUpdate: () => void;
   onLogout: () => void;
@@ -30,6 +32,7 @@ export function SystemRail({
   online,
   restarting,
   updateAvailable,
+  updateBusy,
   version,
   restartDisabled,
   onRestart,
@@ -74,10 +77,14 @@ export function SystemRail({
           <RotateCw size={15} />
         </IconButton>
       )}
-      <IconButton label={t("header.checkUpdate")} onClick={onUpdate}>
-        <CloudDownload size={15} />
-        {updateAvailable && <i className="studio-dirty" />}
-      </IconButton>
+      {desktop ? (
+        <DesktopUpdateButton busy={updateBusy} />
+      ) : (
+        <IconButton label={t("header.checkUpdate")} onClick={onUpdate}>
+          <CloudDownload size={15} />
+          {updateAvailable && <i className="studio-dirty" />}
+        </IconButton>
+      )}
       {!desktop && (
         <IconButton label={t("header.logout")} onClick={onLogout}>
           <LogOut size={15} />

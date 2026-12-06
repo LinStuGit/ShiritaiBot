@@ -10,6 +10,14 @@ contextBridge.exposeInMainWorld("shiritaiDesktop", {
   platform: process.platform,
   nativeCaption: process.platform === "win32",
   action: (name) => ipcRenderer.send("desktop:action", name),
+  updateState: () => ipcRenderer.invoke("desktop:update-state"),
+  checkUpdate: () => ipcRenderer.invoke("desktop:check-update"),
+  installUpdate: () => ipcRenderer.invoke("desktop:install-update"),
+  onUpdateState: (listener) => {
+    const receive = (_event, state) => listener(state);
+    ipcRenderer.on("desktop:update-state", receive);
+    return () => ipcRenderer.removeListener("desktop:update-state", receive);
+  },
   preferences: () => ipcRenderer.invoke("desktop:preferences"),
   savePreference: (key, value) => ipcRenderer.invoke("desktop:save-preferences", key, value),
   selectFolder: (current) => ipcRenderer.invoke("desktop:folder", "workspace", current),

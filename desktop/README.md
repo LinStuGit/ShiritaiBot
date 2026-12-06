@@ -63,5 +63,8 @@ npm --prefix desktop run dist
 Release。tag 须与 Core 和桌面包版本一致，可带 `v` 前缀，例如 `0.3.2` 或 `v0.3.2`。
 
 也可以在 GitHub Actions 中手动运行 **Desktop packages**，下载构建产物进行验收。
-桌面应用的「检查更新」会打开 GitHub Releases，用户可以手动下载安装。
+稳定版桌面应用在启动时及之后每六小时读取官网的 `/download/latest.json`。点击带蓝点的更新按钮后，
+应用按版本和架构下载对应安装包，核对大小及 SHA-256，停止本地服务并更新、重启。
+Windows 使用 NSIS 的静默升级模式；macOS 从 DMG 将新版复制到已安装应用所在的卷，并原子替换应用。
+在 macOS 上请先将应用从 DMG 拖到可写的应用程序目录后再使用自动更新。
 自动构建沿用现有签名配置。Windows 安装包未做可信签名，macOS 使用临时签名且未公证。

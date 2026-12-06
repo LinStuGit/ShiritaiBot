@@ -9,6 +9,7 @@ files:
   - preload.cjs
   - startup.html
   - preferences.cjs
+  - updates.cjs
 extraResources:
   - from: build/runtime
     to: runtime

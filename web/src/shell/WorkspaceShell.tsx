@@ -383,9 +383,8 @@ export function WorkspaceShell() {
             health.data?.restart_available === false
           }
           onRestart={() => void restart()}
-          onUpdate={() =>
-            desktop ? desktop.action("releases") : setUpdateOpen(true)
-          }
+          onUpdate={() => setUpdateOpen(true)}
+          updateBusy={busy || saving || restarting}
           onLogout={logout}
           onSave={draft.dirty && !saving ? () => void save() : undefined}
         >
@@ -421,9 +420,8 @@ export function WorkspaceShell() {
             ? t("restart.unsupported")
             : t("restart.hint")
       }
-      onCheckUpdate={
-        desktop ? () => desktop?.action("releases") : () => setUpdateOpen(true)
-      }
+      onCheckUpdate={() => setUpdateOpen(true)}
+      updateBusy={busy || saving || restarting}
       updateAvailable={updateCheck.data === true}
       onLogout={logout}
     >

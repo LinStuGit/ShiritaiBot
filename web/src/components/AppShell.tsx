@@ -1,6 +1,7 @@
 import { LoadingBar } from "./LoadingBar";
 import { BrandWordmark } from "./BrandWordmark";
 import { desktop, DesktopSidebarDrag } from "./DesktopTitleBar";
+import { DesktopUpdateButton } from "./DesktopUpdateButton";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -28,6 +29,7 @@ export function AppShell({
   restartHint,
   onCheckUpdate,
   updateAvailable,
+  updateBusy,
   children,
 }: {
   page: PageId;
@@ -43,6 +45,7 @@ export function AppShell({
   restartHint: string;
   onCheckUpdate: () => void;
   updateAvailable: boolean;
+  updateBusy: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation("shell");
@@ -163,28 +166,32 @@ export function AppShell({
           </div>
           <div className="console-actions">
             <span className="local-badge">{t("header.localOnly")}</span>
-            <button
-              type="button"
-              className="update-button"
-              aria-label={t("header.checkUpdate")}
-              onClick={onCheckUpdate}
-              title={
-                updateAvailable
-                  ? t("header.updateAvailable")
-                  : t("header.checkUpdate")
-              }
-            >
-              <CloudDownload size={14} aria-hidden="true" />
-              <span className="console-action-label">
-                {t("header.checkUpdate")}
-              </span>
-              {updateAvailable && (
-                <span
-                  className="update-dot"
-                  aria-label={t("header.newVersion")}
-                />
-              )}
-            </button>
+            {desktop ? (
+              <DesktopUpdateButton busy={updateBusy} />
+            ) : (
+              <button
+                type="button"
+                className="update-button"
+                aria-label={t("header.checkUpdate")}
+                onClick={onCheckUpdate}
+                title={
+                  updateAvailable
+                    ? t("header.updateAvailable")
+                    : t("header.checkUpdate")
+                }
+              >
+                <CloudDownload size={14} aria-hidden="true" />
+                <span className="console-action-label">
+                  {t("header.checkUpdate")}
+                </span>
+                {updateAvailable && (
+                  <span
+                    className="update-dot"
+                    aria-label={t("header.newVersion")}
+                  />
+                )}
+              </button>
+            )}
             <UiLanguageSelect compact />
             {!desktop && (
               <button type="button" onClick={onLogout}>

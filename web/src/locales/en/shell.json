@@ -26,6 +26,13 @@
     "timeout": "The restart is taking too long. Check the service log, or refresh the page later."
   },
   "desktop": {
+    "installUpdate": "Update to v{version}",
+    "downloading": "Downloading {percent}%",
+    "installing": "Installing and restarting…",
+    "checking": "Checking for updates…",
+    "current": "You’re running the latest stable version.",
+    "checkFailed": "Couldn’t check for updates. Check your connection and try again.",
+    "downloadFailed": "Couldn’t download or verify the installer. Click Update to retry.",
     "minimize": "Minimize",
     "maximize": "Maximize",
     "restore": "Restore window",

@@ -1,13 +1,15 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, shell, Tray } = require("electron");
-const { spawn } = require("node:child_process");
-const { mkdirSync } = require("node:fs");
-const { mkdir, readFile, readdir } = require("node:fs/promises");
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, screen, shell, Tray } = require("electron");
+const { execFile, spawn } = require("node:child_process");
+const { constants, existsSync, mkdirSync } = require("node:fs");
+const { access, mkdir, readFile, readdir } = require("node:fs/promises");
+const { promisify } = require("node:util");
 const { createConnection } = require("node:net");
 const { delimiter, dirname, join } = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { createInterface } = require("node:readline");
 const { setTimeout: delay } = require("node:timers/promises");
 const { closeBehaviors, dataFolder, loadPreferences, writePreferences } = require("./preferences.cjs");
+const { createUpdater, launchWindowsInstaller } = require("./updates.cjs");
 
 const mac = process.platform === "darwin";
 const windows = process.platform === "win32";
@@ -15,6 +17,7 @@ const trafficLightPosition = { x: 18, y: 14 };
 const dev = !app.isPackaged && app.commandLine.hasSwitch("desktop-dev");
 const root = dirname(__dirname);
 const runtime = join(app.isPackaged ? process.resourcesPath : join(__dirname, "build"), "runtime");
+const macBundle = mac ? dirname(dirname(process.resourcesPath)) : undefined;
 const bootstrap = join(dev ? __dirname : runtime, "backend.py");
 const startup = join(__dirname, "startup.html");
 const icon = dev ? join(root, "web", "public", "icon.png") : app.isPackaged
@@ -26,7 +29,7 @@ const startupAssets = dev
   ? join(root, "web", "public")
   : join(runtime, "core", "web", "dist");
 startupUrl.searchParams.set("brand", pathToFileURL(join(startupAssets, "brand.css")).href);
-const releases = "https://github.com/ShiritaiBot-Devs/ShiritaiBot/releases/latest";
+const downloads = "https://shiritaibot.dev/download";
 const chinese = () => app.getLocale().startsWith("zh");
 let window;
 let child;
@@ -34,6 +37,7 @@ let origin;
 let port = 0;
 let quitting = false;
 let stopped = false;
+let finishUpdate;
 let preferences;
 let activeDirectory;
 let tray;
@@ -315,15 +319,25 @@ function runPython(python, args, home, onReport, { sourceBootstrap = false, inde
   });
 }
 
+async function bundledPython() {
+  const distributions = await readdir(join(runtime, "python"), { withFileTypes: true });
+  const distribution = distributions.find((item) => item.isDirectory() && item.name.startsWith("cpython-"));
+  if (!distribution) throw new Error("The bundled Python runtime is missing.");
+  return join(runtime, "python", distribution.name, windows ? "python.exe" : "bin/python3.13");
+}
+
+async function installUpdate(path, version) {
+  if (mac) {
+    await promisify(execFile)(await bundledPython(), ["-I", join(runtime, "update_macos.py"), path, macBundle, version]);
+    app.relaunch();
+  } else {
+    await launchWindowsInstaller(path, dirname(process.execPath));
+  }
+}
+
 async function runBackend() {
   const home = activeDirectory;
-  let bootstrapPython;
-  if (!dev) {
-    const distributions = await readdir(join(runtime, "python"), { withFileTypes: true });
-    const distribution = distributions.find((item) => item.isDirectory() && item.name.startsWith("cpython-"));
-    if (!distribution) throw new Error("The bundled Python runtime is missing.");
-    bootstrapPython = join(runtime, "python", distribution.name, windows ? "python.exe" : "bin/python3.13");
-  }
+  const bootstrapPython = dev ? undefined : await bundledPython();
   let openingWindow;
   async function openApp(port) {
     if (dev) {
@@ -410,6 +424,25 @@ if (!app.requestSingleInstanceLock()) {
       return event.sender === window?.webContents && event.senderFrame === event.sender.mainFrame
         && trusted(event.senderFrame.url);
     }
+    const installed = app.isPackaged && (windows
+      ? existsSync(join(dirname(process.execPath), "Uninstall ShiritaiBot.exe"))
+      : mac && await access(dirname(macBundle), constants.W_OK).then(() => true, () => false));
+    const updater = createUpdater({
+      current: app.getVersion(), platform: process.platform, arch: process.arch,
+      packaged: installed,
+      cache: join(userData, "desktop-updates"), fetch: (url, options) => net.fetch(url, options),
+      notify: state => {
+        if (window && !window.isDestroyed()) window.webContents.send("desktop:update-state", state);
+      },
+      install: (path, version) => {
+        if (quitting) return;
+        finishUpdate = () => installUpdate(path, version);
+        app.quit();
+      },
+    });
+    ipcMain.handle("desktop:update-state", event => validSender(event) && updater.snapshot());
+    ipcMain.handle("desktop:check-update", event => validSender(event) && updater.check());
+    ipcMain.handle("desktop:install-update", event => validSender(event) && !quitting && updater.apply());
     const supportsLoginItem = app.isPackaged && (windows || process.platform === "darwin");
     const settings = () => ({ ...preferences, activeDirectory,
       ...(supportsLoginItem ? { launchAtLogin: app.getLoginItemSettings().openAtLogin } : {}),
@@ -450,7 +483,7 @@ if (!app.requestSingleInstanceLock()) {
         case "minimize": window.minimize(); break;
         case "maximize": window.isMaximized() ? window.unmaximize() : window.maximize(); break;
         case "close": window.close(); break;
-        case "releases": external(releases); break;
+        case "releases": external(downloads); break;
         case "notification-settings":
           if (windows) void shell.openExternal("ms-settings:notifications").catch(console.error);
           break;
@@ -462,12 +495,19 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
     createWindow();
+    if (updater.snapshot().phase !== "manual") {
+      const check = () => { if (!quitting) void updater.check().catch(console.warn); };
+      // The Windows installer may still be open just after relaunch.
+      await updater.clearDownload().catch(console.warn);
+      check();
+      setInterval(check, 6 * 60 * 60_000).unref();
+    }
     return runBackend();
   }).catch(showError);
   app.on("activate", () => { if (window) showWindow(); });
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", (event) => {
-    if (stopped || (!dev && !child)) {
+    if (stopped || (!dev && !child && !finishUpdate)) {
       quitting = true;
       return;
     }
@@ -484,7 +524,16 @@ if (!app.requestSingleInstanceLock()) {
       });
       active.stdin.end();
     }) : Promise.resolve();
-    void Promise.allSettled([shutdown, devWeb?.close()]).then(() => {
+    void Promise.allSettled([shutdown, devWeb?.close()]).then(async () => {
+      if (finishUpdate) {
+        try {
+          await finishUpdate();
+        } catch (error) {
+          dialog.showErrorBox(tr("更新安装失败", "Update installation failed"),
+            tr("请重试，或从官网下载后安装。", "Try again or install from the download page.") + "\n" + downloads + "\n" + error.message);
+          app.relaunch();
+        }
+      }
       stopped = true;
       if (dev) app.exit(exitCode);
       else app.quit();

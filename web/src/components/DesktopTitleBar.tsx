@@ -3,6 +3,19 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BrandWordmark } from "./BrandWordmark";
 
+export interface DesktopUpdateState {
+  phase:
+    | "manual"
+    | "idle"
+    | "checking"
+    | "current"
+    | "available"
+    | "downloading"
+    | "installing";
+  version?: string;
+  percent?: number;
+}
+
 declare global {
   interface Window {
     shiritaiDesktop?: {
@@ -18,6 +31,12 @@ declare global {
           | "relaunch",
       ) => void;
       preferences: () => Promise<DesktopPreferences>;
+      updateState: () => Promise<DesktopUpdateState>;
+      checkUpdate: () => Promise<DesktopUpdateState>;
+      installUpdate: () => Promise<void>;
+      onUpdateState: (
+        callback: (state: DesktopUpdateState) => void,
+      ) => () => void;
       savePreference: <
         K extends
           | "closeBehavior"

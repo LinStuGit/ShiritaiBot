@@ -26,6 +26,13 @@
     "timeout": "等待重启超时，请检查服务日志或稍后刷新页面。"
   },
   "desktop": {
+    "installUpdate": "更新到 v{version}",
+    "downloading": "正在下载 {percent}%",
+    "installing": "正在安装并重启…",
+    "checking": "正在检查更新…",
+    "current": "当前已是最新稳定版。",
+    "checkFailed": "检查更新失败，请检查网络后重试。",
+    "downloadFailed": "安装包下载或校验失败，请点击更新重试。",
     "minimize": "最小化",
     "maximize": "最大化",
     "restore": "还原窗口",

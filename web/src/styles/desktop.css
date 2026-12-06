@@ -111,3 +111,37 @@
 .desktop-notification-toggle input[type="checkbox"] {
   flex-shrink: 0;
 }
+
+button.desktop-update {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  padding-inline: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.desktop-update i {
+  position: absolute;
+  top: 3px;
+  left: 17px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3688ed;
+}
+
+.studio-system
+  .desktop-update:is(
+    [data-phase="current"],
+    [data-phase="idle"],
+    [data-phase="checking"],
+    [data-phase="manual"]
+  )
+  span,
+.studio[data-rail="true"] .studio-docked .desktop-update span {
+  display: none;
+}

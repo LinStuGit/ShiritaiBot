@@ -3,7 +3,8 @@ import { ChevronDown, ChevronRight, Pin, Plus, Settings } from "lucide-react";
 import type { SessionGroup, SessionGroupKey } from "../lib/sessions";
 import { BrandWordmark } from "./BrandWordmark";
 import { ChatSessionActions, type ChatActions } from "./ChatSessionActions";
-import { DesktopSidebarDrag } from "./DesktopTitleBar";
+import { desktop, DesktopSidebarDrag } from "./DesktopTitleBar";
+import { DesktopUpdateButton } from "./DesktopUpdateButton";
 import { SessionGroupRows } from "./SessionGroupRows";
 import i18n from "../i18n";
 
@@ -135,6 +136,7 @@ export function ChatSidebar({
         ))}
       </nav>
       <div className="sidebar-mode-actions">
+        {desktop && <DesktopUpdateButton />}
         <button type="button" onClick={onSettings}>
           <Settings size={16} aria-hidden="true" />
           {i18n.t("chat:workspace.settings")}
