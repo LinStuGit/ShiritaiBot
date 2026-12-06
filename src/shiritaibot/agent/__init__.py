@@ -53,6 +53,7 @@ from shiritaibot.proactive import (
 )
 from shiritaibot.prompts import prompt as prompt_text
 from shiritaibot.store import context_window, memory_context_key, owner_memory_scope, visible_turns
+from shiritaibot.tools.deferred import ToolBundle
 
 # Minimum Jev probability for Chat; the LLM router is likewise told to prefer Work.
 ROUTER_CHAT_THRESHOLD = 0.6
@@ -200,11 +201,6 @@ def _is_loop_result(text: str) -> bool:
     except (ValueError, TypeError):
         return False
     return True
-
-
-def _arguments(value) -> dict:
-    """Tool-call arguments as a fresh dict for plugin hooks (malformed JSON → {})."""
-    return dict(value) if isinstance(value, dict) else {}
 
 
 def _report(arguments: str | dict) -> tuple[LoopResult | None, str]:
@@ -1132,8 +1128,11 @@ class AgentRuntime:
                         raise PublicError("agent.chatToolCall")
 
                 tools: list[dict] = []
+                bundle = execution.tool_bundle
                 if chat_reply is None:
-                    tools = [] if ctx.interject else self.registry.specs(ctx)
+                    if not ctx.interject:
+                        bundle = ToolBundle.for_turn(self.registry, ctx, cfg.context)
+                    tools = bundle.specs
                     # Proactive turns report their conclusion through an internal tool.
                     if proactive:
                         tools = [*tools, report_spec()]
@@ -1141,6 +1140,8 @@ class AgentRuntime:
                         skill_prompt = await self.skills.prompt()
                         system += skill_prompt
                         execution.skill_prompt = skill_prompt
+                    if actor is not None:
+                        system += bundle.catalog_prompt
                     # Group chat is supplied per turn and never archived into the session history.
                     ambient = await self.group_context(ctx, cfg, tools)
                     current = {**user, "content": ambient + user["content"]} if ambient else user
@@ -1302,11 +1303,17 @@ class AgentRuntime:
                     for call in reply.calls:
                         function = call["function"]
                         called = time.monotonic()
-                        if proactive and function["name"] == REPORT_TOOL:
+                        try:
+                            function = bundle.resolve(function, self.registry, ctx)
+                        except PublicError as exc:
+                            output = canonical({"error": str(exc)})
+                        else:
+                            output = None
+                        if output is None and proactive and call["function"]["name"] == REPORT_TOOL:
                             report, output = _report(function["arguments"])
                             if report is None:
                                 log.warning("agent.log.reportInvalid")
-                        else:
+                        elif output is None:
                             try:
                                 shown = json.loads(function["arguments"] or "{}")
                             except (TypeError, ValueError):
@@ -1314,17 +1321,11 @@ class AgentRuntime:
                             log.log(
                                 Text("agent.log.toolCall", name=function['name'], value=brief(shown, 120) or t("agent.log.noArgs"))
                             )
-                            if hooks is not None and hooks.has("tool_call"):
-                                await hooks.call(
-                                    "tool_call", info, function["name"], _arguments(shown)
-                                )
                             requested_at = now().timestamp()
                             try:
                                 output = await execution.work(
-                                    self.registry.execute,
-                                    replace(ctx, tool_call_id=call["id"]),
-                                    function["name"],
-                                    function["arguments"],
+                                    bundle.execute, self.registry,
+                                    replace(ctx, tool_call_id=call["id"]), function, hooks, info,
                                 )
                             except InteractionRequired as interaction:
                                 elapsed = time.monotonic() - called
@@ -1337,6 +1338,7 @@ class AgentRuntime:
                                     {
                                         "role": "tool",
                                         "tool_call_id": call["id"],
+                                        "_tool_name": function["name"],
                                         "_tool_elapsed_ms": round(elapsed * 1000),
                                         "content": canonical({"waiting": interaction.reason}),
                                     }
@@ -1346,14 +1348,6 @@ class AgentRuntime:
                                     await append({"role": "assistant", "content": final})
                                     await self.deliver(execution_session, final)
                                 return
-                            if hooks is not None and hooks.has("tool_result"):
-                                await hooks.call(
-                                    "tool_result",
-                                    info,
-                                    function["name"],
-                                    _arguments(shown),
-                                    output,
-                                )
                             ok, summary = tool_outcome(output)
                             spent = time.monotonic() - called
                             if ok:

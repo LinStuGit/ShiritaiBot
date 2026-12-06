@@ -432,6 +432,8 @@ class PersonaConfig(Instance):
 
 
 class ContextConfig(Model):
+    deferred_tools: bool = True
+    deferred_tools_threshold: int = Field(default=16, ge=0)
     strategy: Literal["compress", "discard"] = "discard"
     max_turns: int = Field(default=50, ge=1, le=10000)
     compression_model: str = ""

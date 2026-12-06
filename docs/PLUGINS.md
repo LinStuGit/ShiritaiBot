@@ -71,6 +71,8 @@ Core 可选依赖通过运行命令的 `--extra` 启用，例如 `uv run shirita
 
 `@hook.llm_tool(..., risk=...)` 和 `Context.register_tool` 的 `risk` 为必填参数；直接构造 `Tool` 也必须提供。有效值为 `safe`、`normal`、`sensitive`、`dangerous`，仅 `safe` 属于安全工具。遗漏或无效值会使插件加载失败，失败重载保留旧实例；不得把带副作用的工具标记为 safe。
 
+插件工具默认按需加载。高频工具可以在 `register_tool` 或 `@hook.llm_tool` 中指定 `tier="core"`，让模型在每轮都能看到其参数。
+
 ```python
 self.context.register_tool("read_status", "读取状态", schema({}), self.read_status, risk="safe")
 self.context.register_tool("send_notice", "对外发送", parameters, self.send_notice, risk="sensitive")

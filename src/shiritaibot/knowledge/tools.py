@@ -6,9 +6,8 @@ import asyncio
 from pathlib import Path
 
 from shiritaibot.core import PublicError, Tool
-from shiritaibot.i18n import ListParam, Text, t
+from shiritaibot.i18n import t
 from shiritaibot.knowledge.core import REF_PATTERN
-from shiritaibot.knowledge.extract import FORMATS
 from shiritaibot.tools import schema
 from shiritaibot.tools.qq import download_qq_file, is_sensitive, session_dir
 
@@ -17,7 +16,6 @@ DOCUMENT = {
     "pattern": REF_PATTERN,
     "description": "knowledge.tools.param.document",
 }
-FORMAT_NAMES = ListParam(sorted(FORMATS))
 
 
 def knowledge_tools(app) -> list[Tool]:
@@ -173,7 +171,7 @@ def knowledge_tools(app) -> list[Tool]:
         ),
         Tool(
             "kb_import",
-            Text("knowledge.tools.save", FORMAT_NAMES=FORMAT_NAMES),
+            "knowledge.tools.save",
             schema(
                 {
                     "ref": {"type": "string", "pattern": "^[0-9a-f]{32}$"},

@@ -540,6 +540,14 @@
     "history_hint": {
       "label": "Suggest related older chat messages",
       "help": "In owner private chats, when a message seems to refer to something discussed earlier whose original text is no longer in context, attach up to 3 excerpts of older messages to the turn and point to history_query for more. Whether a message refers to the past reuses the router's memory verdict; with no keyword match nothing is attached and no model is called."
+    },
+    "deferred_tools": {
+      "label": "Load tools on demand",
+      "help": "Provide infrequently used tool schemas when the model searches for them."
+    },
+    "deferred_tools_threshold": {
+      "label": "Direct tool limit",
+      "help": "Include all tool schemas when the number of available tools is at or below this limit."
     }
   },
   "memory": {

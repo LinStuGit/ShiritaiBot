@@ -937,6 +937,19 @@ export const PERSONA_FIELDS: FieldSpec[] = [
 
 export const CONTEXT_FIELDS: FieldSpec[] = [
   {
+    key: "deferred_tools",
+    label: "fields:context.deferred_tools.label",
+    kind: "boolean",
+    help: "fields:context.deferred_tools.help",
+  },
+  {
+    key: "deferred_tools_threshold",
+    label: "fields:context.deferred_tools_threshold.label",
+    kind: "number",
+    min: 0,
+    help: "fields:context.deferred_tools_threshold.help",
+  },
+  {
     key: "compression_tool_chars",
     label: "fields:context.compression_tool_chars.label",
     kind: "number",

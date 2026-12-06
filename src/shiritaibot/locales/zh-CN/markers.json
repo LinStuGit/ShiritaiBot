@@ -22,5 +22,6 @@
   "imageCaption": "[图片 ref={ref}：{caption}]",
   "stickerAttached": "[表情图片 meme={key}，图片附在随后的消息中]",
   "stickerViewed": "[meme_view 查看的表情 meme={key}]",
-  "stickerDropped": "[表情图片 meme={key}，图片已不再附带]"
+  "stickerDropped": "[表情图片 meme={key}，图片已不再附带]",
+  "fileImage": "[本地图片 file={key}]"
 }

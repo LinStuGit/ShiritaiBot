@@ -594,6 +594,7 @@ class PluginManager:
             risk=options["risk"],
             timeout=options["timeout"],
             chat=options["chat"],
+            tier=options["tier"],
         )
 
     async def _loaded(self, key: str) -> None:

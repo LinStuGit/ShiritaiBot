@@ -15,6 +15,7 @@ from shiritaibot.tokens import (
     count_text_tokens,
     truncate_to_tokens,
 )
+from shiritaibot.tools.deferred import ToolBundle
 
 
 class TurnState(StrEnum):
@@ -50,6 +51,7 @@ class TurnExecution:
         self.cfg, self.llm, self.session = cfg, llm, session
         self.context_session = context_session
         self.skill_prompt = ""
+        self.tool_bundle = ToolBundle([])
         self.state = TurnState.PREPARING
         self.steps = 0
         self.max_steps = min(cfg.policy.max_steps, steps) if steps is not None else cfg.policy.max_steps

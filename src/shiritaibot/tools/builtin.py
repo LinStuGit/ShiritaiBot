@@ -19,6 +19,7 @@ from shiritaibot.skill.tools import skill_tools
 from shiritaibot.store import MEMORY_PROFILE_FILTER, owner_memory_scope
 from shiritaibot.tools import TEXT, schema
 from shiritaibot.tools.feishu import feishu_file_tool
+from shiritaibot.tools.file_read import file_read_tool
 from shiritaibot.tools.qq import qq_tools
 from shiritaibot.tools.shell_diff import file_diffs, snapshot
 from shiritaibot.tools.shell_workspace import isolated_shell
@@ -303,6 +304,9 @@ async def register_builtin(app) -> None:
     async def subagent_instances(ctx, args):
         return app.subagents.instances()
 
+    def has_instances(ctx):
+        return any(instance.enabled for instance in app.config.value.subagents)
+
     async def subagent_start(ctx, args):
         row = await app.subagents.start(ctx, args["instance"], args["prompt"])
         return {
@@ -478,6 +482,7 @@ async def register_builtin(app) -> None:
             schema({}),
             subagent_instances,
             risk="safe",
+            available=has_instances,
         ),
         Tool(
             "subagent_start",
@@ -485,6 +490,7 @@ async def register_builtin(app) -> None:
             schema({"instance": TEXT, "prompt": TEXT}, ["instance", "prompt"]),
             subagent_start,
             risk="dangerous",
+            available=has_instances,
             timeout=None,
         ),
         Tool(
@@ -546,6 +552,7 @@ async def register_builtin(app) -> None:
             chat=True,
         ),
         feishu_file_tool(app),
+        file_read_tool(app),
     ]
     entries += memory_tools(app)
     entries += qq_tools(app)
@@ -571,4 +578,9 @@ async def register_builtin(app) -> None:
             )
         )
     for tool in entries:
+        category = tool.name.partition("_")[0]
+        if category in {"qq", "kb", "meme", "routine", "skill", "memory", "subagent", "proactive"}:
+            tool.category = category
+            if tool.name not in {"skill_read", "memory_save", "memory_search", "subagent_spawn"}:
+                tool.tier = "deferred"
         registry.add(tool)

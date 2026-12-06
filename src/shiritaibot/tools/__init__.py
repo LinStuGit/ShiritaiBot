@@ -20,6 +20,7 @@ from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import describe_session, get_logger
 from shiritaibot.core.text import redact_secrets
 from shiritaibot.i18n import Text, t
+from shiritaibot.tools.deferred import META_NAMES, ToolBundle, catalog, meta_specs, search
 
 log = get_logger("tools.log.source")
 
@@ -39,6 +40,8 @@ class ToolRegistry:
 
     @staticmethod
     def validate(tool: Tool) -> None:
+        if tool.name in META_NAMES or tool.tier not in {"core", "deferred"}:
+            raise ValueError(t("tools.deferred.invalid"))
         if tool.risk not in {"safe", "normal", "sensitive", "dangerous"}:
             raise ValueError(t("tools.riskInvalid"))
         Draft202012Validator.check_schema(tool.schema)
@@ -51,14 +54,32 @@ class ToolRegistry:
         return config.value.context.tool_inline_chars if config else INLINE_CHARS
 
     def specs(self, ctx: Context) -> list[dict]:
-        return [
-            tool.spec()
-            for _, tool in sorted(self.tools.items())
-            if self.permissions.decision(ctx, tool) != "deny"
-        ]
+        return self.bundle(ctx, enabled=False).specs
 
-    async def execute(self, ctx: Context, name: str, arguments: str | dict) -> str:
+    def bundle(self, ctx: Context, *, enabled: bool = True, threshold: int = 16) -> ToolBundle:
+        visible = [tool for _, tool in sorted(self.tools.items())
+                   if self.permissions.decision(ctx, tool) != "deny"]
+        deferred = [tool for tool in visible if tool.deferred(ctx)] if enabled and len(visible) > threshold else []
+        if len(deferred) <= 2:
+            return ToolBundle([tool.spec() for tool in visible])
+        names = frozenset(tool.name for tool in deferred)
+        return ToolBundle(
+            [tool.spec() for tool in visible if tool.name not in names] + meta_specs(),
+            catalog(deferred), names,
+        )
+
+    def search_tools(self, ctx, args, names=None) -> dict:
+        return search(
+            (tool for tool in self.tools.values()
+             if (names is None or tool.name in names) and tool.deferred(ctx)
+             and self.permissions.decision(ctx, tool) != "deny"), args,
+        )
+
+    async def execute(self, ctx: Context, name: str, arguments: str | dict, *, deferred_names=None) -> str:
         try:
+            if name == "tool_search" and deferred_names:
+                value = self.search_tools(ctx, arguments, deferred_names)
+                return await self.render_result(ctx, name, value)
             tool = self.tools.get(name)
             if not tool:
                 raise PublicError("tools.missing")
@@ -84,20 +105,7 @@ class ToolRegistry:
                         raise InteractionRequired(
                             f"{tool.plugin}:{request.key}", reason, request.ttl
                         ) from None
-            result = redact_secrets(canonical(value), self.secrets)
-            limit = self.inline_chars()
-            # artifact_read pages are bounded by the same limit; never re-save them.
-            if len(result) > limit and name != "artifact_read":
-                key = uid()
-                await self.store.put(
-                    "artifact",
-                    key,
-                    {"content": result, "memory_profile": ctx.memory_profile},
-                    ctx.session,
-                )
-                result = canonical(artifact_preview(result, key, limit))
-            await self.store.activity("tool.completed", name, ctx.session)
-            return result
+            return await self.render_result(ctx, name, value)
         except InteractionRequired:
             raise
         except (ValidationError, json.JSONDecodeError):
@@ -114,6 +122,23 @@ class ToolRegistry:
             )
             await self.store.activity("tool.failed", f"{name}: {describe_error(exc)}", ctx.session)
             return canonical({"error": t("tools.failed", name=describe_error(exc))})
+
+    async def render_result(self, ctx, name, value):
+        result = redact_secrets(canonical(value), self.secrets)
+        limit = self.inline_chars()
+        if len(result) > limit and name != "artifact_read":
+            key = uid()
+            await self.store.put(
+                "artifact", key, {"content": result, "memory_profile": ctx.memory_profile}, ctx.session
+            )
+            preview = artifact_preview(result, key, limit)
+            if name == "file_read":
+                preview.update({field: value[field] for field in (
+                    "path", "kind", "total_lines", "start_line", "end_line"
+                )})
+            result = redact_secrets(canonical(preview), self.secrets)
+        await self.store.activity("tool.completed", name, ctx.session)
+        return result
 
 
 INLINE_CHARS = 8000

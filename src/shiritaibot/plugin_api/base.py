@@ -67,6 +67,7 @@ class PluginContext:
         timeout: int | None = 60,
         chat: bool = False,
         interactive: bool = False,
+        tier: str = "deferred",
     ) -> None:
         if risk not in {"safe", "normal", "sensitive", "dangerous"}:
             raise ValueError("tool risk must be safe, normal, sensitive or dangerous")
@@ -81,6 +82,8 @@ class PluginContext:
                 timeout=timeout,
                 plugin=self.id,
                 interactive=interactive,
+                tier=tier,
+                category=f"plugin:{self.id}",
             )
         )
 

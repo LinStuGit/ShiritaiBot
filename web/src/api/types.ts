@@ -270,6 +270,8 @@ export interface ContextConfig {
   compression_model: string;
   compression_tool_chars: number;
   tool_inline_chars: number;
+  deferred_tools: boolean;
+  deferred_tools_threshold: number;
   compression_failure: "discard" | "error";
   keep_recent_turns: number;
   history_hint: boolean;

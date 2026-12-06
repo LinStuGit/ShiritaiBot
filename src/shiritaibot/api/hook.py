@@ -158,6 +158,7 @@ class _Hook:
         parameters: dict | None = None,
         chat: bool = False,
         timeout: int = 60,
+        tier: str = "deferred",
     ):
         """Expose a method as a model tool: ``async def tool(self, ctx, **arguments)``.
 
@@ -174,6 +175,7 @@ class _Hook:
                 "description": description,
                 "parameters": parameters,
                 "chat": chat,
+                "tier": tier,
                 "timeout": timeout,
             }
             return _register(func, Registration("llm_tool", 0, options))

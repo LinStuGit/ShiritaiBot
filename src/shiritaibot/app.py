@@ -120,13 +120,6 @@ class Application:
         self.maintenance = MemoryMaintenance(self.memory, self.store, self.proactive.emit)
         self.routine = RoutineManager(self.store, self.proactive.emit)
         self.skills = SkillManager(self.home, self.config)
-        self.subagents = SubagentManager(
-            self.config,
-            self.store,
-            self.home,
-            self.proactive.emit,
-            NativeRunner(self.config, self.store, self.llm, self.registry, self.skills),
-        )
         self.plugins = PluginManager(
             self.home,
             self.config,
@@ -135,6 +128,10 @@ class Application:
             self.store,
             self.proactive.emit,
             desktop=self.desktop,
+        )
+        self.subagents = SubagentManager(
+            self.config, self.store, self.home, self.proactive.emit,
+            NativeRunner(self.config, self.store, self.llm, self.registry, self.skills, self.plugins.hooks),
         )
         self.plugins.llm, self.plugins.adapters = self.llm, self.adapters
         self.plugins.hooks.send = self.adapters.enqueue

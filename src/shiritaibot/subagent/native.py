@@ -6,6 +6,7 @@ from pathlib import Path
 
 from shiritaibot.agent import repair_history
 from shiritaibot.agent.execution import TurnExecution, TurnLimit, TurnState
+from shiritaibot.api.event import Turn
 from shiritaibot.core import (
     NEEDS_INPUT,
     Context,
@@ -16,6 +17,7 @@ from shiritaibot.core import (
     uid,
 )
 from shiritaibot.prompts import prompt as prompt_text
+from shiritaibot.tools.deferred import ToolBundle
 
 
 @dataclass(frozen=True)
@@ -30,9 +32,10 @@ class DynamicSubagentSpec:
 
 
 class NativeRunner:
-    def __init__(self, config, store, llm, registry, skills):
+    def __init__(self, config, store, llm, registry, skills, hooks=None):
         self.config, self.store, self.llm = config, store, llm
         self.registry, self.skills = registry, skills
+        self.hooks = hooks
 
     def _resolve_permissions(self, ctx: Context, instance) -> tuple[tuple[str, ...], tuple[str, ...] | None, bool]:
         if isinstance(instance, DynamicSubagentSpec):
@@ -110,13 +113,17 @@ class NativeRunner:
         )
         if instance.instructions:
             system += "\n\n" + instance.instructions
-        if any(t["function"]["name"] == "skill_read" for t in self.registry.specs(ctx)):
-            system += await self.skills.prompt(ctx.allowed_skills)
+        bundle = ToolBundle.for_turn(self.registry, ctx, cfg.context)
+        execution.tool_bundle = bundle
+        if any(t["function"]["name"] == "skill_read" for t in bundle.specs):
+            execution.skill_prompt = await self.skills.prompt(ctx.allowed_skills)
+            system += execution.skill_prompt
+        system += bundle.catalog_prompt
 
         saved = await self.store.get("subagent_history", key) or {}
         history = repair_history(saved.get("messages", []), None)
         history.append({"role": "user", "content": prompt, "_turn_input": True})
-        window = await execution.history_budget("agent", system, self.registry.specs(ctx))
+        window = await execution.history_budget("agent", system, bundle.specs)
         history = repair_history(history, min(cfg.policy.max_context_tokens, window) if window is not None else cfg.policy.max_context_tokens)
         start = len(history) - 1
 
@@ -155,13 +162,16 @@ class NativeRunner:
         return result
 
     async def run_steps(self, ctx, workspace, system, history, start, execution, checkpoint):
+        info = Turn(ctx.turn, ctx.session, ctx.actor, ctx.owner, ctx.group, ctx.background,
+                    ctx.mode, "agent", history[start]["content"], ctx)
         while True:
             settings = self.config.value
             if not settings.adapter_context_valid(ctx) or (
                 not ctx.background and ctx.memory_profile != settings.session_memory(ctx.session)
             ):
                 raise PublicError("subagent.sourceChanged")
-            tools = self.registry.specs(ctx)
+            bundle = execution.tool_bundle
+            tools = bundle.specs
             window = await execution.history_budget("agent", system, tools)
             await execution.reduce(history, start, system, checkpoint, window=window)
             execution.reserve_step()
@@ -186,15 +196,19 @@ class NativeRunner:
                 fn = call["function"]
                 token = delegated_workspace.set((ctx.session, workspace))
                 try:
+                    fn = bundle.resolve(fn, self.registry, ctx)
                     output = await execution.work(
-                        self.registry.execute,
-                        replace(ctx, tool_call_id=call["id"]), fn["name"], fn["arguments"]
+                        bundle.execute, self.registry, replace(ctx, tool_call_id=call["id"]),
+                        fn, self.hooks, info,
                     )
+                except PublicError as exc:
+                    output = canonical({"error": str(exc)})
                 except InteractionRequired as request:
                     history.append(
                         {
                             "role": "tool",
                             "tool_call_id": call["id"],
+                            "_tool_name": fn["name"],
                             "content": canonical({"waiting": request.reason}),
                         }
                     )
@@ -204,6 +218,7 @@ class NativeRunner:
                     delegated_workspace.reset(token)
                 history.append({
                     "role": "tool", "tool_call_id": call["id"],
+                    "_tool_name": fn["name"],
                     "content": execution.observe_result(fn, output),
                 })
                 await checkpoint()

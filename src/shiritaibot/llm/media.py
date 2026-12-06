@@ -28,6 +28,7 @@ log = get_logger("llm.log.mediaSource")
 
 # meme_view results carry this marker; rendering attaches the image or reports an error.
 MEME_VIEW = re.compile(r"\[(?:表情图片|Sticker image) meme=([0-9a-f]{16})\]")  # i18n: ok
+FILE_IMAGE_VIEW = re.compile(r"\[(?:本地图片|Local image) file=([0-9a-f]{16,32})\]")  # i18n: ok
 # Base64 of this stays within the strictest provider per-image limit (5 MB).
 MAX_IMAGE_BYTES = 3_750_000
 MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024
@@ -53,18 +54,21 @@ def view_marker(key: str) -> str:
     return t("markers.stickerImage", key=key)
 
 
-def prepare_image(data: bytes) -> bytes | None:
+def prepare_image(data: bytes, *, limit_dimensions: bool = False) -> bytes | None:
     mime = sniff(data)
     if mime is None:
         return None
     animated = mime == "image/gif" or (mime == "image/webp" and b"ANIM" in data[:64])
-    if not animated and len(data) <= MAX_IMAGE_BYTES:
+    if not animated and len(data) <= MAX_IMAGE_BYTES and not limit_dimensions:
         return data
 
     from PIL import Image, ImageOps, UnidentifiedImageError
 
     try:
         with Image.open(io.BytesIO(data)) as image:
+            if not animated and len(data) <= MAX_IMAGE_BYTES and max(image.size) <= 2048:
+                image.verify()
+                return data
             image.thumbnail((2048, 2048))
             frame = ImageOps.exif_transpose(image).convert("RGBA")
             out = io.BytesIO()
@@ -92,6 +96,16 @@ def model_image(data: bytes) -> str | None:
         return None
     return f"data:{sniff(prepared)};base64,{base64.b64encode(prepared).decode()}"
 
+
+def cache_image(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temp = Path(stream.name)
+    try:
+        temp.write_bytes(data)
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def retained(refs: list[str], limit: int) -> set[str]:
@@ -124,7 +138,9 @@ class ImageResolver:
             isinstance(m.get("content"), str)
             and (
                 (ImageResolver.qq_message(m) and IMAGE_REF.search(m["content"]))
-                or (m["role"] == "tool" and MEME_VIEW.search(m["content"]))
+                or (m["role"] == "tool" and (
+                    MEME_VIEW.search(m["content"]) or FILE_IMAGE_VIEW.search(m["content"])
+                ))
             )
             for m in messages
         )
@@ -153,30 +169,24 @@ class ImageResolver:
 
     async def _load(self, ref: str) -> str | None:
         # Refs stay bound to their session even after the bytes are cached.
-        row = await self.llm.store.get("qq_file", ref)
+        local = ref.startswith("file:")
+        key = ref.removeprefix("file:")
+        row = await self.llm.store.get("file_image" if local else "qq_file", key)
         if not row or row["scope"] != self.scope:
             return None
-        path = self.llm.store.home / "media" / ref
+        path = self.llm.store.home / "media" / key
         try:
             data = await asyncio.to_thread(path.read_bytes)
         except OSError:
+            if local:
+                return None
             data = await self._download(row["data"].get("url", ""))
             if data is None:
                 return None
 
             # QQ CDN links expire, so later turns read the local copy.
-            def cache():
-                path.parent.mkdir(parents=True, exist_ok=True)
-                with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-                    temp = Path(stream.name)
-                try:
-                    temp.write_bytes(data)
-                    temp.replace(path)
-                finally:
-                    temp.unlink(missing_ok=True)
-
             try:
-                await asyncio.to_thread(cache)
+                await asyncio.to_thread(cache_image, path, data)
             except OSError:
                 log.warning("llm.media.log.cacheFailed")
         return await asyncio.to_thread(model_image, data)
@@ -226,6 +236,10 @@ class ImageResolver:
             and cached["scope"] == self.scope
             and cached.get("locale", DEFAULT_LOCALE) == locale
         ):
+            if ref.startswith("file:"):
+                source = await self.llm.store.get("file_image", ref.removeprefix("file:"))
+                if not source or source["scope"] != self.scope:
+                    return None
             return cached["text"]
         url = await self.image(ref)
         if url is None:
@@ -258,18 +272,16 @@ class ImageResolver:
 
     async def render(self, messages: list[dict], model) -> list[dict]:
         native = "image" in model.modalities
-        refs = [
-            match[1]
-            for m in messages
-            if self.qq_message(m) and isinstance(m.get("content"), str)
-            for match in IMAGE_REF.finditer(m["content"])
-        ]
-        views = [
-            match[1]
-            for m in messages
-            if m["role"] == "tool" and isinstance(m.get("content"), str)
-            for match in MEME_VIEW.finditer(m["content"])
-        ]
+        refs, views = [], []
+        for message in messages:
+            content = message.get("content")
+            if not isinstance(content, str):
+                continue
+            if self.qq_message(message):
+                refs.extend(IMAGE_REF.findall(content))
+            if message["role"] == "tool":
+                refs.extend("file:" + key for key in FILE_IMAGE_VIEW.findall(content))
+                views.extend(MEME_VIEW.findall(content))
         limit = self.cfg.vision.max_images
         recent = retained(refs, limit) if native else set()
         recent_views = retained(views, limit) if native else set()
@@ -317,6 +329,23 @@ class ImageResolver:
             content = message.get("content")
             if message["role"] != "tool":
                 flush()
+            if message["role"] == "tool" and isinstance(content, str) and FILE_IMAGE_VIEW.search(content):
+                replacements = {}
+                for key in dict.fromkeys(FILE_IMAGE_VIEW.findall(content)):
+                    ref = "file:" + key
+                    url = await self.image(ref) if ref in recent else None
+                    if url:
+                        label = t("markers.fileImage", key=key)
+                        if ref not in rendered_refs:
+                            attached.extend([{"type": "text", "text": label}, image_part(url)])
+                            rendered_refs.add(ref)
+                        replacements[key] = label
+                    else:
+                        note = await self.caption(ref) or t("llm.media.noImage" if native else "llm.media.fileNoVision")
+                        # Tool content is serialized JSON, including the caption string.
+                        replacements[key] = json.dumps(note, ensure_ascii=False)[1:-1]
+                content = FILE_IMAGE_VIEW.sub(lambda m: replacements[m[1]], content)
+                message = {**message, "content": content}
             if message["role"] == "tool" and isinstance(content, str) and MEME_VIEW.search(content):
                 if not native:
                     result.append({**message, "content": canonical({"error": t("llm.media.noVision")})})

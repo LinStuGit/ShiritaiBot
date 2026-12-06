@@ -173,6 +173,8 @@ class McpManager:
                         risk=entry["risk"],
                         timeout=cfg.timeout + 10,
                         plugin=self.owner(key),
+                        tier="deferred",
+                        category=f"mcp:{key}",
                     )
                 )
             except Exception as exc:

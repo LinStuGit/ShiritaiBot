@@ -41,6 +41,7 @@ log = get_logger("memory.extract.log.extractSource")
 FEISHU_PRIVATE_SESSIONS = ("private:*:feishu.cli_*/ou_*", "private:*:lark.cli_*/ou_*")
 # Tool output that is itself memory or history would only be learned back in a loop.
 EXCLUDED_TOOLS = {
+    "tool_search",
     "memory_search",
     "memory_get",
     "memory_save",
@@ -381,7 +382,7 @@ class MemoryExtractor:
         if (
             not self.shared
             and role == "tool"
-            and names.get(message.get("tool_call_id", "")) not in EXCLUDED_TOOLS
+            and message.get("_tool_name", names.get(message.get("tool_call_id", ""))) not in EXCLUDED_TOOLS
         ):
             return Line("tool", text[:LINE_CHARS], row["created"], "tool:" + source)
         return None

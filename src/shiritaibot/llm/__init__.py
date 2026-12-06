@@ -406,7 +406,15 @@ def request_payload(
             "generationConfig": {"maxOutputTokens": max_output},
         }
         if tools:
-            body["tools"] = [{"functionDeclarations": [clean(t["function"]) for t in tools]}]
+            declarations = [clean(tool["function"]) for tool in tools]
+            for declaration in declarations:
+                if declaration["name"] == "tool_call":
+                    # The Schema dialect above strips additionalProperties. A JSON
+                    # string can carry arbitrary discovered keys through Gemini.
+                    declaration["parameters"]["properties"]["arguments"] = {
+                        "type": "string", "description": t("tools.deferred.jsonArguments"),
+                    }
+            body["tools"] = [{"functionDeclarations": declarations}]
         return f"/models/{model}:generateContent", body
     raise PublicError("llm.protocolUnsupported")
 

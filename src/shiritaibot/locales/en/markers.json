@@ -22,5 +22,6 @@
   "imageCaption": "[image ref={ref}: {caption}]",
   "stickerAttached": "[Sticker image meme={key}; the image is attached in the next message]",
   "stickerViewed": "[sticker viewed with meme_view meme={key}]",
-  "stickerDropped": "[Sticker image meme={key}; the image is no longer attached]"
+  "stickerDropped": "[Sticker image meme={key}; the image is no longer attached]",
+  "fileImage": "[Local image file={key}]"
 }

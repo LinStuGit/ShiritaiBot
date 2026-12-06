@@ -71,6 +71,8 @@ Core's optional dependencies are enabled with `--extra` on the run command, for 
 
 `risk` is required for `@hook.llm_tool(..., risk=...)` and `Context.register_tool`, and also when constructing a `Tool` directly. Valid values are `safe`, `normal`, `sensitive`, and `dangerous`; only `safe` counts as a safe tool. A missing or invalid value makes the plugin fail to load, and a failed reload keeps the old instance. Never mark a tool with side effects as safe.
 
+Plugin tools load on demand by default. For frequently used tools, set `tier="core"` in `register_tool` or `@hook.llm_tool` to include their schemas on every turn.
+
 ```python
 self.context.register_tool("read_status", "Read the status", schema({}), self.read_status, risk="safe")
 self.context.register_tool("send_notice", "Send something outside", parameters, self.send_notice, risk="sensitive")

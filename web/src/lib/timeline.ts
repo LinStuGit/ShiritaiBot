@@ -10,6 +10,24 @@ export type TimelineEntry =
   | { kind: "assistant"; message: HistoryMessage }
   | { kind: "tools"; items: ToolItem[]; seq?: number };
 
+function displayedCall(call: ToolCall): ToolCall {
+  if (call.function.name !== "tool_call") return call;
+  try {
+    const target = JSON.parse(call.function.arguments);
+    if (typeof target?.name !== "string") return call;
+    const args = target.arguments ?? {};
+    return {
+      ...call,
+      function: {
+        name: target.name,
+        arguments: typeof args === "string" ? args : JSON.stringify(args),
+      },
+    };
+  } catch {
+    return call;
+  }
+}
+
 export function buildTimeline(history: HistoryMessage[]): TimelineEntry[] {
   const entries: TimelineEntry[] = [];
   for (const message of history) {
@@ -22,7 +40,9 @@ export function buildTimeline(history: HistoryMessage[]): TimelineEntry[] {
         entries.push({ kind: "assistant", message });
       }
       if (!message.tool_calls?.length) continue;
-      const items = message.tool_calls.map((call) => ({ call }));
+      const items = message.tool_calls.map((call) => ({
+        call: displayedCall(call),
+      }));
       const last = entries[entries.length - 1];
       if (last?.kind === "tools") {
         last.items.push(...items);

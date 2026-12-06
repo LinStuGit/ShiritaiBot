@@ -54,6 +54,7 @@
       "captionFailed": "图像转述失败：{exc}",
       "unsupported": "QQ 图片无法转换成受支持的图像",
       "downloadFailed": "图片下载失败（{name}）{status}：{url}"
-    }
+    },
+    "fileNoVision": "当前模型无法接收图片，也没有可用的图片描述。"
   }
 }

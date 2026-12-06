@@ -712,6 +712,7 @@ def qq_tools(app) -> list[Tool]:
             risk="sensitive",
             chat=True,
             available=can_send_to_chat,
+            core_when=lambda ctx: session_bot(ctx) is not None,
         ),
         Tool(
             "qq_file_send",

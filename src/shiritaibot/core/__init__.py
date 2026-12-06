@@ -137,6 +137,29 @@ class Context:
         )
 
 
+def compact_schema(schema: dict) -> dict:
+    """Remove defensive bounds from model input, visiting only schema positions."""
+    result = {}
+    for key, value in schema.items():
+        if key == "additionalProperties" and value is False or key == "required" and value == []:
+            continue
+        if schema.get("type") == "string" and (
+            key == "minLength" and value == 1 or key == "maxLength" and value >= 100
+        ):
+            continue
+        if key in {"properties", "patternProperties", "$defs", "definitions", "dependentSchemas"}:
+            value = {k: compact_schema(v) if isinstance(v, dict) else v for k, v in value.items()}
+        elif key in {"allOf", "anyOf", "oneOf", "prefixItems"}:
+            value = [compact_schema(v) if isinstance(v, dict) else v for v in value]
+        elif isinstance(value, dict) and key in {
+            "items", "contains", "additionalProperties", "propertyNames", "not", "if", "then",
+            "else", "unevaluatedProperties", "unevaluatedItems",
+        }:
+            value = compact_schema(value)
+        result[key] = value
+    return result
+
+
 @dataclass(slots=True)
 class Tool:
     name: str
@@ -151,6 +174,13 @@ class Tool:
     # Runtime availability (for example a disabled feature); None means always.
     available: Callable[[Context], bool] | None = None
     interactive: bool = False
+    tier: str = "core"
+    category: str = ""
+    brief: str | Text = ""
+    core_when: Callable[[Context], bool] | None = None
+
+    def deferred(self, ctx: Context) -> bool:
+        return self.tier == "deferred" and not (self.core_when and self.core_when(ctx))
 
     @property
     def safe(self) -> bool:
@@ -163,7 +193,7 @@ class Tool:
             "function": {
                 "name": self.name,
                 "description": t(self.description),
-                "parameters": localize(self.schema),
+                "parameters": compact_schema(localize(self.schema)),
             },
         }
 

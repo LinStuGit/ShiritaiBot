@@ -48,7 +48,7 @@
     "description": "Create a to-do, event, class (course), explicit reminder, or scheduled task in this session. Times must include a time zone. Classes need a start time and may have an end time; they're for reference only, with no reminders by default, and don't trigger the Proactive Loop."
   },
   "history_query": {
-    "description": "Search the original text of chats with the owner: this session plus the owner's other private and WebUI chats, including messages that were compressed, dropped or before /new. When the owner mentions a person or thing you talked about before, and neither the conversation above nor <memory> has the details (for example \"that group project\", \"the shop I mentioned last time\", \"I told you before that...\"), search for keywords first instead of guessing or asking the owner again. Don't call it when the conversation above already has the answer. Write 1-3 specific keywords in query (names, projects, places), separated by spaces, not a whole sentence. Results are excerpts, newest first; pass next_before_seq as before_seq for older ones. Pass message_seq to read one message in full with the messages around it (use offset for long ones). Without query, browse the current session backwards."
+    "description": "Search past chats with the owner by keyword. Pass message_seq for a message and its context, or omit query to browse this session backwards."
   },
   "routine_list": {
     "description": "List this session's events, classes, to-dos, reminders, and scheduled tasks. By default only unfinished ones are listed; with include_finished true, completed, cancelled, and fired ones are listed too (they're cleaned up {value} days after they end)."
@@ -68,13 +68,13 @@
     "description": "Send a reply or further instructions to a stopped subagent task, continuing it in its native session and working directory. Use it to answer the question of a status=needs_input task (for example when the owner answers the subagent's question), or to have a finished task keep improving. id is the subagent run ID (see subagent_list); write the full answer or new instructions in message. It continues asynchronously and the result is passed on automatically; don't wait or poll."
   },
   "subagent_start": {
-    "description": "Start a configured ShiritaiBot built-in subagent or external agent instance in the background and return the task ID right away. Always prefer this tool for delegating to external agents; don't run codex / claude / dsh / agy directly in the shell. This tool uses the configured model and permissions, isolates the working directory, limits concurrency and time, and reports results automatically; starting them from the shell can get stuck in an interactive screen or leave processes behind. First use subagent_instances to find an instance and pass its id as instance; write the full task in prompt, since the subagent can't see this conversation. Subagents run asynchronously and the system passes the result to the owner when they finish; after starting one, say it's been delegated and end the turn, without waiting or polling. If a subagent stops to ask for input (status=needs_input), the system passes that on automatically too."
+    "description": "Start a configured instance by ID from subagent_instances. Give it the full task in prompt and end this turn once it starts. Results arrive automatically."
   },
   "subagent_spawn": {
-    "description": "Create a temporary ShiritaiBot built-in subagent on demand, with no instance to configure, to run a task asynchronously in the background; returns the task ID right away. By default it inherits this session's tool permissions, approval policy, and Skills (subagent_* is excluded automatically to prevent recursion); use read_only=true to allow only read-only/safe tools, or pass tools / skills to narrow permissions further (they only narrow, never widen). Optional: role (a role label), instructions (extra system instructions), and model (a configured text model; empty uses the Agent route). Write the full task in prompt, since the subagent starts with a clean context and can't see this conversation. The system passes the result to the owner when it finishes; to supply input it asks for (status=needs_input) or to keep improving the result, continue it with subagent_send. After starting it, say it's been delegated and end the turn, without waiting or polling."
+    "description": "Start a temporary built-in subagent with a self-contained task and get its ID immediately. It inherits permissions limited by read_only, tools and skills. End this turn after starting it. Results arrive automatically and subagent_send continues the task."
   },
   "subagent_instances": {
-    "description": "List the enabled built-in and external subagent instances that subagent_start can delegate to, with id, kind, model, and permissions. shiritaibot is the built-in Agent; it can use the listed tools and Skills, limited by the originating session's permissions. An empty model on a built-in instance means the Agent Work route; an empty model on an external instance means the CLI's default model. Codex has sandbox (read-only / workspace-write / danger-full-access) and network_access; Claude Code has permission_mode, tools, allowed_tools, and disallowed_tools; DeepSeek Harness (kind=deepseek_harness, model set by the dsh configuration) has permission_preset (such as workspace-write or danger-full-access) and approval_policy; Google Antigravity CLI (kind=antigravity) has mode and add_dirs. Choose an instance by the permissions the task needs. An empty list means no instance is enabled; this query doesn't start subagents or check whether CLIs are installed."
+    "description": "List enabled subagent instances with their models and permissions. Pass an instance ID to subagent_start."
   },
   "qq": {
     "param": {
@@ -84,9 +84,9 @@
       "noCache": "Skip the protocol client's cache",
       "remark": "Remark to set when accepting a friend",
       "target": "A QQ number for private chats, or a group number for group chats",
-      "chatTarget": "Defaults to current, which uses the current QQ chat without an id or adapter. The owner in Agent mode can choose private or group and provide an id. Background sessions have no bound chat; specify target and id explicitly.",
-      "messageId": "QQ message ID (from message history, a quote, or a send receipt)",
-      "adapter": "OneBot instance id; when omitted, the current session's instance or the only connected one",
+      "chatTarget": "Defaults to the current chat. For another chat or a background task, specify private/group and id.",
+      "messageId": "QQ message ID",
+      "adapter": "Optional OneBot instance ID",
       "image": "A local image path in the current session. The owner in Agent mode can also use HTTPS links or images in the plugin data folder.",
       "file": "A relative path in the current workspace or a path returned by qq_file_download. The owner in Agent mode can also use an absolute path in the plugin data folder (plugin_data/...).",
       "fileRef": "The 32-character hexadecimal QQ file reference ID. In a chat attachment marker, the ID is before the colon."
@@ -180,5 +180,24 @@
   "schemaInvalidShort": "The tool arguments don't match the JSON Schema",
   "schemaInvalid": "The tool arguments don't match the JSON Schema: ",
   "failed": "Tool failed ({name}). Check the settings or connection.",
-  "historyMissing": "This message doesn't exist or is outside the searchable chats"
+  "historyMissing": "This message doesn't exist or is outside the searchable chats",
+  "deferred": {
+    "jsonArguments": "JSON-encoded argument object matching the discovered schema.",
+    "tool_search": "Find deferred tool schemas by keywords, names or category. Separate terms with spaces or commas.",
+    "tool_call": "Invoke a discovered tool by name with its arguments.",
+    "catalog": "Use tool_search for parameters, then invoke with tool_call(name, arguments).",
+    "hint": "Invoke a match with tool_call(name, arguments).",
+    "searchAll": "Search all available groups by keyword or category.",
+    "invalid": "Reserved tool name or invalid tool tier.",
+    "recursion": "tool_call cannot invoke discovery or dispatch tools."
+  },
+  "fileRead": {
+    "description": "Read workspace text, images or documents, or list a directory. Page text by line number.",
+    "denied": "Only regular workspace files and directories are readable. Sensitive paths are blocked.",
+    "tooLarge": "The file exceeds 20 MiB. Use shell to process it in sections.",
+    "badImage": "Could not decode this image.",
+    "scanned": "This PDF has no extractable text layer and may be scanned.",
+    "range": "end_line must be at least start_line.",
+    "unreadable": "Could not read the file. Check its workspace path and format."
+  }
 }
