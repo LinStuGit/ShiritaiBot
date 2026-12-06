@@ -12,9 +12,15 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import httpx
+if TYPE_CHECKING:
+    import httpx
+else:
+    try:
+        import httpx
+    except ModuleNotFoundError:  # desktop bootstrap loads dependencies.py before httpx is installed
+        httpx = None
 
 from shiritaibot.core.text import redact_secrets
 from shiritaibot.i18n import t
@@ -97,9 +103,10 @@ def payload_detail(data: Any, depth: int = 0) -> str:
 
 def body_detail(response: httpx.Response) -> str:
     """The error message from a response body: JSON error fields, an HTML title or text."""
+    not_read = (httpx.ResponseNotRead,) if httpx is not None else ()
     try:
         text = response.text
-    except (httpx.ResponseNotRead, UnicodeDecodeError, LookupError):
+    except (*not_read, UnicodeDecodeError, LookupError):
         return ""
     text = text.strip()
     if not text:
@@ -117,7 +124,7 @@ def body_detail(response: httpx.Response) -> str:
 
 def _describe_one(exc: BaseException, endpoint: bool = True) -> str:
     name = type(exc).__name__
-    if isinstance(exc, httpx.HTTPStatusError):
+    if httpx is not None and isinstance(exc, httpx.HTTPStatusError):
         response = exc.response
         head = f"HTTP {response.status_code}"
         if response.reason_phrase:
@@ -126,7 +133,7 @@ def _describe_one(exc: BaseException, endpoint: bool = True) -> str:
             head += f" ({where})"
         detail = body_detail(response)
         return f"{head}: {detail}" if detail else head
-    if isinstance(exc, httpx.HTTPError):
+    if httpx is not None and isinstance(exc, httpx.HTTPError):
         # Timeouts and transport errors: say what failed to connect, and where.
         message = _clip(str(exc), DETAIL_LIMIT)
         head = name
