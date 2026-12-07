@@ -65,5 +65,7 @@ disabled = []           # 停用的技能名称：不注入、不能被 skill_re
 
 ## 内置技能
 
+- **`setup-guide`**：根据主人的工作与生活习惯，分步介绍 ShiritaiBot 的核心功能并引导完成个性化配置（涵盖聊天内直接落地与 WebUI 精确路径指引）。
 - **`skill-creator`**：指导助手创建、改进和打包技能，涵盖格式规范（`references/format.md`）、编写原则和创建流程。打包好的示例位于 `examples/skills/skill-creator.skill`，可用来测试安装流程。修改内置技能后可以重新生成该示例：让助手调用 `skill_pack`，或用任意 ZIP 工具把目录打包为 `skill-creator/...` 结构。
 - **`shiritai-plugin-dev`**：指导助手开发与调试 ShiritaiBot 插件，包含 v2 钩子、工具、配置 schema、主动性事件源、上下文 API 等参考文档与 `hello_world` 模板。
+- **`watch`**：指导助手监测外部状态、进程、CI、消息、网页或数值变化并在满足条件后回报（优先规则脚本判断，按需配合语义核验）。

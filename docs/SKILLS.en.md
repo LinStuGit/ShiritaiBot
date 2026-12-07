@@ -60,5 +60,7 @@ disabled = []           # names of disabled Skills: not injected and not readabl
 
 ## Built-in Skills
 
+- **`setup-guide`**: introduces ShiritaiBot's core features and guides the owner through personalized configuration based on their work and daily habits, combining direct in-chat setup with exact WebUI paths.
 - **`skill-creator`**: guides the assistant through creating, improving, and packing Skills, covering the format (`references/format.md`), writing principles, and the creation process. A packed example is at `examples/skills/skill-creator.skill` for testing the install flow. After changing the built-in Skill, regenerate the example by having the assistant call `skill_pack`, or by zipping the folder with any ZIP tool into a `skill-creator/...` layout.
 - **`shiritai-plugin-dev`**: guides the assistant through building and debugging ShiritaiBot plugins, bundling references for v2 hooks, tools, config schemas, proactive sources, context APIs, and a `hello_world` template.
+- **`watch`**: guides the assistant through monitoring external states, processes, CI runs, messages, web pages, or thresholds and reporting when conditions match (preferring rule scripts over semantic checks unless semantic judgment is required).

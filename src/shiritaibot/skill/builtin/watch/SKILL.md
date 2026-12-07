@@ -9,7 +9,7 @@ license: AGPL-3.0-or-later
 纯时间提醒和固定周期任务用 routine_create。每天定时检查且仅在外部条件满足时汇报，可用 Watch 的五字段 cron。通过 watch_probes 查看当前可用探针与只读工具。
 
 1. 核实绑定对象、采样单位和回报会话。多个同名进程或候选 PR 时先列出候选，请主人选择。
-2. 用 watch_test 取得真实基线，用 state 试跑边沿转移。推送探针用 data 提供代表性样本。check(data, state) 返回 (布尔值, 新状态字典, 证据)。脚本没有文件、网络或导入权限。
+2. 除非必须使用语义判断（`semantic`），优先使用规则脚本（`script`）判断；需要语义核验时，也先用 `script` 做好去重和粗筛，只把新变化交给 `semantic`。用 watch_test 取得真实基线，用 state 试跑边沿转移。推送探针用 data 提供代表性样本。check(data, state) 返回 (布尔值, 新状态字典, 证据)。脚本没有文件、网络或导入权限。
 3. 试跑通过后调用 watch_create，复述绑定对象、基线和触发条件。需要到期停止时，通过 expires_at 指定带时区的未来时间并告知主人。省略或传 null 表示长期监听，watch_update 可传 null 清除已有到期时间。检查 status、last_ok_at 和 last_error，区分已订阅、首次检查成功和失联。Webhook URL 仅创建或重置时返回，交给调用方配置。watch_update 可暂停或恢复，watch_delete 取消。
 
 - 本机 Codex：优先查询已有 subagent 任务；独立会话可把 Stop Hook 接到 webhook，或绑定唯一进程的 PID。进程退出本身不能证明任务成功。
