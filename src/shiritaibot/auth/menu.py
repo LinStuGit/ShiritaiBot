@@ -7,8 +7,7 @@ from typing import TYPE_CHECKING
 
 from shiritaibot.auth.guards import SENSITIVE_FILE as SENSITIVE_FILE
 from shiritaibot.auth.guards import command_touches_sensitive
-from shiritaibot.config import is_feishu_session
-from shiritaibot.core import Context, PublicError, Tool, canonical, uid
+from shiritaibot.core import ActionAssessment, Context, PublicError, Tool, canonical, uid
 from shiritaibot.core.logs import brief
 from shiritaibot.i18n import t
 from shiritaibot.prompts import prompt as prompt_text
@@ -131,6 +130,7 @@ class Request:
     args: dict
     reason: str = ""
     reason_task: asyncio.Task | None = None
+    assessment: ActionAssessment | None = None
 
 
 @dataclass
@@ -149,13 +149,21 @@ class ApprovalMenu:
         self.permissions = permissions
         self.chats: dict[str, _ChatMenu] = {}
 
-    async def submit(self, ctx: Context, tool: Tool, args: dict, key: str) -> None:
+    async def submit(
+        self,
+        ctx: Context,
+        tool: Tool,
+        args: dict,
+        key: str,
+        *,
+        assessment: ActionAssessment | None = None,
+    ) -> None:
         target = self.permissions.approval_target(ctx)
         if target:
             chat = self.chats.get(target)
             if chat is None:
                 chat = self.chats[target] = _ChatMenu(self.permissions, target)
-            chat.submit(ctx, tool, args, key)
+            chat.submit(ctx, tool, args, key, assessment=assessment)
 
     def settled(self, key: str) -> None:
         for chat in self.chats.values():
@@ -176,11 +184,15 @@ class ApprovalMenu:
         self, session: str, text: str, *, approver: Context | None = None
     ) -> bool:
         chat = self.chats.get(session)
-        if chat is None or (is_feishu_session(session) and (
-            approver is None
-            or approver.session != session
-            or not self.permissions.can_review(session, approver)
-        )):
+        caps = self.permissions.caps(session)
+        if chat is None or (
+            caps.require_verified_approver
+            and (
+                approver is None
+                or approver.session != session
+                or not self.permissions.can_review(session, approver)
+            )
+        ):
             return False
         return await chat.reply(text, approver)
 
@@ -219,13 +231,28 @@ class _ChatMenu:
 
     async def _send(self, text: str, *, prompt: bool = False) -> None:
         if self._current() and self.permissions.notify:
-            batch_id = self.batch.id if prompt and self.batch and is_feishu_session(self.target) else ""
+            batch_id = (
+                self.batch.id
+                if prompt and self.batch and self.permissions.caps(self.target).bind_batch_id
+                else ""
+            )
             await self.permissions.notify(text, session=self.target, batch_id=batch_id)
 
-    def submit(self, ctx: Context, tool: Tool, args: dict, key: str) -> None:
-        summary = deterministic_summary(tool, args)
+    def submit(
+        self,
+        ctx: Context,
+        tool: Tool,
+        args: dict,
+        key: str,
+        *,
+        assessment: ActionAssessment | None = None,
+    ) -> None:
+        # 优先采用工具 assess() 产出的 0-token 摘要，未提供时再回落到通用规则摘要。
+        summary = (
+            assessment.summary if assessment and assessment.summary else ""
+        ) or deterministic_summary(tool, args)
         reason = t("approvals.menu.todo", summary=summary) if summary else ""
-        req = Request(key=key, ctx=ctx, tool=tool, args=args, reason=reason)
+        req = Request(key=key, ctx=ctx, tool=tool, args=args, reason=reason, assessment=assessment)
         if self.batch is not None:
             self.queue.append(req)
             return
@@ -617,8 +644,10 @@ class _ChatMenu:
         if (
             req.ctx.background
             or req.ctx.require_manual_approval
-            or is_feishu_session(req.ctx.session)
+            or not self.permissions.caps(req.ctx.session).can_grant_permanent
         ):
+            return False
+        if req.assessment and req.assessment.sensitive_guard:
             return False
         return not (
             req.tool.name == "shell"
@@ -640,7 +669,7 @@ class _ChatMenu:
             lines.append(t("approvals.menu.option.always", name=req.tool.name, warning=warning))
         elif req.ctx.require_manual_approval:
             lines.append(t("approvals.menu.option.perCall"))
-        elif not is_feishu_session(req.ctx.session):
+        elif self.permissions.caps(req.ctx.session).can_grant_permanent:
             lines.append(t("approvals.menu.option.limited"))
         return "\n".join(lines)
 
