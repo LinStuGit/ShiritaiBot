@@ -349,10 +349,11 @@ async def command(runtime, ctx, text):
                                     raise PublicError(usage)
                             elif len(args) == 3 and args[0] == "group":
                                 cat, value = args[1], args[2]
+                                prefix, sep, suffix = cat.partition(":")
                                 valid_cat = bool(re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", cat)) and (
                                     cat in known_categories
                                     or cat in {"mcp", "plugin"}
-                                    or cat.startswith(("mcp:", "plugin:"))
+                                    or (bool(sep) and prefix in {"mcp", "plugin"} and bool(suffix))
                                 )
                                 if valid_cat and value in {
                                     "deny",
@@ -427,10 +428,10 @@ async def command(runtime, ctx, text):
                             for tool in cat_tools
                         ]
                     )
-                    group_override = profile.categories.get(expand_category)
+                    matched_override = permissions.category_override(profile, expand_category)
                     group_policy = (
-                        labels[group_override]
-                        if group_override is not None
+                        labels[matched_override[1]]
+                        if matched_override is not None
                         else t("commands.tools.groupInherit")
                     )
                     lines = [

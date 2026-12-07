@@ -605,6 +605,7 @@ class Permissions:
             "batch": "",
             **({"subagent_run": ctx.subagent_run} if ctx.subagent_run else {}),
             **({"require_manual_approval": True} if ctx.require_manual_approval else {}),
+            **({"sensitive_guard": trace.sensitive_guard} if trace.sensitive_guard else {}),
         }
         where = describe_session(ctx.session)
         try:
@@ -650,7 +651,7 @@ class Permissions:
         for row in await self.store.list("approval", scope=session):
             if row.get("status") != "pending" or row.get("tool") != tool:
                 continue
-            if row.get("require_manual_approval"):
+            if row.get("require_manual_approval") or row.get("sensitive_guard"):
                 continue
             command = str((row.get("args") or {}).get("command", ""))
             if tool == "shell" and command_touches_sensitive(command):
@@ -689,7 +690,7 @@ class Permissions:
         for row in await self.store.list("approval", scope=session):
             if row.get("status") != "pending" or row.get("tool") != tool:
                 continue
-            if row.get("require_manual_approval"):
+            if row.get("require_manual_approval") or row.get("sensitive_guard"):
                 continue
             command = str((row.get("args") or {}).get("command", ""))
             if tool == "shell" and command_touches_sensitive(command):
