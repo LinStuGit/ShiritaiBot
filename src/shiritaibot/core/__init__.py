@@ -160,6 +160,77 @@ def compact_schema(schema: dict) -> dict:
     return result
 
 
+ToolRisk = Literal["safe", "normal", "sensitive", "dangerous"]
+Visibility = Literal["any", "owner_any", "owner_private", "foreground_owner"]
+PermissionDecision = Literal["deny", "approve", "auto", "allow"]
+
+
+@dataclass(frozen=True, slots=True)
+class ActionAssessment:
+    """工具参数级评估结果（纯函数、0-token、无副作用）。"""
+
+    # None 表示沿用工具声明的 risk；运行时仅允许维持或升级，不可私自降级。
+    risk: str | None = None
+    # 归一化动作键，供规则/租约与审批摘要复用，如 "github:write:owner/repo"。
+    action_key: str = ""
+    # 0-token 一行操作摘要，审批菜单优先展示。
+    summary: str = ""
+    # 复合工具委托的目标工具名（替代旧的 Tool.permission_target）。
+    delegate_tool: str | None = None
+    delegate_args: dict[str, Any] | None = None
+    # 命中硬资源守卫时的原因码（非空时 shell 强升单次 manual，文件类直接 deny）。
+    sensitive_guard: str = ""
+    # 是否允许生成细粒度规则免问（供后续规则授权使用）。
+    safe_for_rule_grant: bool = False
+    # True 表示 handler 在参数绑定后会自行调用 permissions.check(target)，避免重复弹窗。
+    delegate_checked_by_handler: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class PermissionTrace:
+    """权限求值的结构化追踪结果。"""
+
+    decision: PermissionDecision
+    layer: str
+    rule_id: str = ""
+    effective_risk: str = ""
+    action_key: str = ""
+    sensitive_guard: str = ""
+    reason: str = ""
+
+    def to_dict(self) -> dict[str, str]:
+        """序列化为 JSON 友好结构，供 /api/tools 与调试接口直接返回。"""
+        return {
+            "decision": self.decision,
+            "layer": self.layer,
+            "rule_id": self.rule_id,
+            "effective_risk": self.effective_risk,
+            "action_key": self.action_key,
+            "sensitive_guard": self.sensitive_guard,
+            "reason": self.reason,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class ChannelApprovalCaps:
+    """渠道级审批与会话能力描述，收敛各 IM 渠道的权限差异。"""
+
+    # 是否支持在当前私聊窗口直接展示数字审批菜单。
+    inline_menu: bool = True
+    # 是否允许审阅其他会话（如群聊、后台任务）的审批请求；False 表示仅限本会话。
+    cross_session_review: bool = True
+    # 是否允许跨渠道审阅隔离渠道（如飞书、QQ 官方）的审批请求（仅 WebUI 为 True）。
+    can_review_isolated: bool = False
+    # 是否允许在审批菜单中执行 5 分钟/永久免问授权。
+    can_grant_permanent: bool = True
+    # 群聊是否强制锁定为 chat 模式（如飞书群）。
+    force_chat_in_group: bool = False
+    # 发送审批菜单时是否透传 batch_id 供适配器追踪活跃批次（如飞书）。
+    bind_batch_id: bool = False
+    # 处理菜单回复时是否强制校验 approver 与当前会话完全匹配（如飞书）。
+    require_verified_approver: bool = False
+
+
 @dataclass(slots=True)
 class Tool:
     name: str
@@ -179,6 +250,10 @@ class Tool:
     brief: str | Text = ""
     core_when: Callable[[Context], bool] | None = None
     read_only: bool = False
+    # 声明式会话可见性约束，由权限层 L1 统一裁决。
+    visibility: Visibility = "any"
+    # 可选参数级评估钩子（纯函数、无 I/O），产出风险、委托目标与 0-token 摘要。
+    assess: Callable[[Context, dict[str, Any]], ActionAssessment] | None = None
     # Composite operations which check the target tool before invoking or granting it.
     permission_target: Callable[[dict], Tool | None] | None = None
 
