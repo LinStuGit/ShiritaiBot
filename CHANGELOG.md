@@ -2,6 +2,37 @@
 
 本文件记录 ShiritaiBot 的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)，版本号遵循语义化版本。
 
+## 0.6.0-Beta1 - 2026-12-07
+
+> "Across the Great Wall we can reach every corner in the world"
+
+**注意：本版本为测试版，不保证所有功能的完善性和可用性。更新前请备份好原来的版本。**
+
+### 新增
+
+- **主动事件监听（Watch）系统**：新增由 Agent 自主管理的持久化条件监听能力（`watch_create` / `watch_list` / `watch_update` / `watch_delete` 等工具与内置 `watch` 技能），支持轮询探针、Push 探针（含 GitHub 等插件/适配器事件接入）与沙箱脚本条件判断。WebUI「事件与监控」同步新增监听管理视图。
+- **QQ 官方机器人适配器全面扩展**：
+  - 新建配置默认使用 WebSocket 接入（无需公网 HTTPS 回调），保留 Webhook 切换支持；新增扫码创建引导及 `AppID:AppSecret` 快捷粘贴。
+  - 新增 `/id` 命令查询单聊/群聊 OpenID、入群自动启用开关（`auto_enable_new_groups`）与协议连接页会话发现及主动消息开关观测。
+  - 支持主动消息推送、图片/视频/语音/分片文件出站、入站图片视觉理解与附件下载（`qq_file_download`）、群聊普通消息上下文与心流（Heartflow）接入、可选群管理能力（`qq_group_management`：成员查询/禁言/移除/入群审批），以及私聊输入状态、原生 Markdown 与流式回复。
+- **权限与审批层重构（#87）**：
+  - 引入统一权限评估引擎 `Permissions.evaluate`，支持工具可见性（`visibility`）、调用前风险评估（`assess`）、按分类分组策略、渠道能力上限（channel caps）与决策来源追踪（trace）。
+  - WebUI 工具权限页改为按分类折叠展示并附带决策来源徽章；`/tools` 命令与 `/api/tools` 同步暴露工具分类、决策来源及分类策略管理。
+  - 审批菜单、命令与 API 新增「拒绝并附带反馈（reject-with-feedback）」，可在拒绝工具调用时直接向 Agent 说明原因或修正方向。
+- 新增中英双语配置与功能引导技能，可根据主人的工作与生活习惯分步介绍核心能力，在聊天内直接落地记忆、日程、监听等配置或给出精确 WebUI 路径指引。
+
+### 变更
+
+- **跨轮次上下文默认按 Token 预算控制**：`context.max_turns` 默认值调整为 `0`（不再按固定轮数截断），统一以 Token 上限管理跨轮次上下文保留。
+- **审批摘要零 Token 化**：工具审批摘要默认采用零 Token 生成并对轻量描述延迟加载，降低审批响应延迟与 Token 开支。
+
+### 修复
+
+- **安全守卫与权限校验加固**：统一敏感资源守卫规则、拦截 Watch 文件探针敏感路径泄露，加固 `sensitive_guard` 授权校验、守卫匹配模式、审批回复匹配与 `/tools` 分类校验。
+- 修复 Watch 工具二次审批弹窗、WebUI 权限草稿丢失 L1 拒绝策略以及通配符分类计数不准确的问题。
+- 修复 Watch 沙箱脚本不支持列表/字典下标原地赋值的问题（#84）。
+- 修复 Watch 探针参数校验失败时缺少探针类型与 JSON 路径提示的问题（#83），并在 HTTP 探针失败时返回错误样本便于排查。
+
 ## 0.5.2 - 2026-12-06
 
 ### 新增
