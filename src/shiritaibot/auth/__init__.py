@@ -15,6 +15,7 @@ from pydantic import Field, StrictBool
 
 from shiritaibot.auth.guards import command_touches_sensitive
 from shiritaibot.auth.menu import QUICK_SECONDS, ApprovalMenu
+from shiritaibot.auth.shell_safety import scan_shell_command
 from shiritaibot.config import (
     ConfigRevisionConflict,
     SessionPolicy,
@@ -287,12 +288,25 @@ class Permissions:
         return tool.risk
 
     def assess_call(self, ctx: Context, tool: Tool, args: dict[str, Any]) -> ActionAssessment:
-        """执行工具的参数级纯函数评估，并对 shell 叠加兜底敏感命令守卫。"""
+        """执行工具的参数级纯函数评估，并对 shell 叠加兜底敏感命令守卫与词法扫描。"""
         assessment = tool.assess(ctx, args) if tool.assess else ActionAssessment()
-        if tool.name == "shell" and not assessment.sensitive_guard:
-            guard = command_touches_sensitive(str(args.get("command", "")))
-            if guard:
-                assessment = replace(assessment, sensitive_guard=guard)
+        if tool.name == "shell":
+            cmd = str(args.get("command", ""))
+            guard = assessment.sensitive_guard or command_touches_sensitive(cmd)
+            if tool.assess is None:
+                scan = scan_shell_command(cmd)
+                assessment = replace(
+                    assessment,
+                    action_key=assessment.action_key or scan.action_key,
+                    sensitive_guard=guard,
+                    safe_for_rule_grant=scan.safe_for_rule_grant and not guard,
+                )
+            elif guard != assessment.sensitive_guard or (guard and assessment.safe_for_rule_grant):
+                assessment = replace(
+                    assessment,
+                    sensitive_guard=guard,
+                    safe_for_rule_grant=assessment.safe_for_rule_grant and not guard,
+                )
         return assessment
 
     def configured(
