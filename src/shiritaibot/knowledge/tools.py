@@ -29,11 +29,7 @@ def knowledge_tools(app) -> list[Tool]:
         )
 
     def writable(ctx) -> bool:
-        return (
-            ctx.owner
-            and not ctx.group
-            and app.config.value.knowledge.library_for(ctx.session) is not None
-        )
+        return app.config.value.knowledge.library_for(ctx.session) is not None
 
     def selected(ctx):
         library = app.config.value.knowledge.library_for(ctx.session)
@@ -137,6 +133,7 @@ def knowledge_tools(app) -> list[Tool]:
             kb_search,
             risk="safe",
             chat=True,
+            category="knowledge",
             available=readable,
         ),
         Tool(
@@ -153,6 +150,7 @@ def knowledge_tools(app) -> list[Tool]:
             kb_read,
             risk="safe",
             chat=True,
+            category="knowledge",
             available=readable,
         ),
         Tool(
@@ -167,6 +165,7 @@ def knowledge_tools(app) -> list[Tool]:
             kb_list,
             risk="safe",
             chat=True,
+            category="knowledge",
             available=readable,
         ),
         Tool(
@@ -183,6 +182,8 @@ def knowledge_tools(app) -> list[Tool]:
             ),
             kb_import,
             risk="normal",
+            category="knowledge",
+            visibility="owner_private",
             available=writable,
             timeout=300,
         ),
@@ -192,6 +193,8 @@ def knowledge_tools(app) -> list[Tool]:
             schema({"document": DOCUMENT}, ["document"]),
             kb_delete,
             risk="sensitive",
+            category="knowledge",
+            visibility="owner_private",
             available=writable,
         ),
     ]

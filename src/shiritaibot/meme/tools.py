@@ -73,6 +73,7 @@ def meme_tools(app) -> list[Tool]:
             meme_search,
             risk="safe",
             chat=True,
+            category="meme",
             available=available,
         ),
         Tool(
@@ -82,6 +83,7 @@ def meme_tools(app) -> list[Tool]:
             meme_view,
             risk="safe",
             chat=True,
+            category="meme",
             available=available,
         ),
         Tool(
@@ -98,6 +100,7 @@ def meme_tools(app) -> list[Tool]:
             meme_save,
             risk="normal",
             chat=True,
+            category="meme",
             available=available,
             timeout=120,
         ),

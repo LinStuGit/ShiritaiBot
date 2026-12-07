@@ -89,6 +89,7 @@ def skill_tools(app) -> list[Tool]:
             schema({}),
             skill_list,
             risk="safe",
+            category="skills",
         ),
         Tool(
             "skill_read",
@@ -98,6 +99,7 @@ def skill_tools(app) -> list[Tool]:
             ),
             skill_read,
             risk="safe",
+            category="skills",
         ),
         Tool(
             "skill_write",
@@ -117,6 +119,7 @@ def skill_tools(app) -> list[Tool]:
             ),
             skill_write,
             risk="normal",
+            category="skills",
         ),
         Tool(
             "skill_update",
@@ -134,6 +137,7 @@ def skill_tools(app) -> list[Tool]:
             ),
             skill_update,
             risk="normal",
+            category="skills",
         ),
         Tool(
             "skill_install",
@@ -141,6 +145,7 @@ def skill_tools(app) -> list[Tool]:
             schema({"path": TEXT, "replace": {"type": "boolean"}}, ["path"]),
             skill_install,
             risk="sensitive",
+            category="skills",
         ),
         Tool(
             "skill_remove",
@@ -148,6 +153,7 @@ def skill_tools(app) -> list[Tool]:
             schema({"name": NAME}, ["name"]),
             skill_remove,
             risk="dangerous",
+            category="skills",
         ),
         Tool(
             "skill_pack",
@@ -155,5 +161,6 @@ def skill_tools(app) -> list[Tool]:
             schema({"name": NAME}, ["name"]),
             skill_pack,
             risk="normal",
+            category="skills",
         ),
     ]

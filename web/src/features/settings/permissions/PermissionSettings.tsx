@@ -21,7 +21,6 @@ import {
   RISK_ORDER,
   matchPreset,
   normalizeRisks,
-  presetRisks,
 } from "../../../lib/permissions";
 import { POLICY_FIELDS } from "../../../config/schema";
 import { SessionOptions } from "../../../components/SessionPicker";
@@ -64,6 +63,7 @@ export function PermissionSettings(
     mode,
     forcedChat,
     update,
+    applyPreset,
     knownSessions,
   } = state;
   const risks = normalizeRisks(profile.risks),
@@ -86,12 +86,7 @@ export function PermissionSettings(
                 const p = PERMISSION_PRESETS.find(
                   (item) => item.value === e.target.value,
                 );
-                if (p)
-                  update({
-                    ...profile,
-                    risks: presetRisks(p.value),
-                    tools: {},
-                  });
+                if (p) applyPreset(p.value);
               }}
             >
               {preset === "custom" && (
@@ -231,13 +226,7 @@ export function PermissionSettings(
                   key={p.value}
                   aria-pressed={preset === p.value}
                   title={p.hint}
-                  onClick={() =>
-                    update({
-                      ...profile,
-                      risks: presetRisks(p.value),
-                      tools: {},
-                    })
-                  }
+                  onClick={() => applyPreset(p.value)}
                 >
                   <Icon size={18} />
                   {p.shortLabel}

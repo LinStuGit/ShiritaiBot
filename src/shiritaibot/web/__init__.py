@@ -120,6 +120,7 @@ class RoutineInput(RoutineItem):
 
 class ApprovalInput(Model):
     allow: bool
+    feedback: str = Field(default="", max_length=500)
 
 
 class ModelTestInput(Model):
@@ -607,6 +608,25 @@ def create_app(
         # Keep the application revision independent of proxy ETag transformations.
         response.headers["X-Config-Revision"] = config_etag()
         response.headers["ETag"] = config_etag()
+        tool_items = []
+        for tool in sorted(runtime.registry.tools.values(), key=lambda item: item.name):
+            decision, trace = runtime.permissions.evaluate(ctx, tool)
+            tool_items.append(
+                {
+                    "name": tool.name,
+                    "description": t(tool.description),
+                    "plugin": tool.plugin,
+                    "category": tool.category or "core",
+                    "risk": tool.risk,
+                    "safe": tool.safe,
+                    "chat": tool.chat,
+                    "read_only": tool.read_only,
+                    "visibility": tool.visibility,
+                    "permission": runtime.permissions.configured(ctx, tool),
+                    "decision": decision,
+                    "trace": trace.to_dict(),
+                }
+            )
         return {
             "session": session,
             "platform": "feishu"
@@ -620,19 +640,7 @@ def create_app(
             "config_version": runtime.config.version,
             "policy": runtime.permissions.session_policy(ctx).model_dump(),
             "source": "session" if session in runtime.config.value.policy.sessions else "default",
-            "tools": [
-                {
-                    "name": tool.name,
-                    "description": t(tool.description),
-                    "plugin": tool.plugin,
-                    "risk": tool.risk,
-                    "safe": tool.safe,
-                    "chat": tool.chat,
-                    "permission": runtime.permissions.configured(ctx, tool),
-                    "decision": runtime.permissions.decision(ctx, tool),
-                }
-                for tool in sorted(runtime.registry.tools.values(), key=lambda tool: tool.name)
-            ],
+            "tools": tool_items,
         }
 
     @api.get("/api/secrets", dependencies=protected)
@@ -945,7 +953,7 @@ def create_app(
 
     @api.post("/api/approvals/{key}", dependencies=protected)
     async def approval(key: str, body: ApprovalInput):
-        await runtime.permissions.resolve(key, body.allow)
+        await runtime.permissions.resolve(key, body.allow, feedback=body.feedback)
         return {"ok": True}
 
     # Read-only: the Agent maintains memory through tools (DESIGN.md §1.1).

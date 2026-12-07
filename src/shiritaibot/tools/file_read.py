@@ -12,25 +12,20 @@ from pathlib import Path
 
 from PIL import Image
 
-from shiritaibot.auth.menu import SENSITIVE_FILE
-from shiritaibot.core import PublicError, Tool, session_dir, uid
+from shiritaibot.auth.guards import WORKSPACE_PROTECTED_PARTS, is_sensitive_relative
+from shiritaibot.core import ActionAssessment, PublicError, Tool, session_dir, uid
+from shiritaibot.core.logs import brief
 from shiritaibot.i18n import t
 from shiritaibot.knowledge.extract import OFFICE, decode_text, extension, sections_of
 from shiritaibot.llm.media import MAX_DOWNLOAD_BYTES, cache_image, prepare_image, sniff
 from shiritaibot.tools import schema
-from shiritaibot.tools.qq import SENSITIVE_DIRS, SENSITIVE_FILES
 
-PROTECTED_PARTS = SENSITIVE_FILES | SENSITIVE_DIRS | {".git", ".ssh", ".env"}
+PROTECTED_PARTS = WORKSPACE_PROTECTED_PARTS
 BINARY_CONTROLS = re.compile(r"[\x00-\x08\x0e-\x1f]")
 
 
 def protected(relative: Path) -> bool:
-    return bool(SENSITIVE_FILE.search(relative.as_posix() + "/")) or any(
-        part.casefold() in PROTECTED_PARTS
-        or part.casefold().startswith(".env.")
-        or (os.name == "nt" and (":" in part or Path(part).is_reserved()))
-        for part in relative.parts
-    )
+    return bool(is_sensitive_relative(relative))
 
 
 def page(text: str, start: int, end: int) -> dict:
@@ -177,6 +172,11 @@ def file_read_tool(app) -> Tool:
                 raise
         return result
 
+    def assess_read(_ctx, args) -> ActionAssessment:
+        path = str(args.get("path", "")).strip()
+        summary = t("approvals.menu.summary.file", path=brief(path, 120)) if path else ""
+        return ActionAssessment(summary=summary)
+
     line = {"type": "integer", "minimum": 1}
     return Tool(
         "file_read",
@@ -191,4 +191,6 @@ def file_read_tool(app) -> Tool:
         ),
         handler,
         risk="safe",
+        category="files",
+        assess=assess_read,
     )

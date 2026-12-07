@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   ConfigSnapshot,
+  PermissionPreset,
   SessionPolicy,
   ToolInfo,
   ToolPermission,
@@ -9,7 +10,13 @@ import type {
 } from "../api/types";
 import { CONFIG_SNAPSHOT_KEY } from "./useConfigDraft";
 import { adapterSessionId, sessionRole } from "../lib/sessions";
-import { PERMISSIONS } from "../lib/permissions";
+import {
+  PERMISSIONS,
+  inheritedPermission,
+  isHardL1Deny,
+  normalizeCategories,
+  presetRisks,
+} from "../lib/permissions";
 import type { ConfigPageProps } from "../pages/common";
 import i18n from "../i18n";
 const MAIN_SESSION = /^(web|private|group):[^\s]{1,200}$/;
@@ -133,6 +140,47 @@ export function usePolicyTarget({
     });
   }
 
+  /** 更新单个工具的显式覆写；选 inherit 时移除覆写并回到分组/风险继承。 */
+  function updateTool(name: string, value: ToolPermission | "inherit") {
+    const next = { ...profile.tools };
+    if (value === "inherit") delete next[name];
+    else next[name] = value;
+    update({ ...profile, tools: next });
+  }
+
+  /** 更新分组级权限覆写；选 inherit 时移除该分组覆写。 */
+  function updateCategory(category: string, value: ToolPermission | "inherit") {
+    const next = { ...normalizeCategories(profile.categories) };
+    if (value === "inherit") delete next[category];
+    else next[category] = value;
+    update({ ...profile, categories: next });
+  }
+
+  /** 切换权限预设时同步重置分组覆写与单工具覆写，与 /tools preset 保持一致。 */
+  function applyPreset(preset: PermissionPreset) {
+    update({
+      ...profile,
+      risks: presetRisks(preset),
+      categories: {},
+      tools: {},
+    });
+  }
+
+  /** 计算展示在状态列的生效权限；有未保存草稿时仍保留会话级 L1 硬拒绝，其余按本地草稿即时推导。 */
+  function resolvedStatus(name: string, tool?: ToolInfo): string {
+    if (target === "session" && !dirtyPolicy) {
+      return effective ? effectivePermission(tool) : "—";
+    }
+    if (target === "session" && effective && isHardL1Deny(tool?.trace)) {
+      return effectivePermission(tool);
+    }
+    if (!tool || (mode === "chat" && !tool.chat)) {
+      return i18n.t("approvals:unavailableInMode");
+    }
+    const perm = profile.tools[name] ?? inheritedPermission(profile, tool);
+    return PERMISSIONS[perm];
+  }
+
   function restoreSessionDefaults() {
     const sessions = { ...policy.sessions };
     delete sessions[session];
@@ -156,6 +204,10 @@ export function usePolicyTarget({
     knownSessions,
     tools,
     update,
+    updateTool,
+    updateCategory,
+    applyPreset,
+    resolvedStatus,
     restoreSessionDefaults,
   };
 }

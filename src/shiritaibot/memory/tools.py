@@ -127,6 +127,7 @@ def memory_tools(app) -> list[Tool]:
             search,
             risk="safe",
             chat=True,
+            category="memory",
             available=readable,
         ),
         Tool(
@@ -136,6 +137,7 @@ def memory_tools(app) -> list[Tool]:
             get,
             risk="safe",
             chat=True,
+            category="memory",
             available=readable,
         ),
         Tool(
@@ -168,6 +170,8 @@ def memory_tools(app) -> list[Tool]:
             ),
             save,
             risk="normal",
+            category="memory",
+            visibility="owner_private",
             available=writable,
         ),
         Tool(
@@ -179,6 +183,8 @@ def memory_tools(app) -> list[Tool]:
             ),
             forget,
             risk="normal",
+            category="memory",
+            visibility="owner_private",
             available=writable,
         ),
         Tool(
@@ -195,6 +201,8 @@ def memory_tools(app) -> list[Tool]:
             ),
             resolve,
             risk="normal",
+            category="memory",
+            visibility="owner_private",
             available=writable,
         ),
     ]

@@ -1,6 +1,13 @@
-from shiritaibot.core import Tool
+from urllib.parse import urlsplit
+
+from shiritaibot.auth.guards import command_touches_sensitive
+from shiritaibot.core import ActionAssessment, Tool
+from shiritaibot.core.logs import brief
+from shiritaibot.i18n import t
 from shiritaibot.tools import schema
 from shiritaibot.watch.models import WatchItem
+
+SHORT_CMD_LIMIT = 140
 
 
 def watch_tools(app):
@@ -21,18 +28,85 @@ def watch_tools(app):
     # JSON Schema references resolve against the document root.
     update_schema["$defs"] = changes.pop("$defs")
 
-    def permission_target(probe):
-        if probe and probe["type"] == "command":
-            return app.registry.tools.get("shell")
-        if probe and probe["type"] == "tool":
-            return app.registry.tools.get(probe.get("params", {}).get("tool_name", ""))
-        return None
+    def assess_probe(probe, args) -> ActionAssessment:
+        """将 watch 探针参数转换为统一的 ActionAssessment（替代旧的 permission_target）。"""
+        if not isinstance(probe, dict):
+            detail = str(args.get("title") or args.get("id") or "").strip()
+            summary = (
+                t("approvals.menu.summary.watchItem", detail=brief(detail, 100)) if detail else ""
+            )
+            return ActionAssessment(action_key="watch:item", summary=summary)
+        probe_type = str(probe.get("type") or "").strip()
+        raw_params = probe.get("params")
+        params = raw_params if isinstance(raw_params, dict) else {}
+        if probe_type == "command":
+            cmd = str(params.get("command") or "").strip()
+            summary = (
+                t("approvals.menu.summary.watch", probe=probe_type, detail=brief(cmd, 100))
+                if cmd and "\n" not in cmd and "\r" not in cmd and len(cmd) <= SHORT_CMD_LIMIT
+                else ""
+            )
+            return ActionAssessment(
+                risk="dangerous",
+                action_key="watch:command",
+                summary=summary,
+                delegate_tool="shell",
+                delegate_args={"command": cmd},
+                sensitive_guard=command_touches_sensitive(cmd),
+                delegate_checked_by_handler=True,
+            )
+        if probe_type == "tool":
+            tool_name = str(params.get("tool_name") or "").strip()
+            target = app.registry.tools.get(tool_name) if tool_name else None
+            tool_args = params.get("arguments")
+            delegate_args = tool_args if isinstance(tool_args, dict) else {}
+            detail = str(args.get("title") or tool_name or "").strip()
+            summary = (
+                t("approvals.menu.summary.watch", probe=probe_type, detail=brief(detail, 100))
+                if detail
+                else ""
+            )
+            return ActionAssessment(
+                risk=target.risk if target else None,
+                action_key=f"watch:tool:{tool_name}" if tool_name else "watch:tool",
+                summary=summary,
+                delegate_tool=tool_name or None,
+                delegate_args=delegate_args,
+                delegate_checked_by_handler=True,
+            )
+        if probe_type == "http":
+            url = str(params.get("url") or "").strip()
+            host = urlsplit(url).hostname or ""
+            detail = str(args.get("title") or url or "").strip()
+            summary = (
+                t("approvals.menu.summary.watch", probe=probe_type, detail=brief(detail, 100))
+                if detail
+                else ""
+            )
+            return ActionAssessment(
+                action_key=f"http:{host}" if host else "watch:http",
+                summary=summary,
+            )
+        detail = str(args.get("title") or params.get("path") or args.get("id") or "").strip()
+        summary = (
+            t("approvals.menu.summary.watch", probe=probe_type, detail=brief(detail, 100))
+            if detail and probe_type
+            else t("approvals.menu.summary.watchItem", detail=brief(detail, 100))
+            if detail
+            else ""
+        )
+        return ActionAssessment(
+            action_key=f"watch:{probe_type}" if probe_type else "watch:item",
+            summary=summary,
+        )
 
-    def target_for_definition(args):
-        return permission_target(args.get("probe"))
+    def assess_definition(_ctx, args) -> ActionAssessment:
+        return assess_probe(args.get("probe"), args)
 
-    def target_for_update(args):
-        return permission_target(args.get("changes", {}).get("probe"))
+    def assess_update(_ctx, args) -> ActionAssessment:
+        raw_changes = args.get("changes")
+        probe = raw_changes.get("probe") if isinstance(raw_changes, dict) else None
+        return assess_probe(probe, args)
 
     async def probes(ctx, args):
         return app.watch.probes.describe(ctx)
@@ -72,15 +146,16 @@ def watch_tools(app):
             risk,
             tier="deferred",
             category="watch",
-            permission_target={
-                "test": target_for_definition,
-                "create": target_for_definition,
-                "update": target_for_update,
+            # Watch 允许主人在 Agent 群聊中创建，由 owner_any 与运行态 available 协同控制。
+            visibility="owner_any",
+            assess={
+                "test": assess_definition,
+                "create": assess_definition,
+                "update": assess_update,
             }.get(name),
             timeout=None,
             available=lambda ctx: (
-                ctx.owner
-                and not (ctx.background or ctx.subagent_run or ctx.routine_event)
+                not (ctx.background or ctx.subagent_run or ctx.routine_event)
                 and getattr(app.config.value, "watch", None) is not None
                 and app.config.value.watch.enabled
             ),

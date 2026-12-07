@@ -8,20 +8,34 @@ import re
 import time
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Awaitable, Callable
+from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 from cryptography.fernet import Fernet
 from pydantic import Field, StrictBool
 
-from shiritaibot.auth.menu import QUICK_SECONDS, SENSITIVE_FILE, ApprovalMenu
+from shiritaibot.auth.guards import command_touches_sensitive
+from shiritaibot.auth.menu import QUICK_SECONDS, ApprovalMenu
 from shiritaibot.config import (
     ConfigRevisionConflict,
     SessionPolicy,
     ToolPolicy,
-    is_feishu_session,
-    is_qq_official_session,
 )
-from shiritaibot.core import Context, Model, PublicError, Tool, canonical, fingerprint, now, uid
+from shiritaibot.core import (
+    ActionAssessment,
+    ApprovalDenied,
+    ChannelApprovalCaps,
+    Context,
+    Model,
+    PermissionDecision,
+    PermissionTrace,
+    PublicError,
+    Tool,
+    Visibility,
+    canonical,
+    fingerprint,
+    now,
+    uid,
+)
 from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import brief, describe_session, get_logger
 from shiritaibot.i18n import Text, t
@@ -34,6 +48,24 @@ if TYPE_CHECKING:
 log = get_logger("approvals.log.source")
 # Environment variable names that hold credentials and get stored in the Vault.
 SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH", re.I)
+
+RISK_RANK: dict[str, int] = {"safe": 0, "normal": 1, "sensitive": 2, "dangerous": 3}
+DECISION_RANK: dict[PermissionDecision, int] = {
+    "allow": 0,
+    "auto": 1,
+    "approve": 2,
+    "deny": 3,
+}
+
+
+def _to_decision(perm: str) -> PermissionDecision:
+    if perm == "allow":
+        return "allow"
+    if perm == "auto":
+        return "auto"
+    if perm == "manual":
+        return "approve"
+    return "deny"
 
 
 class Review(Model):
@@ -141,16 +173,23 @@ class Permissions:
     def __init__(self, config, store):
         self.config, self.store = config, store
         self.pending: dict[str, asyncio.Future] = {}
+        self._pending_scope: dict[str, str] = {}
         self.resolve_lock = asyncio.Lock()
         self.notify: Callable[..., Awaitable[None]] | None = None
         self.llm: ProviderManager | None = None
         self.memory_for: Callable[[str], MemoryManager] | None = None
+        # 由 ToolRegistry 绑定，用于复合工具（delegate_tool）的统一委托求值。
+        self.tool_lookup: Callable[[str], Tool | None] | None = None
         self.menu = ApprovalMenu(self)
         self.quick: dict[tuple[str, str], float] = {}
         self.policy_lock = asyncio.Lock()
         # Identical auto-approved calls within a minute reuse the verdict instead of
         # paying for a second full review round-trip.
         self.review_cache: dict[str, tuple[float, str]] = {}
+
+    def caps(self, session: str) -> ChannelApprovalCaps:
+        """返回指定会话所属渠道的审批与模式能力画像。"""
+        return self.config.value.approval_caps(session)
 
     def session_policy(self, ctx: Context) -> SessionPolicy:
         policy = self.config.value.policy
@@ -161,7 +200,7 @@ class Permissions:
             if ctx.owner or ctx.session.startswith("web:")
             else policy.private_default
         )
-        if ctx.session.startswith("group:") and is_feishu_session(ctx.session):
+        if ctx.session.startswith("group:") and self.caps(ctx.session).force_chat_in_group:
             return result.model_copy(update={"mode": "chat"})
         return result
 
@@ -206,39 +245,184 @@ class Permissions:
             )
         return self.session_policy(ctx)
 
-    def configured(self, ctx: Context, tool: Tool) -> str:
+    @staticmethod
+    def visibility_ok(ctx: Context, visibility: Visibility) -> bool:
+        """校验工具声明的 visibility 是否满足当前会话上下文。"""
+        if visibility == "any":
+            return True
+        if visibility == "owner_any":
+            return ctx.owner
+        if visibility == "owner_private":
+            return ctx.owner and not ctx.group and not ctx.session.startswith("group:")
+        if visibility == "foreground_owner":
+            return (
+                ctx.owner
+                and not ctx.group
+                and not ctx.session.startswith("group:")
+                and not (ctx.background or ctx.subagent_run or ctx.routine_event)
+            )
+        return False
+
+    @staticmethod
+    def category_override(profile: ToolPolicy, category: str) -> tuple[str, str] | None:
+        """解析分组策略覆写；MCP / 插件工具支持精确分组与总分组回落。"""
+        if not category:
+            return None
+        if category in profile.categories:
+            return category, profile.categories[category]
+        prefix, sep, _ = category.partition(":")
+        if sep and prefix in {"mcp", "plugin"} and prefix in profile.categories:
+            return prefix, profile.categories[prefix]
+        return None
+
+    @staticmethod
+    def effective_risk(tool: Tool, assessment: ActionAssessment | None) -> str:
+        """计算有效风险等级：评估结果仅允许维持或升级，不得低于工具声明风险。"""
+        if (
+            assessment is not None
+            and assessment.risk in RISK_RANK
+            and RISK_RANK[assessment.risk] >= RISK_RANK.get(tool.risk, 3)
+        ):
+            return assessment.risk
+        return tool.risk
+
+    def assess_call(self, ctx: Context, tool: Tool, args: dict[str, Any]) -> ActionAssessment:
+        """执行工具的参数级纯函数评估，并对 shell 叠加兜底敏感命令守卫。"""
+        assessment = tool.assess(ctx, args) if tool.assess else ActionAssessment()
+        if tool.name == "shell" and not assessment.sensitive_guard:
+            guard = command_touches_sensitive(str(args.get("command", "")))
+            if guard:
+                assessment = replace(assessment, sensitive_guard=guard)
+        return assessment
+
+    def configured(
+        self, ctx: Context, tool: Tool, *, effective_risk: str | None = None
+    ) -> str:
         profile = self.tool_policy(ctx)
         if tool.name in profile.tools:
             return profile.tools[tool.name]
-        return profile.risks.for_risk(tool.risk)
+        matched = self.category_override(profile, tool.category)
+        if matched is not None:
+            return matched[1]
+        return profile.risks.for_risk(effective_risk or tool.risk)
 
-    def decision(self, ctx: Context, tool: Tool) -> str:
+    def evaluate(
+        self,
+        ctx: Context,
+        tool: Tool,
+        args: dict[str, Any] | None = None,
+        *,
+        _depth: int = 0,
+    ) -> tuple[PermissionDecision, PermissionTrace]:
+        """0-token 确定性权限求值，返回 (decision, PermissionTrace)。"""
+        # L1：前置硬底线（不可被任何策略覆写）
         if not self.config.value.adapter_context_valid(ctx):
-            return "deny"
+            return "deny", PermissionTrace(
+                "deny", "adapter", effective_risk=tool.risk, reason="adapter_invalid"
+            )
         if (
             ctx.subagent_run
             and not ctx.background
             and (self.config.value.session_memory(ctx.session) != ctx.memory_profile)
         ):
-            return "deny"
+            return "deny", PermissionTrace(
+                "deny", "adapter", effective_risk=tool.risk, reason="memory_profile_mismatch"
+            )
         policy = self.config.value.policy
         if not ctx.background and self.session_policy(ctx).mode != "agent" and not tool.chat:
-            return "deny"
+            return "deny", PermissionTrace(
+                "deny", "mode", effective_risk=tool.risk, reason="chat_mode"
+            )
         if (ctx.background or ctx.routine_event) and tool.interactive:
-            return "deny"
+            return "deny", PermissionTrace(
+                "deny", "interactive", effective_risk=tool.risk, reason="background_interactive"
+            )
+        if not self.visibility_ok(ctx, tool.visibility):
+            return "deny", PermissionTrace(
+                "deny",
+                "visibility",
+                effective_risk=tool.risk,
+                reason=f"visibility:{tool.visibility}",
+            )
         if tool.available and not tool.available(ctx):
-            return "deny"
+            return "deny", PermissionTrace(
+                "deny", "available", effective_risk=tool.risk, reason="unavailable"
+            )
         if ctx.allowed_tools is not None and tool.name not in ctx.allowed_tools:
-            return "deny"
+            return "deny", PermissionTrace(
+                "deny", "allowed_tools", effective_risk=tool.risk, reason="not_in_allowed_tools"
+            )
         if any(fnmatch.fnmatchcase(tool.name, x) for x in policy.denied_tools):
-            return "deny"
+            return "deny", PermissionTrace(
+                "deny", "legacy", effective_risk=tool.risk, reason="denied_tools"
+            )
         for scope, names in policy.scope_tools.items():
             if fnmatch.fnmatchcase(ctx.session, scope) and not any(
                 fnmatch.fnmatchcase(tool.name, n) for n in names
             ):
-                return "deny"
-        configured = self.configured(ctx, tool)
-        return "approve" if configured == "manual" else configured
+                return "deny", PermissionTrace(
+                    "deny", "legacy", effective_risk=tool.risk, reason="scope_tools"
+                )
+
+        # L2：参数级评估（仅运行时传入 args 时执行）
+        assessment = self.assess_call(ctx, tool, args) if args is not None else None
+        eff_risk = self.effective_risk(tool, assessment)
+        action_key = assessment.action_key if assessment else ""
+        guard = assessment.sensitive_guard if assessment else ""
+
+        # L3：分层静态策略（单工具 > 分组 > 风险默认）
+        profile = self.tool_policy(ctx)
+        if tool.name in profile.tools:
+            perm, layer, reason = profile.tools[tool.name], "tool", f"tool:{tool.name}"
+        elif (cat := self.category_override(profile, tool.category)) is not None:
+            perm, layer, reason = cat[1], "category", f"category:{cat[0]}"
+        else:
+            perm, layer, reason = profile.risks.for_risk(eff_risk), "risk", f"risk:{eff_risk}"
+        decision = _to_decision(perm)
+
+        # 复合工具委托求值：合并目标工具结论并取更严格者（deny > approve > auto > allow）
+        if assessment is not None and assessment.delegate_tool and _depth < 2:
+            target = self.tool_lookup(assessment.delegate_tool) if self.tool_lookup else None
+            if target is not None:
+                d_decision, d_trace = self.evaluate(
+                    ctx, target, assessment.delegate_args, _depth=_depth + 1
+                )
+                if d_trace.sensitive_guard and not guard:
+                    guard = d_trace.sensitive_guard
+                if RISK_RANK.get(d_trace.effective_risk, -1) > RISK_RANK.get(eff_risk, -1):
+                    eff_risk = d_trace.effective_risk
+                if DECISION_RANK[d_decision] > DECISION_RANK[decision]:
+                    decision, layer, reason = d_decision, "delegate", f"delegate:{target.name}"
+            elif self.tool_lookup is not None and not assessment.delegate_checked_by_handler:
+                decision, layer, reason = (
+                    "deny",
+                    "delegate",
+                    f"delegate_missing:{assessment.delegate_tool}",
+                )
+
+        # L4：硬资源守卫与强制单次人工审批收口
+        if guard:
+            if tool.name == "shell" or (
+                assessment is not None and assessment.delegate_tool == "shell"
+            ):
+                if decision in {"allow", "auto"}:
+                    decision, layer, reason = "approve", "guard", guard
+            else:
+                decision, layer, reason = "deny", "guard", guard
+        if args is not None and ctx.require_manual_approval and decision in {"allow", "auto"}:
+            decision, layer, reason = "approve", "guard", "require_manual_approval"
+
+        return decision, PermissionTrace(
+            decision=decision,
+            layer=layer,
+            effective_risk=eff_risk,
+            action_key=action_key,
+            sensitive_guard=guard,
+            reason=reason,
+        )
+
+    def decision(self, ctx: Context, tool: Tool) -> str:
+        return self.evaluate(ctx, tool)[0]
 
     async def auto_review(self, ctx: Context, tool: Tool, args: dict) -> None:
         key = uid()[:10]
@@ -298,7 +482,7 @@ class Permissions:
                 )
                 # Only memoize while the call still falls under auto review; a policy
                 # change during the round-trip invalidates this verdict.
-                if review.allow and self.decision(ctx, tool) == "auto":
+                if review.allow and self.evaluate(ctx, tool, args)[0] == "auto":
                     self.review_cache[signature] = (
                         time.monotonic() + 60,
                         brief(review.reason, 120),
@@ -384,25 +568,22 @@ class Permissions:
         return Review.model_validate(json.loads(reply.text))
 
     async def check(self, ctx: Context, tool: Tool, args: dict) -> None:
-        decision = self.decision(ctx, tool)
+        assessment = self.assess_call(ctx, tool, args)
+        decision, trace = self.evaluate(ctx, tool, args)
+        if trace.sensitive_guard and not assessment.sensitive_guard:
+            assessment = replace(assessment, sensitive_guard=trace.sensitive_guard)
         if decision == "deny":
             raise PublicError("approvals.policyDenied")
-        # Credential-bearing files are never auto-approved or exempted, however the shell
-        # policy is set: reading config.toml keeps leaking keys into the conversation.
-        sensitive = tool.name == "shell" and SENSITIVE_FILE.search(str(args.get("command", "")))
-        if decision == "allow" and not sensitive and not ctx.require_manual_approval:
-            return
-        if decision in {"auto", "allow"} and sensitive:
+        if trace.sensitive_guard:
             log.log("approvals.log.secretFile", describe_session(ctx.session))
-            decision = "manual"
-        elif decision in {"auto", "allow"} and ctx.require_manual_approval:
-            decision = "manual"
+        if decision == "allow":
+            return
         if decision == "auto":
             await self.auto_review(ctx, tool, args)
-            if self.decision(ctx, tool) not in {"auto", "allow"}:
+            if self.evaluate(ctx, tool, args)[0] not in {"auto", "allow"}:
                 raise PublicError("approvals.changedDuring")
             return
-        if self.quick_granted(ctx, tool, args):
+        if not trace.sensitive_guard and self.quick_granted(ctx, tool, args):
             log.log(Text("approvals.log.quickGrant", name=tool.name), describe_session(ctx.session))
             return
         if ctx.routine_event and not ctx.owner:
@@ -410,6 +591,7 @@ class Permissions:
         key = uid()[:10]
         future = asyncio.get_running_loop().create_future()
         self.pending[key] = future
+        self._pending_scope[key] = ctx.session
         body = {
             "tool": tool.name,
             "args": args,
@@ -418,24 +600,26 @@ class Permissions:
             "expires": now().timestamp() + self.config.value.policy.approval_timeout,
             "turn": ctx.turn,
             "reviewer": "human",
-            "risk": tool.risk,
+            "risk": trace.effective_risk or tool.risk,
             "reason": "",
             "batch": "",
             **({"subagent_run": ctx.subagent_run} if ctx.subagent_run else {}),
             **({"require_manual_approval": True} if ctx.require_manual_approval else {}),
+            **({"sensitive_guard": trace.sensitive_guard} if trace.sensitive_guard else {}),
         }
         where = describe_session(ctx.session)
         try:
             await self.store.put("approval", key, body, ctx.session)
             log.log(Text("approvals.log.waiting", key=key, name=tool.name, brief=brief(args, 80)), where)
-            await self.menu.submit(ctx, tool, args, key)
+            await self.menu.submit(ctx, tool, args, key, assessment=assessment)
             async with asyncio.timeout(self.config.value.policy.approval_timeout):
-                approved = await future
+                outcome = await future
+            approved, feedback = outcome if isinstance(outcome, tuple) else (bool(outcome), "")
             if not approved:
                 log.log(Text("approvals.log.ownerDenied", name=tool.name), where)
-                raise PublicError("approvals.deniedByOwner")
+                raise ApprovalDenied(feedback)
             log.log(Text("approvals.log.ownerApproved", name=tool.name), where)
-            if self.decision(ctx, tool) not in {"approve", "allow", "auto"}:
+            if self.evaluate(ctx, tool, args)[0] not in {"approve", "allow", "auto"}:
                 raise PublicError("approvals.changedDuring")
         except TimeoutError:
             log.warning(Text("approvals.log.timeout", key=key, name=tool.name), where)
@@ -446,11 +630,12 @@ class Permissions:
             raise
         finally:
             self.pending.pop(key, None)
+            self._pending_scope.pop(key, None)
 
     def quick_granted(self, ctx: Context, tool: Tool, args: dict) -> bool:
         if ctx.background or ctx.require_manual_approval:
             return False
-        if tool.name == "shell" and SENSITIVE_FILE.search(str(args.get("command", ""))):
+        if tool.name == "shell" and command_touches_sensitive(str(args.get("command", ""))):
             return False
         key = (ctx.session, tool.name)
         if self.quick.get(key, 0) <= time.monotonic():
@@ -466,10 +651,10 @@ class Permissions:
         for row in await self.store.list("approval", scope=session):
             if row.get("status") != "pending" or row.get("tool") != tool:
                 continue
-            if row.get("require_manual_approval"):
+            if row.get("require_manual_approval") or row.get("sensitive_guard"):
                 continue
             command = str((row.get("args") or {}).get("command", ""))
-            if tool == "shell" and SENSITIVE_FILE.search(command):
+            if tool == "shell" and command_touches_sensitive(command):
                 continue
             try:
                 await self.resolve(row["id"], True)
@@ -479,14 +664,9 @@ class Permissions:
     async def grant_permanent(
         self, session: str, tool: str, risk: str, reason: str, *, menu_target: str
     ) -> str:
-        settings = self.config.value
-        adapter = settings.active_feishu_session(
-            menu_target
-        ) or settings.active_qq_official_session(menu_target)
+        owner_id = self.config.value.approval_target_owner(menu_target)
         ctx = Context(session, "owner", "agent", owner=True)
-        approver = Context(
-            menu_target, adapter.owner_id if adapter else "owner", "agent", owner=True
-        )
+        approver = Context(menu_target, owner_id, "agent", owner=True)
 
         def grant(profile: SessionPolicy) -> SessionPolicy:
             if not self.approval_target_current(menu_target):
@@ -510,7 +690,10 @@ class Permissions:
         for row in await self.store.list("approval", scope=session):
             if row.get("status") != "pending" or row.get("tool") != tool:
                 continue
-            if row.get("require_manual_approval"):
+            if row.get("require_manual_approval") or row.get("sensitive_guard"):
+                continue
+            command = str((row.get("args") or {}).get("command", ""))
+            if tool == "shell" and command_touches_sensitive(command):
                 continue
             try:
                 await self.resolve(row["id"], True)
@@ -520,11 +703,7 @@ class Permissions:
         return t("approvals.grant.done", tool=tool, tail=tail)
 
     async def grant_rows(self, approver: Context) -> list[dict]:
-        scope = (
-            approver.session
-            if (is_feishu_session(approver.session) or is_qq_official_session(approver.session))
-            else None
-        )
+        scope = approver.session if not self.caps(approver.session).cross_session_review else None
         return [
             row
             for row in await self.store.list("approval_grant", scope=scope)
@@ -580,49 +759,24 @@ class Permissions:
 
     def approval_target(self, ctx: Context | None = None) -> str:
         settings = self.config.value
-        if ctx is not None and is_qq_official_session(ctx.session):
-            adapter = settings.active_qq_official_session(ctx.session)
-            return adapter.owner_session() if adapter and adapter.owner_id else ""
-        if ctx is not None and is_feishu_session(ctx.session):
-            if (
-                ctx.owner
-                and not ctx.group
-                and not ctx.background
-                and settings.adapter_context_valid(ctx)
-            ):
-                return ctx.session
-            return ""  # Feishu approvals without a current owner session stay in WebUI.
+        if ctx is not None and not self.caps(ctx.session).cross_session_review:
+            return settings.isolated_approval_target(ctx)
         return settings.owner_notification_session()
 
     def approval_target_current(self, target: str) -> bool:
-        if is_feishu_session(target):
-            return (
-                target.startswith("private:")
-                and self.config.value.active_feishu_session(target) is not None
-            )
-        if is_qq_official_session(target):
-            adapter = self.config.value.active_qq_official_session(target)
-            return adapter is not None and target == adapter.owner_session()
+        if not self.caps(target).cross_session_review:
+            return self.config.value.isolated_approval_target_valid(target)
         return target == self.approval_target()
 
     def can_review(self, scope: str, approver: Context | None) -> bool:
         if approver is None:
-            return True  # Authenticated WebUI approval API.
+            return True  # 已鉴权的 WebUI 审批 API。
         if not approver.owner or approver.group or approver.background:
             return False
-        if is_qq_official_session(approver.session):
-            settings = self.config.value
-            if not settings.adapter_context_valid(approver):
-                return False
-            if is_qq_official_session(scope):
-                adapter = settings.active_qq_official_session(scope)
-                return bool(adapter and adapter.owner_session() == approver.session)
-            return not is_feishu_session(scope) and approver.session == settings.owner_notification_session()
-        if is_feishu_session(approver.session):
-            return scope == approver.session and self.config.value.adapter_context_valid(approver)
-        return approver.session.startswith("web:") or not (
-            is_feishu_session(scope) or is_qq_official_session(scope)
-        )
+        approver_caps = self.caps(approver.session)
+        if not approver_caps.cross_session_review:
+            return self.config.value.can_isolated_approver_review(scope, approver)
+        return approver_caps.can_review_isolated or self.caps(scope).cross_session_review
 
     def is_waiting(self, row: dict | None) -> bool:
         return bool(
@@ -642,7 +796,20 @@ class Permissions:
                 await self.store.put("approval", key, row, row["scope"])
         self.menu.settled(key)
 
-    async def resolve_latest(self, approver: Context, allow: bool) -> dict:
+    @staticmethod
+    def _clean_feedback(feedback: str) -> str:
+        return " ".join(str(feedback or "").split())[:500]
+
+    def has_pending(self, approver: Context | None = None) -> bool:
+        return any(
+            not future.done()
+            and (approver is None or self.can_review(self._pending_scope.get(key, ""), approver))
+            for key, future in self.pending.items()
+        )
+
+    async def resolve_latest(
+        self, approver: Context, allow: bool, *, feedback: str = ""
+    ) -> dict:
         async with self.resolve_lock, self.config.lock:
             rows = [
                 row
@@ -652,7 +819,7 @@ class Permissions:
             if not rows:
                 raise PublicError("approvals.noPending")
             row = next((row for row in rows if row["scope"] == approver.session), rows[0])
-            return await self._resolve(row["id"], allow, approver, None)
+            return await self._resolve(row["id"], allow, approver, None, feedback=feedback)
 
     async def resolve(
         self,
@@ -661,13 +828,20 @@ class Permissions:
         *,
         approver: Context | None = None,
         menu_target: str | None = None,
+        feedback: str = "",
     ) -> None:
         # Serialize the identity check and decision with live config saves.
         async with self.resolve_lock, self.config.lock:
-            await self._resolve(key, allow, approver, menu_target)
+            await self._resolve(key, allow, approver, menu_target, feedback=feedback)
 
     async def _resolve(
-        self, key: str, allow: bool, approver: Context | None, menu_target: str | None
+        self,
+        key: str,
+        allow: bool,
+        approver: Context | None,
+        menu_target: str | None,
+        *,
+        feedback: str = "",
     ) -> dict:
         row = await self.store.get("approval", key)
         if (
@@ -677,12 +851,15 @@ class Permissions:
         ):
             raise PublicError("approvals.notFound")
         future = self.pending[key]
+        note = "" if allow else self._clean_feedback(feedback)
         row["status"] = "approved" if allow else "denied"
+        if note:
+            row["feedback"] = note
         await self.store.put("approval", key, row, row["scope"])
         if future.done():
             row["status"] = "cancelled"
             await self.store.put("approval", key, row, row["scope"])
             raise PublicError("approvals.waitCancelled")
-        future.set_result(allow)
+        future.set_result((allow, note))
         self.menu.settled(key)
         return row

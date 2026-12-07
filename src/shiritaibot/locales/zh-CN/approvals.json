@@ -68,7 +68,7 @@
     "replyNumber": "回数字：",
     "option": {
       "allow": "1 同意",
-      "deny": "2 拒绝",
+      "deny": "2 拒绝（可附原因）",
       "dangerous": "（⚠ 高危，慎重）",
       "perCall": "此子代理要求逐次审批",
       "quick": "3 五分钟内 {name} 都同意",
@@ -78,7 +78,7 @@
     "batch": {
       "details": "3 看详情",
       "allowAll": "1 全部同意",
-      "denyAll": "2 全部拒绝",
+      "denyAll": "2 全部拒绝（可附原因）",
       "title_other": "有 {count} 条待确认："
     },
     "detailOpened": "已打开详情。",
@@ -95,6 +95,18 @@
     "quickGranted": "五分钟内 {name} 的审批将自动同意",
     "settled": "已{verb}：{name} {key}",
     "args": "参数：{brief}",
+    "todo": "要做：{summary}",
+    "summary": {
+      "shell": "运行 shell 命令：{command}",
+      "file": "操作文件：{path}",
+      "routine": "定时任务：{detail}",
+      "watch": "监听（{probe}）：{detail}",
+      "watchItem": "监听任务：{detail}",
+      "github": "GitHub {action}（{repo}）",
+      "subagent": "子代理 {target}：{detail}",
+      "subagentTarget": "子代理：{target}",
+      "qq": "QQ 操作（{target}）"
+    },
     "fallback": "要做：{name} {brief}\n为什么：（说明生成失败，请按上面的参数判断）"
   }
 }

@@ -200,9 +200,15 @@ ALLOW_WORDS = {"同意", "approve"}  # i18n: ok
 
 
 def approval_reply(text: str) -> re.Match | None:
-    """Approve or deny (同意 / 拒绝) on its own handles the latest request; with a
-    10-character ID it handles that one."""
-    return re.fullmatch(r"(同意|拒绝|approve|deny)\s*([a-f0-9]{10})?", text, re.I)  # i18n: ok
+    """解析同意/拒绝回复；不带 10 位 ID 处理最新一条，拒绝时可在空格或标点后附带原因。"""
+    match = re.fullmatch(
+        r"(同意|拒绝|approve|deny)(?:\s*([a-f0-9]{10})(?=$|\s|[:：,，]))?(?:(?:\s+|[:：,，]\s*)(.+))?",
+        text,
+        re.I | re.S,
+    )  # i18n: ok
+    if match and (match[3] or "").strip() and match[1].lower() in ALLOW_WORDS:
+        return None
+    return match
 
 
 async def file_ref(store, adapter: str, group_id: str, data: dict, session: str) -> str:
@@ -531,6 +537,19 @@ class AdapterHub:
         self.tasks.clear()
         self.instances.clear()
 
+    def _match_approval(self, text: str, approver: Context) -> tuple[bool, str, str] | None:
+        """匹配审批回复并返回 (allow, key, feedback)；无待审批时不误吞不带 ID 的拒绝附言。"""
+        match = approval_reply(text)
+        if not match:
+            return None
+        allow = match[1].lower() in ALLOW_WORDS
+        key = match[2] or ""
+        feedback = "" if allow else (match[3] or "").strip()
+        has_pending = getattr(self.permissions, "has_pending", None)
+        if not key and feedback and callable(has_pending) and not has_pending(approver):
+            return None
+        return allow, key, feedback
+
     async def receive_qq_official(self, bot: QQOfficial, incoming: QQMessage) -> None:
         assert self.runtime is not None
         # Replies sent before the agent runs (approvals, plugin commands) use the chat's
@@ -602,10 +621,16 @@ class AdapterHub:
         if not summary:
             return
         rest = settings.strip_wake_prefix(text)
+        anchor = ReplyAnchor(session, incoming.message_id, incoming.at + incoming.reply_limit[0])
+        ctx = Context(
+            session, user, "agent" if owner else "chat", owner=owner, group=group,
+            memory_profile=profile, reply_anchor=anchor, actor_name=incoming.name,
+            group_wake=flow.wake(session) if flow and wake else "",
+        )
         if rest != text and (
             rest.startswith("/")
             or rest.lower() in STOP_WORDS
-            or approval_reply(rest)
+            or (owner and self._match_approval(rest, ctx) is not None)
             or self.permissions.menu.accepts(session, rest)
         ):
             text = rest
@@ -625,19 +650,17 @@ class AdapterHub:
             else:
                 await self.maybe_interject(bot, session, user, speaker, summary)
             return
-        ctx = Context(
-            session, user, "agent" if owner else "chat", owner=owner, group=group,
-            memory_profile=profile, reply_anchor=anchor, actor_name=incoming.name,
-            group_wake=flow.wake(session) if flow and wake else "",
-        )
         token = current_reply.set(anchor)
         try:
-            if owner and (reply := approval_reply(text)):
+            if owner and (matched := self._match_approval(text, ctx)) is not None:
+                allow, key, feedback = matched
                 try:
-                    if reply[2]:
-                        await self.permissions.resolve(reply[2], reply[1].lower() in ALLOW_WORDS, approver=ctx)
+                    if key:
+                        await self.permissions.resolve(
+                            key, allow, approver=ctx, feedback=feedback
+                        )
                     else:
-                        await self.permissions.resolve_latest(ctx, reply[1].lower() in ALLOW_WORDS)
+                        await self.permissions.resolve_latest(ctx, allow, feedback=feedback)
                 except PublicError as exc:
                     await self.enqueue(session, str(exc), decorate=False)
                 else:
@@ -862,9 +885,11 @@ class AdapterHub:
 
         if observer := getattr(self.hooks, "watch_message", None):
             observer(message(not group or bool(mentioned or keyword)))
+        approver = Context(session, user, owner=True) if not group and user == cfg.owner_id else None
         if not group and settings.private_require_keyword and not keyword:
-            owner_reply = user == cfg.owner_id and (
-                approval_reply(text) or self.permissions.menu.accepts(session, text)
+            owner_reply = approver is not None and (
+                self._match_approval(text, approver) is not None
+                or self.permissions.menu.accepts(session, text)
             )
             if not (text.startswith("/") or text.lower() in STOP_WORDS or owner_reply):
                 bot.log.debug("adapters.log.noWakeWord", speaker)
@@ -901,22 +926,24 @@ class AdapterHub:
         if rest != text and (
             rest.startswith("/")
             or rest.lower() in STOP_WORDS
-            or approval_reply(rest)
+            or (approver is not None and self._match_approval(rest, approver) is not None)
             or self.permissions.menu.accepts(session, rest)
         ):
             text = rest
-        if not group and user == cfg.owner_id:
-            approver = Context(session, user, owner=True)
-            match = approval_reply(text)
-            if match:
-                allow = match[1].lower() in ALLOW_WORDS
+        if approver is not None:
+            if (matched := self._match_approval(text, approver)) is not None:
+                allow, target_key, feedback = matched
                 try:
-                    if match[2]:
-                        await self.permissions.resolve(match[2], allow, approver=approver)
-                        key, label = match[2], ""
+                    if target_key:
+                        await self.permissions.resolve(
+                            target_key, allow, approver=approver, feedback=feedback
+                        )
+                        key, label = target_key, ""
                     else:
                         # 不带 id：作用于最新一条待审批，回复里说明处理的是哪条。
-                        row = await self.permissions.resolve_latest(approver, allow)
+                        row = await self.permissions.resolve_latest(
+                            approver, allow, feedback=feedback
+                        )
                         key, label = row["id"], f"{row.get('tool')} "
                     bot.log.log(
                         Text("adapters.log.ownerAllowed" if allow else "adapters.log.ownerDenied", key=key),

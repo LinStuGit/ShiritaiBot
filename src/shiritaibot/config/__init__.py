@@ -22,7 +22,7 @@ from pydantic import (
     model_validator,
 )
 
-from shiritaibot.core import Context, Model, PublicError
+from shiritaibot.core import ChannelApprovalCaps, Context, Model, PublicError, ToolRisk
 from shiritaibot.i18n import DEFAULT_LOCALE, Locale, join_list, set_instance_locale, t
 from shiritaibot.prompts import prompt as prompt_text
 from shiritaibot.prompts import zh as zh_prompts
@@ -66,6 +66,45 @@ QQ_OFFICIAL_SESSION = re.compile(
 
 def is_qq_official_session(session: str) -> bool:
     return QQ_OFFICIAL_SESSION.fullmatch(session) is not None
+
+
+# 各渠道默认的审批与模式能力画像（新接入 Adapter 时只需按需扩展此处）。
+WEB_APPROVAL_CAPS = ChannelApprovalCaps(
+    inline_menu=True,
+    cross_session_review=True,
+    can_review_isolated=True,
+    can_grant_permanent=True,
+    force_chat_in_group=False,
+    bind_batch_id=False,
+    require_verified_approver=False,
+)
+ONEBOT_APPROVAL_CAPS = ChannelApprovalCaps(
+    inline_menu=True,
+    cross_session_review=True,
+    can_review_isolated=False,
+    can_grant_permanent=True,
+    force_chat_in_group=False,
+    bind_batch_id=False,
+    require_verified_approver=False,
+)
+FEISHU_APPROVAL_CAPS = ChannelApprovalCaps(
+    inline_menu=True,
+    cross_session_review=False,
+    can_review_isolated=False,
+    can_grant_permanent=False,
+    force_chat_in_group=True,
+    bind_batch_id=True,
+    require_verified_approver=True,
+)
+QQ_OFFICIAL_APPROVAL_CAPS = ChannelApprovalCaps(
+    inline_menu=True,
+    cross_session_review=False,
+    can_review_isolated=False,
+    can_grant_permanent=True,
+    force_chat_in_group=False,
+    bind_batch_id=False,
+    require_verified_approver=False,
+)
 
 
 def check_proxy(value: str) -> str:
@@ -358,7 +397,6 @@ class PluginConfig(Instance):
 
 
 SKILL_NAME = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
-ToolRisk = Literal["safe", "normal", "sensitive", "dangerous"]
 
 
 class SkillsConfig(Model):
@@ -697,6 +735,8 @@ class RiskPolicy(Model):
 
 class ToolPolicy(Model):
     risks: RiskPolicy = Field(default_factory=RiskPolicy)
+    # 按工具分组（如 qq、watch、plugin:github、mcp:notion 或 mcp）覆写策略。
+    categories: dict[str, ToolPermission] = Field(default_factory=dict)
     tools: dict[str, ToolPermission] = Field(default_factory=dict)
 
     @model_validator(mode="before")
@@ -1238,6 +1278,66 @@ class Settings(Model):
             return self.group_context.enabled
         adapter = self.active_feishu_session(session)
         return adapter is not None and adapter.feishu_group_context
+
+    def approval_caps(self, session: str) -> ChannelApprovalCaps:
+        """按会话前缀解析渠道审批与模式能力，集中隔离平台差异。"""
+        if session.startswith("web:"):
+            return WEB_APPROVAL_CAPS
+        if is_feishu_session(session):
+            return FEISHU_APPROVAL_CAPS
+        if is_qq_official_session(session):
+            return QQ_OFFICIAL_APPROVAL_CAPS
+        return ONEBOT_APPROVAL_CAPS
+
+    def approval_target_owner(self, target: str) -> str:
+        """返回审批菜单目标会话对应的 Owner 身份标识。"""
+        adapter = self.active_feishu_session(target) or self.active_qq_official_session(target)
+        return adapter.owner_id if adapter else "owner"
+
+    def isolated_approval_target_valid(self, target: str) -> bool:
+        """校验隔离渠道（飞书、QQ 官方）的审批菜单目标是否仍是当前有效的主人私聊。"""
+        if is_feishu_session(target):
+            return (
+                target.startswith("private:")
+                and self.active_feishu_session(target) is not None
+            )
+        if is_qq_official_session(target):
+            adapter = self.active_qq_official_session(target)
+            return adapter is not None and target == adapter.owner_session()
+        return False
+
+    def isolated_approval_target(self, ctx: Context) -> str:
+        """解析隔离渠道（飞书、QQ 官方）请求对应的审批路由目标会话。"""
+        if is_qq_official_session(ctx.session):
+            adapter = self.active_qq_official_session(ctx.session)
+            return adapter.owner_session() if adapter and adapter.owner_id else ""
+        if is_feishu_session(ctx.session):
+            if (
+                ctx.owner
+                and not ctx.group
+                and not ctx.background
+                and self.adapter_context_valid(ctx)
+            ):
+                return ctx.session
+            # 飞书非主人私聊的审批请求不弹 IM 菜单，留给 WebUI 处理。
+            return ""
+        return ""
+
+    def can_isolated_approver_review(self, scope: str, approver: Context) -> bool:
+        """判断隔离渠道（飞书、QQ 官方）的主人是否有权审批目标 scope 的请求。"""
+        if is_qq_official_session(approver.session):
+            if not self.adapter_context_valid(approver):
+                return False
+            if is_qq_official_session(scope):
+                adapter = self.active_qq_official_session(scope)
+                return bool(adapter and adapter.owner_session() == approver.session)
+            return (
+                not is_feishu_session(scope)
+                and approver.session == self.owner_notification_session()
+            )
+        if is_feishu_session(approver.session):
+            return scope == approver.session and self.adapter_context_valid(approver)
+        return False
 
     def text_generation_models(self) -> list[str]:
         decision = {

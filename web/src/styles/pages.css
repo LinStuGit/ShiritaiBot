@@ -793,7 +793,134 @@
 }
 
 .tool-permission-list {
-  margin-top: 20px;
+  margin-top: 14px;
+}
+
+.tool-group-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.tool-group-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tool-group-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  overflow: hidden;
+}
+
+.tool-group-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.tool-group-card[data-open="true"] .tool-group-header {
+  border-bottom: 1px solid var(--border);
+}
+
+.tool-group-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tool-group-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 160ms ease;
+}
+
+.tool-group-card[data-open="true"] .tool-group-chevron {
+  transform: rotate(90deg);
+}
+
+.tool-group-title {
+  color: var(--text-strong);
+  font-size: 14px;
+}
+
+.tool-group-code {
+  font-size: 12px;
+  color: var(--muted);
+  background: rgba(127, 127, 127, 0.12);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.tool-group-controls {
+  flex: 0 0 220px;
+}
+
+.tool-group-controls select {
+  width: 100%;
+}
+
+.tool-group-empty {
+  margin: 0;
+  padding: 12px 14px;
+}
+
+.tool-name-cell,
+.tool-status-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tool-trace-pill {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #e9edf2;
+  color: #495568;
+  white-space: nowrap;
+}
+
+.tool-trace-pill[data-tone="accent"] {
+  background: #e2ecff;
+  color: #345da4;
+}
+
+.tool-trace-pill[data-tone="warn"] {
+  background: #ffedc8;
+  color: #83500c;
+}
+
+.tool-trace-pill[data-tone="danger"] {
+  background: #fbe1e4;
+  color: #973142;
+}
+
+@media (max-width: 700px) {
+  .tool-group-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .tool-group-controls {
+    flex-basis: auto;
+    width: 100%;
+  }
 }
 
 .tool-table {
@@ -814,7 +941,7 @@
   width: 16rem;
 }
 .tool-status-col {
-  width: 8rem;
+  width: 11rem;
 }
 .tool-table :is(th, td) {
   padding: 10px 12px;

@@ -68,7 +68,7 @@
     "replyNumber": "Reply with a number:",
     "option": {
       "allow": "1 Approve",
-      "deny": "2 Deny",
+      "deny": "2 Deny (or: 2 <reason>)",
       "dangerous": " (⚠ high risk, be careful)",
       "perCall": "This subagent requires approval for every call",
       "quick": "3 Allow {name} for the next five minutes",
@@ -78,7 +78,7 @@
     "batch": {
       "details": "3 Show details",
       "allowAll": "1 Approve all",
-      "denyAll": "2 Deny all",
+      "denyAll": "2 Deny all (or: 2 <reason>)",
       "title_one": "{count} item needs confirmation:",
       "title_other": "{count} items need confirmation:"
     },
@@ -96,6 +96,18 @@
     "quickGranted": "Approvals for {name} in the next five minutes will be allowed automatically",
     "settled": "{verb}: {name} {key}",
     "args": "Arguments: {brief}",
+    "todo": "To do: {summary}",
+    "summary": {
+      "shell": "Run shell command: {command}",
+      "file": "Access file: {path}",
+      "routine": "Routine: {detail}",
+      "watch": "Watch ({probe}): {detail}",
+      "watchItem": "Watch task: {detail}",
+      "github": "GitHub {action} ({repo})",
+      "subagent": "Subagent {target}: {detail}",
+      "subagentTarget": "Subagent: {target}",
+      "qq": "QQ action ({target})"
+    },
     "fallback": "To do: {name} {brief}\nWhy: (couldn't write an explanation; judge from the arguments above)"
   }
 }

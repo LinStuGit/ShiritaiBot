@@ -597,6 +597,8 @@ class PluginManager:
             chat=options["chat"],
             tier=options["tier"],
             read_only=options.get("read_only", False),
+            visibility=options.get("visibility", "any"),
+            category=options.get("category"),
         )
 
     async def _loaded(self, key: str) -> None:

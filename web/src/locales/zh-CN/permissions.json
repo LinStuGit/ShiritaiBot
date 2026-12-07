@@ -50,5 +50,48 @@
     "manual": "人工",
     "auto": "自动",
     "allow": "允许"
+  },
+  "category": {
+    "core": "核心与对话",
+    "files": "文件读取",
+    "shell": "命令行",
+    "web": "网页搜索",
+    "memory": "长期记忆",
+    "knowledge": "知识库",
+    "routine": "日程与定时",
+    "watch": "事件监听",
+    "subagent": "子代理",
+    "qq": "QQ 操作",
+    "feishu": "飞书",
+    "meme": "表情包",
+    "skills": "技能",
+    "plugin": "全部插件工具",
+    "mcp": "全部 MCP 工具",
+    "pluginGroup": "插件 · {name}",
+    "mcpServer": "MCP · {name}",
+    "unloaded": "未加载工具"
+  },
+  "trace": {
+    "layer": {
+      "tool": "工具覆写",
+      "category": "分组策略",
+      "risk": "风险默认",
+      "rule": "参数规则",
+      "lease": "临时租约",
+      "delegate": "委托校验",
+      "guard": "安全守卫",
+      "visibility": "可见性限制",
+      "available": "环境不可用",
+      "mode": "仅限 Agent",
+      "interactive": "仅限前台",
+      "allowed_tools": "白名单限制",
+      "legacy": "全局限制",
+      "adapter": "渠道不可用"
+    },
+    "visibility": {
+      "owner_any": "仅限主人",
+      "owner_private": "仅限主人私聊",
+      "foreground_owner": "仅限主人前台"
+    }
   }
 }

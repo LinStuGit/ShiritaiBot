@@ -440,12 +440,27 @@ export interface GroupContextConfig {
 }
 
 export type ToolPermission = "deny" | "manual" | "auto" | "allow";
+export type ToolVisibility =
+  "any" | "owner_any" | "owner_private" | "foreground_owner";
+export type PermissionDecision = "deny" | "approve" | "auto" | "allow";
 export type RiskPolicy = Record<ToolRisk, ToolPermission>;
 export type PermissionPreset =
   "strict" | "balanced" | "autonomous" | "full_access";
 
+export interface PermissionTrace {
+  decision: PermissionDecision;
+  layer: string;
+  rule_id: string;
+  effective_risk: string;
+  action_key: string;
+  sensitive_guard: string;
+  reason: string;
+}
+
 export interface ToolPolicy {
   risks: RiskPolicy;
+  /** 按分组覆盖权限（支持内置分类、plugin:<id>、mcp:<server> 及 mcp/plugin 总分组）。 */
+  categories?: Record<string, ToolPermission>;
   tools: Record<string, ToolPermission>;
 }
 
@@ -458,12 +473,16 @@ export interface ToolInfo {
   name: string;
   description: string;
   plugin: string;
+  category?: string;
   risk: string;
   safe: boolean;
-  /** Basic conversation tool, also offered in Chat mode. */
+  /** 基础对话工具，在 Chat 模式下也可开放。 */
   chat: boolean;
+  read_only?: boolean;
+  visibility?: ToolVisibility | string;
   permission: ToolPermission;
   decision: string;
+  trace?: PermissionTrace;
 }
 
 export interface ToolCatalog {

@@ -14,9 +14,24 @@ from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import Text, t, use_locale
 
 # Control words work in either language.
-APPROVAL_REPLY = re.compile(r"(同意|拒绝|approve|deny)\s+([a-f0-9]{10})", re.I)  # i18n: ok
+APPROVAL_REPLY = re.compile(
+    r"(同意|拒绝|approve|deny)\s+([a-f0-9]{10})(?:(?:\s+|[:：,，]\s*)(.+))?",
+    re.I | re.S,
+)  # i18n: ok
 STOP_WORDS = {"停", "取消", "stop", "cancel"}  # i18n: ok
 ALLOW_WORDS = {"同意", "approve"}  # i18n: ok
+
+
+def _match_approval(text: str) -> tuple[bool, str, str] | None:
+    """解析飞书审批回复，返回 (allow, key, feedback)；同意时不允许附带额外文本。"""
+    match = APPROVAL_REPLY.fullmatch(text)
+    if not match:
+        return None
+    allow = match[1].lower() in ALLOW_WORDS
+    extra = (match[3] or "").strip()
+    if allow and extra:
+        return None
+    return allow, match[2], "" if allow else extra
 
 
 class Feishu:
@@ -216,13 +231,14 @@ class Feishu:
             if rest != text and (
                 rest.startswith("/")
                 or rest.lower() in STOP_WORDS
-                or APPROVAL_REPLY.fullmatch(rest)
+                or _match_approval(rest) is not None
                 or self.permissions.menu.accepts(session, rest)
             ):
                 text = rest
-        if not group and (match := APPROVAL_REPLY.fullmatch(text)):
+        if not group and (matched := _match_approval(text)) is not None:
+            allow, key, feedback = matched
             try:
-                await self.permissions.resolve(match[2], match[1].lower() in ALLOW_WORDS, approver=ctx)
+                await self.permissions.resolve(key, allow, approver=ctx, feedback=feedback)
                 await self.reply(session, t("adapters.feishu.approvalHandled"))
             except PublicError as exc:
                 await self.reply(session, str(exc))

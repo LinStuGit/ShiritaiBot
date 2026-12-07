@@ -65,6 +65,9 @@ class Context(PluginContext):
                 timeout=int(tool.timeout) if tool.timeout is not None else None,
                 chat=tool.chat,
                 interactive=tool.interactive,
+                visibility=tool.visibility,
+                assess=tool.assess,
+                category=tool.category or None,
             )
 
     async def send_message(self, session: str, text: str) -> None:

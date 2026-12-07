@@ -22,6 +22,7 @@ from urllib.parse import quote
 import httpx
 
 from shiritaibot.api import Plugin, PublicError, check_proxy, hook, run_process, schema
+from shiritaibot.core import ActionAssessment
 from shiritaibot.core.errors import describe_error
 from shiritaibot.i18n import Text, join_list, t
 
@@ -337,6 +338,30 @@ class GitHubPlugin(Plugin):
         if self.co_author:
             self.context.add_subagent_note(SUBAGENT_NOTE)
             self.context.add_shell_filter(add_commit_trailer)
+        def make_github_assess(tool_name: str):
+            fallback_action = tool_name.removeprefix("github_")
+
+            def assess_github(_ctx, args) -> ActionAssessment:
+                action = str(args.get("action") or fallback_action).strip()
+                repo = str(args.get("repo") or args.get("owner") or "").strip()
+                if repo:
+                    suffix = (
+                        f" #{args['number']}"
+                        if args.get("number")
+                        else f" {args['branch']}"
+                        if args.get("branch")
+                        else f" {args['tag']}"
+                        if args.get("tag")
+                        else ""
+                    )
+                    return ActionAssessment(
+                        action_key=f"github:{action}:{repo}",
+                        summary=t("approvals.menu.summary.github", action=action, repo=repo + suffix),
+                    )
+                return ActionAssessment(action_key=f"github:{action}")
+
+            return assess_github
+
         register = self.context.register_tool
         register(
             "github_read",
@@ -359,6 +384,8 @@ class GitHubPlugin(Plugin):
             self.read,
             read_only=True,
             risk="safe",
+            visibility="owner_private",
+            assess=make_github_assess("github_read"),
         )
         register(
             "github_write",
@@ -384,6 +411,8 @@ class GitHubPlugin(Plugin):
             ),
             self.write,
             risk="normal",
+            visibility="owner_private",
+            assess=make_github_assess("github_write"),
         )
         register(
             "github_publish",
@@ -415,6 +444,8 @@ class GitHubPlugin(Plugin):
             ),
             self.publish,
             risk="sensitive",
+            visibility="owner_private",
+            assess=make_github_assess("github_publish"),
         )
         register(
             "github_admin",
@@ -442,6 +473,8 @@ class GitHubPlugin(Plugin):
             ),
             self.admin,
             risk="dangerous",
+            visibility="owner_private",
+            assess=make_github_assess("github_admin"),
         )
         register(
             "github_push",
@@ -460,6 +493,8 @@ class GitHubPlugin(Plugin):
             self.push,
             risk="sensitive",
             timeout=300,
+            visibility="owner_private",
+            assess=make_github_assess("github_push"),
         )
 
     @hook.watch_probe("ci", min_interval=60, schema={

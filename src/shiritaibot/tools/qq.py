@@ -23,9 +23,16 @@ from shiritaibot.adapters.onebot11 import (
     segments,
 )
 from shiritaibot.adapters.qq_official import OPEN_ID, QQ_TEXT_LIMIT, QQOfficial, cdn_url
+from shiritaibot.auth.guards import (
+    HOME_INTERNAL_DIRS,
+    SENSITIVE_FILES,
+    is_sensitive_path,
+)
+from shiritaibot.auth.guards import SENSITIVE_DIRS as SENSITIVE_DIRS
 from shiritaibot.config import is_feishu_session, is_qq_official_session
-from shiritaibot.core import Context, PublicError, Tool, now
+from shiritaibot.core import ActionAssessment, Context, PublicError, Tool, now
 from shiritaibot.core import session_dir as session_dir
+from shiritaibot.core.logs import brief
 from shiritaibot.i18n import t
 from shiritaibot.tools import TEXT, schema
 
@@ -62,18 +69,6 @@ IMAGE = {
 }
 MAX_UPLOAD = 30 * 1024 * 1024
 MAX_DOWNLOAD = 50 * 1024 * 1024
-# Framework-internal files under the data home that must never leave the machine.
-SENSITIVE_FILES = frozenset(
-    {
-        "config.toml",
-        "master.key",
-        "web.token",
-        "state.sqlite3",
-        "state.sqlite3-shm",
-        "state.sqlite3-wal",
-    }
-)
-SENSITIVE_DIRS = frozenset({"logs", "memory-profiles"})
 
 
 def _decode_file(encoded: str) -> bytes:
@@ -192,16 +187,17 @@ async def download_qq_file(app, session: str, ref: str) -> dict:
 
 
 def is_sensitive(home: Path, path: Path) -> bool:
-    """True for top-level secrets/state in the data home or anything under its logs/."""
-    home = home.resolve()
-    if not path.is_relative_to(home):
-        return False
-    parts = path.relative_to(home).parts
-    if not parts:
-        return False
-    if len(parts) == 1 and parts[0] in SENSITIVE_FILES:
-        return True
-    return parts[0] in SENSITIVE_DIRS
+    """判断路径是否指向数据目录内部敏感文件，或系统级敏感文件/目录。"""
+    resolved_home = home.resolve()
+    resolved_path = path.resolve()
+    if resolved_path.is_relative_to(resolved_home):
+        parts = resolved_path.relative_to(resolved_home).parts
+        if parts and (
+            (len(parts) == 1 and parts[0].casefold() in SENSITIVE_FILES)
+            or parts[0].casefold() in HOME_INTERNAL_DIRS
+        ):
+            return True
+    return bool(is_sensitive_path(resolved_path))
 
 
 def owner_only(ctx: Context) -> None:
@@ -943,6 +939,7 @@ def qq_tools(app) -> list[Tool]:
             schema({**dual_chat, "message_id": QQ_MESSAGE_ID, "adapter": ADAPTER}, ["message_id"]),
             message_recall,
             risk="normal",
+            visibility="owner_any",
             available=lambda ctx: can_operate_account(ctx) or official_owner(ctx),
         ),
         Tool(
@@ -1011,6 +1008,7 @@ def qq_tools(app) -> list[Tool]:
             ),
             request_list,
             risk="safe",
+            visibility="owner_any",
             available=group_admin_tools,
         ),
         Tool(
@@ -1032,6 +1030,7 @@ def qq_tools(app) -> list[Tool]:
             ),
             request_handle,
             risk="sensitive",
+            visibility="owner_any",
             available=group_admin_tools,
         ),
         Tool(
@@ -1058,6 +1057,7 @@ def qq_tools(app) -> list[Tool]:
             ),
             group_members,
             risk="safe",
+            visibility="owner_any",
             available=group_admin_tools,
         ),
         Tool(
@@ -1131,6 +1131,7 @@ def qq_tools(app) -> list[Tool]:
             ),
             group_ban,
             risk="sensitive",
+            visibility="owner_any",
             available=group_admin_tools,
         ),
         Tool(
@@ -1142,6 +1143,7 @@ def qq_tools(app) -> list[Tool]:
             ),
             group_kick,
             risk="dangerous",
+            visibility="owner_any",
             available=group_admin_tools,
         ),
         Tool(
@@ -1152,9 +1154,38 @@ def qq_tools(app) -> list[Tool]:
             risk="sensitive",
         ),
     ]
+    def make_qq_assess(tool_name: str):
+        action = tool_name.removeprefix("qq_")
+
+        def assess_qq(_ctx, args) -> ActionAssessment:
+            if tool_name in {"qq_file_send", "qq_file_download"}:
+                path = str(args.get("path") or args.get("ref") or "").strip()
+                summary = t("approvals.menu.summary.file", path=brief(path, 120)) if path else ""
+                return ActionAssessment(action_key=f"qq:{action}", summary=summary)
+            target = str(
+                args.get("group_id")
+                or args.get("user_id")
+                or args.get("id")
+                or args.get("message_id")
+                or args.get("request")
+                or args.get("notice_id")
+                or args.get("target")
+                or action
+            ).strip()
+            return ActionAssessment(
+                action_key=f"qq:{action}:{target}" if target and target != action else f"qq:{action}",
+                summary=t("approvals.menu.summary.qq", target=brief(target, 80)),
+            )
+
+        return assess_qq
+
     for tool in tools:
+        tool.category = "qq"
+        tool.assess = make_qq_assess(tool.name)
         if tool.available is None:
-            tool.available = can_operate_account
+            # 账号级 QQ 操作仅允许主人调用（含主人在 Agent 群聊中的触发）。
+            tool.visibility = "owner_any"
+            tool.available = connected
     tools.append(
         Tool(
             "qq_file_download",
@@ -1164,6 +1195,8 @@ def qq_tools(app) -> list[Tool]:
             risk="normal",
             chat=True,
             timeout=180,
+            category="qq",
+            assess=make_qq_assess("qq_file_download"),
             available=lambda ctx: qq_context(ctx) and (
                 ctx.mode == "agent" or isinstance(session_bot(ctx), QQOfficial)
                 or (own_private(ctx) is not None and session_bot(ctx) is not None)

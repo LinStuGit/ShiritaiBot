@@ -5,8 +5,9 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from shiritaibot.config import is_feishu_session
-from shiritaibot.core import Context, PublicError, Tool, canonical, uid
+from shiritaibot.auth.guards import SENSITIVE_FILE as SENSITIVE_FILE
+from shiritaibot.auth.guards import command_touches_sensitive
+from shiritaibot.core import ActionAssessment, Context, PublicError, Tool, canonical, uid
 from shiritaibot.core.logs import brief
 from shiritaibot.i18n import t
 from shiritaibot.prompts import prompt as prompt_text
@@ -20,10 +21,105 @@ QUICK_SECONDS = 300
 PAGE_SIZE = 5
 RISK_LABELS = {level: f"approvals.risk.{level}" for level in ("safe", "normal", "sensitive", "dangerous")}
 RISK_ORDER = {"dangerous": 0, "sensitive": 1, "normal": 2, "safe": 3}
-# Credential-bearing files are never auto-approved: the prompt must always be one-shot.
-SENSITIVE_FILE = re.compile(
-    r"config\.toml|master\.key|web\.token|\.credentials|state\.sqlite3|profiles[\\/]", re.I
-)
+SHORT_CMD_LIMIT = 140
+
+
+def deterministic_summary(tool: Tool, args: dict) -> str:
+    """为常见结构化工具生成 0-token 确定性一行摘要；长脚本或未知工具返回空串以便按需走 light 模型。"""
+    name = tool.name
+    if name == "shell":
+        cmd = str(args.get("command", "")).strip()
+        if cmd and "\n" not in cmd and "\r" not in cmd and len(cmd) <= SHORT_CMD_LIMIT:
+            return t("approvals.menu.summary.shell", command=brief(cmd, 120))
+        return ""
+    if name in {"file_read", "feishu_file_send", "qq_file_send", "qq_file_download"}:
+        path = str(
+            args.get("path") or args.get("ref") or args.get("file") or args.get("file_id") or ""
+        ).strip()
+        if path:
+            return t("approvals.menu.summary.file", path=brief(path, 120))
+        return ""
+    if name.startswith("routine_"):
+        detail = str(args.get("title") or args.get("id") or "").strip()
+        if detail:
+            return t("approvals.menu.summary.routine", detail=brief(detail, 100))
+        return ""
+    if name.startswith("watch_"):
+        raw_probe = args.get("probe")
+        probe: dict = raw_probe if isinstance(raw_probe, dict) else {}
+        if not probe:
+            raw_changes = args.get("changes")
+            if isinstance(raw_changes, dict):
+                nested = raw_changes.get("probe")
+                if isinstance(nested, dict):
+                    probe = nested
+        probe_type = str(probe.get("type") or "").strip()
+        raw_params = probe.get("params")
+        params: dict = raw_params if isinstance(raw_params, dict) else {}
+        if probe_type == "command":
+            cmd = str(params.get("command") or "").strip()
+            if not cmd or "\n" in cmd or "\r" in cmd or len(cmd) > SHORT_CMD_LIMIT:
+                return ""
+            return t("approvals.menu.summary.watch", probe=probe_type, detail=brief(cmd, 100))
+        detail = str(
+            args.get("title")
+            or params.get("url")
+            or params.get("path")
+            or params.get("tool_name")
+            or args.get("id")
+            or ""
+        ).strip()
+        if detail:
+            if probe_type:
+                return t(
+                    "approvals.menu.summary.watch",
+                    probe=probe_type,
+                    detail=brief(detail, 100),
+                )
+            return t("approvals.menu.summary.watchItem", detail=brief(detail, 100))
+        return ""
+    if name.startswith("github_"):
+        action = str(args.get("action") or name.removeprefix("github_")).strip()
+        repo = str(args.get("repo") or args.get("owner") or "").strip()
+        if repo:
+            suffix = (
+                f" #{args['number']}"
+                if args.get("number")
+                else f" {args['branch']}"
+                if args.get("branch")
+                else f" {args['tag']}"
+                if args.get("tag")
+                else ""
+            )
+            return t("approvals.menu.summary.github", action=action, repo=repo + suffix)
+        return ""
+    if name.startswith("subagent_"):
+        target = str(args.get("instance") or args.get("role") or args.get("id") or "native").strip()
+        detail = str(args.get("prompt") or args.get("message") or "").strip()
+        if detail:
+            if "\n" not in detail and "\r" not in detail and len(detail) <= SHORT_CMD_LIMIT:
+                return t(
+                    "approvals.menu.summary.subagent",
+                    target=brief(target, 40),
+                    detail=brief(detail, 100),
+                )
+            return ""
+        if args.get("id"):
+            return t("approvals.menu.summary.subagentTarget", target=brief(target, 40))
+        return ""
+    if name.startswith("qq_"):
+        target = str(
+            args.get("group_id")
+            or args.get("user_id")
+            or args.get("id")
+            or args.get("message_id")
+            or args.get("request")
+            or args.get("notice_id")
+            or args.get("target")
+            or name.removeprefix("qq_")
+        ).strip()
+        return t("approvals.menu.summary.qq", target=brief(target, 80))
+    return ""
 
 
 @dataclass
@@ -34,6 +130,7 @@ class Request:
     args: dict
     reason: str = ""
     reason_task: asyncio.Task | None = None
+    assessment: ActionAssessment | None = None
 
 
 @dataclass
@@ -52,13 +149,21 @@ class ApprovalMenu:
         self.permissions = permissions
         self.chats: dict[str, _ChatMenu] = {}
 
-    async def submit(self, ctx: Context, tool: Tool, args: dict, key: str) -> None:
+    async def submit(
+        self,
+        ctx: Context,
+        tool: Tool,
+        args: dict,
+        key: str,
+        *,
+        assessment: ActionAssessment | None = None,
+    ) -> None:
         target = self.permissions.approval_target(ctx)
         if target:
             chat = self.chats.get(target)
             if chat is None:
                 chat = self.chats[target] = _ChatMenu(self.permissions, target)
-            chat.submit(ctx, tool, args, key)
+            chat.submit(ctx, tool, args, key, assessment=assessment)
 
     def settled(self, key: str) -> None:
         for chat in self.chats.values():
@@ -79,11 +184,15 @@ class ApprovalMenu:
         self, session: str, text: str, *, approver: Context | None = None
     ) -> bool:
         chat = self.chats.get(session)
-        if chat is None or (is_feishu_session(session) and (
-            approver is None
-            or approver.session != session
-            or not self.permissions.can_review(session, approver)
-        )):
+        caps = self.permissions.caps(session)
+        if chat is None or (
+            caps.require_verified_approver
+            and (
+                approver is None
+                or approver.session != session
+                or not self.permissions.can_review(session, approver)
+            )
+        ):
             return False
         return await chat.reply(text, approver)
 
@@ -122,12 +231,28 @@ class _ChatMenu:
 
     async def _send(self, text: str, *, prompt: bool = False) -> None:
         if self._current() and self.permissions.notify:
-            batch_id = self.batch.id if prompt and self.batch and is_feishu_session(self.target) else ""
+            batch_id = (
+                self.batch.id
+                if prompt and self.batch and self.permissions.caps(self.target).bind_batch_id
+                else ""
+            )
             await self.permissions.notify(text, session=self.target, batch_id=batch_id)
 
-    def submit(self, ctx: Context, tool: Tool, args: dict, key: str) -> None:
-        req = Request(key=key, ctx=ctx, tool=tool, args=args)
-        req.reason_task = self._spawn(self._describe(req))
+    def submit(
+        self,
+        ctx: Context,
+        tool: Tool,
+        args: dict,
+        key: str,
+        *,
+        assessment: ActionAssessment | None = None,
+    ) -> None:
+        # 优先采用工具 assess() 产出的 0-token 摘要，未提供时再回落到通用规则摘要。
+        summary = (
+            assessment.summary if assessment and assessment.summary else ""
+        ) or deterministic_summary(tool, args)
+        reason = t("approvals.menu.todo", summary=summary) if summary else ""
+        req = Request(key=key, ctx=ctx, tool=tool, args=args, reason=reason, assessment=assessment)
         if self.batch is not None:
             self.queue.append(req)
             return
@@ -140,9 +265,13 @@ class _ChatMenu:
             self.batch.settled.add(key)
             self._spawn(self._refresh())
 
-    def _option(self, text: str) -> int | None:
-        match = re.fullmatch(r"[1-9]\d?", text.strip())
-        return int(match.group()) if match else None
+    def _parse_reply(self, text: str) -> tuple[int, str] | None:
+        match = re.fullmatch(
+            r"([1-9]\d?)(?:(?:\s+|[:：,，]\s*)(.+))?", text.strip(), re.S
+        )  # i18n: ok
+        if not match:
+            return None
+        return int(match.group(1)), (match.group(2) or "").strip()
 
     def _groups(self, requests: list[Request]) -> list[tuple[str, str, list[Request]]]:
         buckets: dict[tuple[str, str], list[Request]] = {}
@@ -155,8 +284,22 @@ class _ChatMenu:
             )
         ]
 
-    def _valid(self, number: int | None) -> bool:
+    def _is_deny_option(self, number: int) -> bool:
+        if self.batch is None:
+            return False
+        if self.batch.stage in {"single", "list"}:
+            return number == 2
+        if self.batch.stage == "detail":
+            groups = self._groups(
+                [req for req in self.batch.requests if req.key not in self.batch.settled]
+            )
+            return 2 <= number <= 2 * len(groups) and number % 2 == 0
+        return False
+
+    def _valid(self, number: int | None, feedback: str = "") -> bool:
         if number is None or self.batch is None:
+            return False
+        if feedback and not self._is_deny_option(number):
             return False
         if self.batch.stage == "single":
             requests = [req for req in self.batch.requests if req.key not in self.batch.settled]
@@ -173,15 +316,23 @@ class _ChatMenu:
         return not self.closed and self.permissions.approval_target_current(self.target)
 
     def accepts(self, text: str) -> bool:
-        return bool(self.batch and self.batch.shown and self._current() and self._valid(self._option(text)))
+        parsed = self._parse_reply(text)
+        return bool(
+            parsed is not None
+            and self.batch
+            and self.batch.shown
+            and self._current()
+            and self._valid(parsed[0], parsed[1])
+        )
 
     async def reply(self, text: str, approver: Context | None) -> bool:
-        number = self._option(text)
+        parsed = self._parse_reply(text)
         batch = self.batch
-        if number is None or batch is None or not batch.shown:
+        if parsed is None or batch is None or not batch.shown:
             return False
+        number, feedback = parsed
         async with self.refresh_lock:
-            if self.batch is not batch or not self._current() or not self._valid(number):
+            if self.batch is not batch or not self._current() or not self._valid(number, feedback):
                 return False
             remaining = await self._sync()
             if not self._current():
@@ -193,19 +344,21 @@ class _ChatMenu:
                 if batch.shown != (remaining[0].key,):
                     await self._show_single(remaining)
                     return True
-                return await self._reply_single(remaining[0], number, approver)
+                return await self._reply_single(remaining[0], number, approver, feedback=feedback)
             if batch.stage == "list":
                 if number in {1, 2}:
-                    await self._settle_all(remaining, number == 1, approver)
+                    await self._settle_all(remaining, number == 1, approver, feedback=feedback)
                     return True
                 return await self._open_detail(batch, remaining)
             # 过期条目会让分组重新编号；旧编号不能落到没展示过的分组上。
             if batch.shown != self._signature(self._groups(remaining)):
                 await self._show_detail(remaining)
                 return True
-            return await self._reply_detail(batch, remaining, number, approver)
+            return await self._reply_detail(batch, remaining, number, approver, feedback=feedback)
 
-    async def _reply_single(self, req: Request, number: int, approver: Context | None) -> bool:
+    async def _reply_single(
+        self, req: Request, number: int, approver: Context | None, *, feedback: str = ""
+    ) -> bool:
         if number in {3, 4} and not self._can_grant(req):
             return False
         if number == 4:
@@ -230,18 +383,19 @@ class _ChatMenu:
             return True
         if number not in {1, 2}:
             return False
-        if await self._resolve(req, number == 1, approver):
+        if await self._resolve(req, number == 1, approver, feedback=feedback if number == 2 else ""):
             verb = t("approvals.menu.verb.allow") if number == 1 else t("approvals.menu.verb.deny")
             await self._send(t("approvals.menu.settled", verb=verb, name=req.tool.name, key=req.key))
         await self._refresh_locked()
         return True
 
     async def _settle_all(
-        self, requests: list[Request], allow: bool, approver: Context | None
+        self, requests: list[Request], allow: bool, approver: Context | None, *, feedback: str = ""
     ) -> None:
         count = 0
+        note = "" if allow else feedback
         for req in requests:
-            count += await self._resolve(req, allow, approver)
+            count += await self._resolve(req, allow, approver, feedback=note)
         verb = t("approvals.menu.verb.allow") if allow else t("approvals.menu.verb.deny")
         if count:
             await self._send(t("approvals.menu.settledAll", verb=verb, count=count))
@@ -260,7 +414,13 @@ class _ChatMenu:
         return True
 
     async def _reply_detail(
-        self, batch: Batch, remaining: list[Request], number: int, approver: Context | None
+        self,
+        batch: Batch,
+        remaining: list[Request],
+        number: int,
+        approver: Context | None,
+        *,
+        feedback: str = "",
     ) -> bool:
         groups = self._groups(remaining)
         if number == 2 * len(groups) + 1:
@@ -272,9 +432,10 @@ class _ChatMenu:
             return False
         _, name, group = groups[index]
         allow = number % 2 == 1
+        note = "" if allow else feedback
         count = 0
         for req in group:
-            count += await self._resolve(req, allow, approver)
+            count += await self._resolve(req, allow, approver, feedback=note)
         verb = t("approvals.menu.verb.allow") if allow else t("approvals.menu.verb.deny")
         if count:
             await self._send(t("approvals.menu.settledGroup", name=name, verb=verb, count=count))
@@ -335,9 +496,6 @@ class _ChatMenu:
             if not batch.requests:
                 return
             self.batch = batch
-        requests = batch.requests
-        for req in requests:
-            await self._await_reason(req)
         requests = await self._sync()
         if not requests:
             self.batch = None
@@ -353,13 +511,17 @@ class _ChatMenu:
     async def _show_single(self, requests: list[Request]) -> None:
         req = requests[0]
         await self._await_reason(req)
-        if self.batch:
-            self.batch.shown = (req.key,)
+        if self.batch is None or req.key in self.batch.settled:
+            return
+        self.batch.shown = (req.key,)
         await self._send(self._single_text(req), prompt=True)
 
     async def _await_reason(self, req: Request) -> None:
-        if req.reason or req.reason_task is None:
+        if req.reason:
             return
+        if req.reason_task is None:
+            # 仅在进入单条详情且无确定性摘要时，才按需调用 light 模型生成说明。
+            req.reason_task = self._spawn(self._describe(req))
         try:
             await asyncio.wait_for(asyncio.shield(req.reason_task), REASON_BUDGET)
         except TimeoutError:
@@ -409,12 +571,14 @@ class _ChatMenu:
                 if self.batch:
                     return
 
-    async def _resolve(self, req: Request, allow: bool, approver: Context | None) -> bool:
+    async def _resolve(
+        self, req: Request, allow: bool, approver: Context | None, *, feedback: str = ""
+    ) -> bool:
         if not self._current():
             return False
         try:
             await self.permissions.resolve(
-                req.key, allow, approver=approver, menu_target=self.target
+                req.key, allow, approver=approver, menu_target=self.target, feedback=feedback
             )
         except PublicError:
             return False
@@ -480,12 +644,14 @@ class _ChatMenu:
         if (
             req.ctx.background
             or req.ctx.require_manual_approval
-            or is_feishu_session(req.ctx.session)
+            or not self.permissions.caps(req.ctx.session).can_grant_permanent
         ):
+            return False
+        if req.assessment and req.assessment.sensitive_guard:
             return False
         return not (
             req.tool.name == "shell"
-            and SENSITIVE_FILE.search(str(req.args.get("command", "")))
+            and command_touches_sensitive(str(req.args.get("command", "")))
         )
 
     def _single_text(self, req: Request) -> str:
@@ -503,7 +669,7 @@ class _ChatMenu:
             lines.append(t("approvals.menu.option.always", name=req.tool.name, warning=warning))
         elif req.ctx.require_manual_approval:
             lines.append(t("approvals.menu.option.perCall"))
-        elif not is_feishu_session(req.ctx.session):
+        elif self.permissions.caps(req.ctx.session).can_grant_permanent:
             lines.append(t("approvals.menu.option.limited"))
         return "\n".join(lines)
 
@@ -514,8 +680,11 @@ class _ChatMenu:
         )
         lines = [t("approvals.menu.batch.title", count=len(ordered))]
         for index, req in enumerate(ordered, 1):
-            summary = (req.reason or self._fallback(req)).splitlines()[0]
-            summary = summary.removeprefix("要做：").removeprefix("To do:").strip()  # i18n: ok
+            if req.reason:
+                summary = req.reason.splitlines()[0]
+                summary = summary.removeprefix("要做：").removeprefix("To do:").strip()  # i18n: ok
+            else:
+                summary = brief(req.args, 48) or "{}"
             lines.append(
                 f"{index}. "
                 + t(
@@ -523,7 +692,7 @@ class _ChatMenu:
                     label=req.tool.name,
                     detail=t(RISK_LABELS.get(req.tool.risk, req.tool.risk)),
                 )
-                + f" — {brief(summary, 30)}"
+                + f" — {brief(summary, 48)}"
             )
         lines += [t("approvals.menu.replyNumber"), t("approvals.menu.batch.allowAll"), t("approvals.menu.batch.denyAll"), t("approvals.menu.batch.details")]
         return "\n".join(lines)

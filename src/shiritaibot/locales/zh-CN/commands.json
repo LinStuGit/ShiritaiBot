@@ -122,11 +122,19 @@
     "unavailable": "（当前不可用）",
     "saved": "\n已保存。模式从下一轮生效，工具权限立即应用。",
     "ownerOnly": "只有主人可以修改 Main 会话的模式和工具权限。",
-    "invalid": "工具、模式、预设或权限值无效。使用 /tools 查看工具。",
+    "invalid": "工具、分组、模式、预设或权限值无效。使用 /tools 查看分组。",
+    "unknownGroup": "未找到工具分组：{category}。使用 /tools 查看所有分组。",
+    "groupInherit": "跟随风险预设",
+    "groupHeader": "分组 {category} · {policy}",
+    "groupRow": "{category}（{count} 个工具）· {policy}",
+    "groupCustom": "，{count} 项单独覆写",
+    "groupUnavailable": "，{count} 项不可用",
+    "groupEmpty": "该分组当前没有已加载的工具。",
+    "groupHint": "\n查看分组详情：/tools 分组名；按组设置：/tools group 分组名 deny|manual|auto|allow|inherit",
     "chatHint": "\nChat 模式仅开放基础对话工具，扩展功能需切换为 Agent。",
     "summary": "当前会话：{session}\n模式：{mode}\n预设：{preset_name}（{risk_summary}）",
-    "description": "列出所有工具权限；/tools 工具名 deny|manual|auto|allow|inherit；/tools risk safe|normal|sensitive|dangerous 权限；/tools preset 预设",
-    "usage": "用法：/tools 工具名 deny|manual|auto|allow|inherit；/tools risk safe|normal|sensitive|dangerous deny|manual|auto|allow；/tools mode agent|chat；/tools preset strict|balanced|autonomous|full_access；/tools reset"
+    "description": "按分组查看工具权限；/tools 分组名 展开详情；/tools group 分组名 权限；/tools 工具名 权限；/tools preset 预设",
+    "usage": "用法：/tools [分组名]；/tools group 分组名 deny|manual|auto|allow|inherit；/tools 工具名 deny|manual|auto|allow|inherit；/tools risk safe|normal|sensitive|dangerous deny|manual|auto|allow；/tools mode agent|chat；/tools preset strict|balanced|autonomous|full_access；/tools reset"
   },
   "memory": {
     "title": "长期记忆：\n",
