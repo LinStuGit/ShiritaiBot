@@ -198,7 +198,7 @@ def approval_reply(text: str) -> re.Match | None:
         text,
         re.I | re.S,
     )  # i18n: ok
-    if match and match[3] and match[1].lower() in ALLOW_WORDS:
+    if match and (match[3] or "").strip() and match[1].lower() in ALLOW_WORDS:
         return None
     return match
 
@@ -528,6 +528,19 @@ class AdapterHub:
         self.tasks.clear()
         self.instances.clear()
 
+    def _match_approval(self, text: str, approver: Context) -> tuple[bool, str, str] | None:
+        """匹配审批回复并返回 (allow, key, feedback)；无待审批时不误吞不带 ID 的拒绝附言。"""
+        match = approval_reply(text)
+        if not match:
+            return None
+        allow = match[1].lower() in ALLOW_WORDS
+        key = match[2] or ""
+        feedback = "" if allow else (match[3] or "").strip()
+        has_pending = getattr(self.permissions, "has_pending", None)
+        if not key and feedback and callable(has_pending) and not has_pending(approver):
+            return None
+        return allow, key, feedback
+
     async def receive_qq_official(self, bot: QQOfficial, incoming: QQMessage) -> None:
         assert self.runtime is not None
         # Replies sent before the agent runs (approvals, plugin commands) use the chat's
@@ -568,35 +581,28 @@ class AdapterHub:
         if not text:
             return
         rest = settings.strip_wake_prefix(text)
+        anchor = ReplyAnchor(session, incoming.message_id, incoming.at + incoming.reply_limit[0])
+        ctx = Context(
+            session, user, owner=owner, group=group, memory_profile=profile, reply_anchor=anchor
+        )
         if rest != text and (
             rest.startswith("/")
             or rest.lower() in STOP_WORDS
-            or approval_reply(rest)
+            or (owner and self._match_approval(rest, ctx) is not None)
             or self.permissions.menu.accepts(session, rest)
         ):
             text = rest
         direct_command = group and not settings.group_command_require_wake and text.startswith("/")
         if group and not (wake or direct_command):
             return
-        anchor = ReplyAnchor(session, incoming.message_id, incoming.at + incoming.reply_limit[0])
-        ctx = Context(
-            session, user, owner=owner, group=group, memory_profile=profile, reply_anchor=anchor
-        )
         token = current_reply.set(anchor)
         try:
-            if owner and (reply := approval_reply(text)):
-                allow = reply[1].lower() in ALLOW_WORDS
-                feedback = "" if allow else (reply[3] or "").strip()
-                has_pending = getattr(self.permissions, "has_pending", None)
-                if not reply[2] and feedback and callable(has_pending) and not has_pending(ctx):
-                    reply = None
-            else:
-                reply = None
-            if owner and reply:
+            if owner and (matched := self._match_approval(text, ctx)) is not None:
+                allow, key, feedback = matched
                 try:
-                    if reply[2]:
+                    if key:
                         await self.permissions.resolve(
-                            reply[2], allow, approver=ctx, feedback=feedback
+                            key, allow, approver=ctx, feedback=feedback
                         )
                     else:
                         await self.permissions.resolve_latest(ctx, allow, feedback=feedback)
@@ -754,9 +760,11 @@ class AdapterHub:
 
         if observer := getattr(self.hooks, "watch_message", None):
             observer(message(not group or bool(mentioned or keyword)))
+        approver = Context(session, user, owner=True) if not group and user == cfg.owner_id else None
         if not group and settings.private_require_keyword and not keyword:
-            owner_reply = user == cfg.owner_id and (
-                approval_reply(text) or self.permissions.menu.accepts(session, text)
+            owner_reply = approver is not None and (
+                self._match_approval(text, approver) is not None
+                or self.permissions.menu.accepts(session, text)
             )
             if not (text.startswith("/") or text.lower() in STOP_WORDS or owner_reply):
                 bot.log.debug("adapters.log.noWakeWord", speaker)
@@ -793,28 +801,19 @@ class AdapterHub:
         if rest != text and (
             rest.startswith("/")
             or rest.lower() in STOP_WORDS
-            or approval_reply(rest)
+            or (approver is not None and self._match_approval(rest, approver) is not None)
             or self.permissions.menu.accepts(session, rest)
         ):
             text = rest
-        if not group and user == cfg.owner_id:
-            approver = Context(session, user, owner=True)
-            match = approval_reply(text)
-            if match:
-                allow = match[1].lower() in ALLOW_WORDS
-                feedback = "" if allow else (match[3] or "").strip()
-                has_pending = getattr(self.permissions, "has_pending", None)
-                if not match[2] and feedback and callable(has_pending) and not has_pending(approver):
-                    match = None
-            if match:
-                allow = match[1].lower() in ALLOW_WORDS
-                feedback = "" if allow else (match[3] or "").strip()
+        if approver is not None:
+            if (matched := self._match_approval(text, approver)) is not None:
+                allow, target_key, feedback = matched
                 try:
-                    if match[2]:
+                    if target_key:
                         await self.permissions.resolve(
-                            match[2], allow, approver=approver, feedback=feedback
+                            target_key, allow, approver=approver, feedback=feedback
                         )
-                        key, label = match[2], ""
+                        key, label = target_key, ""
                     else:
                         # 不带 id：作用于最新一条待审批，回复里说明处理的是哪条。
                         row = await self.permissions.resolve_latest(

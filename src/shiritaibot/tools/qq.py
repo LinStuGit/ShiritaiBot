@@ -22,7 +22,12 @@ from shiritaibot.adapters.onebot11 import (
     qq_download_url,
     segments,
 )
-from shiritaibot.auth.guards import SENSITIVE_DIRS, SENSITIVE_FILES, is_sensitive_path
+from shiritaibot.auth.guards import (
+    HOME_INTERNAL_DIRS,
+    SENSITIVE_FILES,
+    is_sensitive_path,
+)
+from shiritaibot.auth.guards import SENSITIVE_DIRS as SENSITIVE_DIRS
 from shiritaibot.config import is_feishu_session
 from shiritaibot.core import Context, PublicError, Tool
 from shiritaibot.core import session_dir as session_dir
@@ -170,14 +175,14 @@ async def download_qq_file(app, session: str, ref: str) -> dict:
 
 
 def is_sensitive(home: Path, path: Path) -> bool:
-    """True for framework-internal state/secrets under home or universal sensitive files."""
+    """判断路径是否指向数据目录内部敏感文件，或系统级敏感文件/目录。"""
     resolved_home = home.resolve()
     resolved_path = path.resolve()
     if resolved_path.is_relative_to(resolved_home):
         parts = resolved_path.relative_to(resolved_home).parts
         if parts and (
             (len(parts) == 1 and parts[0].casefold() in SENSITIVE_FILES)
-            or parts[0].casefold() in SENSITIVE_DIRS
+            or parts[0].casefold() in HOME_INTERNAL_DIRS
         ):
             return True
     return bool(is_sensitive_path(resolved_path))

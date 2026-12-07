@@ -22,6 +22,18 @@ STOP_WORDS = {"停", "取消", "stop", "cancel"}  # i18n: ok
 ALLOW_WORDS = {"同意", "approve"}  # i18n: ok
 
 
+def _match_approval(text: str) -> tuple[bool, str, str] | None:
+    """解析飞书审批回复，返回 (allow, key, feedback)；同意时不允许附带额外文本。"""
+    match = APPROVAL_REPLY.fullmatch(text)
+    if not match:
+        return None
+    allow = match[1].lower() in ALLOW_WORDS
+    extra = (match[3] or "").strip()
+    if allow and extra:
+        return None
+    return allow, match[2], "" if allow else extra
+
+
 class Feishu:
     """Application bot policy and lifecycle. The transport owns the official APIs."""
 
@@ -219,22 +231,18 @@ class Feishu:
             if rest != text and (
                 rest.startswith("/")
                 or rest.lower() in STOP_WORDS
-                or APPROVAL_REPLY.fullmatch(rest)
+                or _match_approval(rest) is not None
                 or self.permissions.menu.accepts(session, rest)
             ):
                 text = rest
-        if not group and (match := APPROVAL_REPLY.fullmatch(text)):
-            allow = match[1].lower() in ALLOW_WORDS
-            feedback = "" if allow else (match[3] or "").strip()
-            if not (allow and match[3]):
-                try:
-                    await self.permissions.resolve(
-                        match[2], allow, approver=ctx, feedback=feedback
-                    )
-                    await self.reply(session, t("adapters.feishu.approvalHandled"))
-                except PublicError as exc:
-                    await self.reply(session, str(exc))
-                return
+        if not group and (matched := _match_approval(text)) is not None:
+            allow, key, feedback = matched
+            try:
+                await self.permissions.resolve(key, allow, approver=ctx, feedback=feedback)
+                await self.reply(session, t("adapters.feishu.approvalHandled"))
+            except PublicError as exc:
+                await self.reply(session, str(exc))
+            return
         if not group and await self.permissions.menu.reply(session, text, approver=ctx):
             return
         if (

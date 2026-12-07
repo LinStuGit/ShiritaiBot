@@ -484,8 +484,9 @@ class _ChatMenu:
     async def _show_single(self, requests: list[Request]) -> None:
         req = requests[0]
         await self._await_reason(req)
-        if self.batch:
-            self.batch.shown = (req.key,)
+        if self.batch is None or req.key in self.batch.settled:
+            return
+        self.batch.shown = (req.key,)
         await self._send(self._single_text(req), prompt=True)
 
     async def _await_reason(self, req: Request) -> None:

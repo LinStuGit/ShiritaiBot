@@ -1,4 +1,4 @@
-"""Shared resource guards for sensitive files, data-home boundaries and shell commands."""
+"""敏感文件、数据目录边界与 shell 命令的统一权限守卫。"""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import os
 import re
 from pathlib import Path
 
-# Framework-internal files under the data home that must never be exposed.
+# 数据目录（app.home）下禁止外泄的框架内部文件
 SENSITIVE_FILES = frozenset(
     {
         "config.toml",
@@ -17,28 +17,29 @@ SENSITIVE_FILES = frozenset(
         "state.sqlite3-wal",
     }
 )
-# Framework-internal directories under the data home.
+# 数据目录下的框架内部目录
 SENSITIVE_DIRS = frozenset({"logs", "memory-profiles"})
 
-# Files and directories considered sensitive anywhere on the machine.
+# 机器任意位置都视为敏感的文件与目录
 UNIVERSAL_SENSITIVE_FILES = SENSITIVE_FILES | frozenset({".credentials", ".env"})
 UNIVERSAL_SENSITIVE_DIRS = frozenset({".git", ".ssh", ".aws", ".gnupg", ".kube"})
 HOME_INTERNAL_DIRS = SENSITIVE_DIRS | frozenset({"profiles"})
 
-# Workspace-relative protected path components (preserves strict workspace read/send policy).
+# workspace 相对路径保护名单（保持严格的读/发文件限制）
 WORKSPACE_PROTECTED_PARTS = UNIVERSAL_SENSITIVE_FILES | UNIVERSAL_SENSITIVE_DIRS | HOME_INTERNAL_DIRS
 
-# Credential-bearing files/paths that must always require explicit one-shot approval in shell.
+# 含凭据/状态的文件或目录特征；shell 命中时必须强制走单次人工审批
 SENSITIVE_FILE = re.compile(
     r"config\.toml|master\.key|web\.token|\.credentials|state\.sqlite3"
-    r"|memory-profiles[\\/]|profiles[\\/]|\.ssh[\\/]|\.aws[\\/]|\.gnupg[\\/]|\.kube[\\/]"
-    r"|(?:^|[\s/'\"\\])\.env(?:\.[^\s/'\"\\]+)?(?=$|[\s'\"])",
+    r"|profiles[\\/]"
+    r"|(?:^|[\s/'\"`\\=<(:|;&])(?:memory-profiles|\.ssh|\.aws|\.gnupg|\.kube)(?=$|[\\/\s'\"`|;&)])"
+    r"|(?:^|[\s/'\"`\\=<(:|;&])\.env(?:\.[^\s/'\"`\\;|&)]+)?(?=$|[\s'\"`\\;|&)])",
     re.I,
 )
 
 
 def _path_parts(path: Path) -> tuple[str, ...]:
-    """Return path components excluding the filesystem root/drive anchor."""
+    """返回去掉根目录/盘符锚点后的路径分段。"""
     parts = path.parts
     return parts[1:] if path.anchor and parts else parts
 
@@ -62,12 +63,12 @@ def _part_sensitive(part: str, protected: frozenset[str]) -> bool:
 
 
 def command_touches_sensitive(command: str) -> str:
-    """Return a guard code when a shell command references protected credential/state files."""
+    """检查 shell 命令是否触及受保护的凭据或状态文件，命中返回守卫码。"""
     return "sensitive_file" if SENSITIVE_FILE.search(command) else ""
 
 
 def is_sensitive_relative(relative: Path) -> str:
-    """Check a path relative to a workspace root against all protected names and patterns."""
+    """检查相对 workspace 的路径是否命中敏感文件/目录规则。"""
     if SENSITIVE_FILE.search(relative.as_posix() + "/"):
         return "sensitive_file"
     for part in _path_parts(relative):
@@ -82,30 +83,34 @@ def is_sensitive_path(
     home: Path | None = None,
     workspace: Path | None = None,
 ) -> str:
-    """Check an absolute or unresolved path against universal and ShiritaiBot data-home guards.
+    """检查路径是否触及通用敏感资源或数据目录边界。
 
-    Any path inside ``home`` outside the current ``workspace`` is rejected so that framework
-    state, credentials, logs, memory profiles and other sessions' workspaces stay isolated.
+    若提供 ``home``，其下除当前 ``workspace`` 之外的任何路径都会被拒绝，
+    避免框架配置、密钥、日志、记忆配置或其他会话 workspace 被跨界读取。
     """
-    if workspace is not None:
-        ws = workspace.resolve()
+    # 先对绝对路径做词法归约，防止未 resolve 的 `..` 绕过 workspace/home 边界判定
+    normalized = Path(os.path.normpath(path)) if path.is_absolute() else path
+    ws = workspace.expanduser().resolve() if workspace is not None else None
+    if ws is not None:
         try:
-            rel_ws = path.relative_to(ws)
+            rel_ws = normalized.relative_to(ws)
         except ValueError:
             rel_ws = None
         if rel_ws is not None and is_sensitive_relative(rel_ws):
             return "sensitive_file"
     if home is not None:
-        resolved_home = home.resolve()
+        resolved_home = home.expanduser().resolve()
         try:
-            rel_home = path.relative_to(resolved_home)
+            rel_home = normalized.relative_to(resolved_home)
         except ValueError:
             rel_home = None
         if rel_home is not None:
-            if workspace is None or not path.is_relative_to(workspace.resolve()):
+            if ws is None or not normalized.is_relative_to(ws):
                 return "data_home"
     universal = UNIVERSAL_SENSITIVE_FILES | UNIVERSAL_SENSITIVE_DIRS
-    for part in _path_parts(path):
-        if _part_sensitive(part, universal):
-            return "sensitive_file"
+    # 同时扫描原始路径与归约后路径，拦截类似 `.ssh/../foo` 的写法
+    for candidate in (path, normalized):
+        for part in _path_parts(candidate):
+            if _part_sensitive(part, universal):
+                return "sensitive_file"
     return ""

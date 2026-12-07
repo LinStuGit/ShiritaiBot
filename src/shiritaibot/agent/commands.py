@@ -421,10 +421,12 @@ async def command(runtime, ctx, text):
                     + t("commands.grants.revokeHint")
                 )
         elif name in {"approve", "deny"}:
-            if not argument:
+            parts = argument.strip().split(None, 1)
+            if not parts:
                 raise PublicError("commands.approve.usage", name=name)
-            key, _, feedback = argument.strip().partition(" ")
-            if name == "approve" and feedback.strip():
+            key = parts[0]
+            feedback = parts[1].strip() if len(parts) > 1 else ""
+            if name == "approve" and feedback:
                 raise PublicError("commands.approve.usage", name=name)
             await runtime.registry.permissions.resolve(
                 key,
