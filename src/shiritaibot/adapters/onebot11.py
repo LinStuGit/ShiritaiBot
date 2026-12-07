@@ -18,8 +18,16 @@ from websockets.exceptions import ConnectionClosed, WebSocketException
 
 from shiritaibot.adapters.feishu import Feishu
 from shiritaibot.adapters.feishu_transport import FeishuSendError
-from shiritaibot.adapters.qq_official import QQMessage, QQOfficial, QQOfficialSendError
-from shiritaibot.agent.commands import builtin_slash
+from shiritaibot.adapters.qq_official import (
+    OPEN_ID,
+    PASSIVE_LIMIT_CODE,
+    QQ_TEXT_LIMIT,
+    QQMessage,
+    QQOfficial,
+    QQOfficialSendError,
+    QQReplyStream,
+)
+from shiritaibot.agent.commands import builtin_slash, identity_text
 from shiritaibot.api.event import MessageEvent
 from shiritaibot.config import is_feishu_session, is_qq_official_session
 from shiritaibot.core import (
@@ -472,7 +480,8 @@ class AdapterHub:
         self.permissions: ApprovalPort | None = None
         # Friend / group requests become events so PE decides whether to tell the owner.
         self.emit: Callable[[ExternalEvent], Awaitable[str]] | None = None
-        self.on_group_join: Callable[[OneBot, str], Awaitable[None]] | None = None
+        self.on_group_join: Callable[[OneBot | QQOfficial, str], Awaitable[None]] | None = None
+        self.qq_reply_lock = asyncio.Lock()
         # shiritaibot.meme.MemeManager: collects group stickers, turns markers into stickers.
         self.memes: Any = None
         # shiritaibot.plugin.core.hooks.HookBus: plugin commands, listeners and send hooks.
@@ -504,7 +513,7 @@ class AdapterHub:
             elif cfg.type == "qq_official":
                 logger = get_logger(cfg.id)
                 logger.log("adapters.log.qqOfficialStart")
-                bot = QQOfficial(cfg, self.vault, self.receive_qq_official, logger)
+                bot = QQOfficial(cfg, self.vault, self.receive_qq_official, logger, self.qq_lifecycle)
             else:
                 get_logger(cfg.id).log(Text("adapters.log.oneBotStart", url=cfg.url))
                 bot = OneBot(cfg, self.vault, self.store, self.receive)
@@ -555,35 +564,68 @@ class AdapterHub:
         cfg, settings = bot.config, self.config.value
         group, target, user = incoming.group, incoming.target, incoming.user
         session = cfg.session(target, group=group)
+        if user in cfg.ignore_users:
+            return
+        dedup = f"qqofficial:{cfg.app_id}:{incoming.message_id}"
+        await self.observe_qq_chat(bot, session, incoming.name if not group else "", full=incoming.full_group)
+        anchor = ReplyAnchor(session, incoming.message_id, incoming.at + incoming.reply_limit[0])
+        if settings.strip_wake_prefix(incoming.text).strip().lower() == "/id":
+            if not await self.store.execute(
+                "INSERT OR IGNORE INTO seen_messages VALUES(?,?)", (dedup, now().timestamp())
+            ):
+                return
+            token = current_reply.set(anchor)
+            try:
+                await self._enqueue(session, identity_text(user, session), qq_id_reply=True)
+            finally:
+                current_reply.reset(token)
+            return
         if not settings.active_qq_official_session(session):
             field = t("adapters.field.groupOpenId") if group else t("adapters.field.userOpenId")
             bot.log.debug(Text("adapters.log.ignoredOfficial", field=field, target=target))
             return
-        if user in cfg.ignore_users:
-            return
-        dedup = f"qqofficial:{cfg.app_id}:{incoming.message_id}"
         if not await self.store.execute(
             "INSERT OR IGNORE INTO seen_messages VALUES(?,?)", (dedup, now().timestamp())
         ):
             return
-        if observer := getattr(self.hooks, "watch_message", None):
-            observer(MessageEvent(session, incoming.text, user, platform="qq_official", adapter=cfg.id,
-                                  group_id=target if group else "", message_id=incoming.message_id))
         text = incoming.text
         owner = not group and user == cfg.owner_id
         keyword = settings.matches_wake_keyword(text)
         wake = incoming.mentioned or keyword
         profile = settings.session_memory(session)
-        if group and settings.group_context.enabled and text:
+        flow = (
+            self.heartflow if group and settings.group_context.enabled
+            and settings.group_context.interject_mode == "heartflow" else None
+        )
+        arrival = flow.arrival(session, wake=wake) if flow else None
+        parts = list(incoming.parts)
+        if group and self.memes is not None:
+            self.memes.hooker.observe(session, parts)
+        attachments = []
+        for part in parts:
+            if part["type"] == "text":
+                continue
+            data = part["data"]
+            if data.get("url"):
+                ref = await file_ref(self.store, cfg.id, target if group else "", data, session)
+                marker = "imageRef" if part["type"] == "image" else "fileRef"
+                attachments.append(t(f"markers.{marker}", ref=ref, name=data.get("name") or part["type"]))
+            else:
+                attachments.append(t("markers.attachment"))
+        summary = "\n".join(filter(None, [text, *attachments]))
+        speaker = incoming.name or user
+        if group and settings.group_context.enabled and summary:
             await self.store.record_group(
-                session, dedup, user, user, text, wake, memory_profile=profile
+                session, dedup, user, speaker, summary, wake, memory_profile=profile
             )
-        if not text:
+        if not summary:
             return
         rest = settings.strip_wake_prefix(text)
         anchor = ReplyAnchor(session, incoming.message_id, incoming.at + incoming.reply_limit[0])
         ctx = Context(
-            session, user, owner=owner, group=group, memory_profile=profile, reply_anchor=anchor
+            session, user, "agent" if owner else "chat", owner=owner, group=group,
+            memory_profile=profile, reply_anchor=anchor, actor_name=incoming.name,
+            group_wake=flow.wake(session) if flow and wake else "",
         )
         if rest != text and (
             rest.startswith("/")
@@ -592,8 +634,21 @@ class AdapterHub:
             or self.permissions.menu.accepts(session, rest)
         ):
             text = rest
-        direct_command = group and not settings.group_command_require_wake and text.startswith("/")
+        direct_command = group and not wake and not settings.group_command_require_wake and text.startswith("/")
+        event = MessageEvent(
+            session, text or summary, user, sender_name=incoming.name, platform="qq_official",
+            adapter=cfg.id, group_id=target if group else "", message_id=incoming.message_id,
+            is_owner=owner, is_wake=not group or wake or direct_command, segments=parts, raw=incoming.raw,
+        )
+        if observer := getattr(self.hooks, "watch_message", None):
+            observer(event)
         if group and not (wake or direct_command):
+            if text.startswith("/") or (self.hooks is not None and await self.hooks.dispatch(event)):
+                return
+            if flow and arrival is not None:
+                flow.message(session, arrival, user, speaker, summary)
+            else:
+                await self.maybe_interject(bot, session, user, speaker, summary)
             return
         token = current_reply.set(anchor)
         try:
@@ -620,18 +675,6 @@ class AdapterHub:
                 and not (text.startswith("/") or text.lower() in STOP_WORDS)
             ):
                 return
-            event = MessageEvent(
-                session,
-                text,
-                user,
-                platform="qq_official",
-                adapter=cfg.id,
-                group_id=target if group else "",
-                message_id=incoming.message_id,
-                is_owner=owner,
-                is_wake=not group or wake or direct_command,
-                raw=incoming.raw,
-            )
             if group and not wake:
                 if self.hooks is not None and await self.hooks.dispatch_command(event):
                     return
@@ -639,9 +682,88 @@ class AdapterHub:
                     return
             elif self.hooks is not None and await self.hooks.dispatch(event):
                 return
-            await self.runtime.submit(ctx, text)
+            if not group and cfg.qq_input_notify and not text.startswith("/") and text.lower() not in STOP_WORDS:
+                sequence = await self.reserve_qq_reply(bot, "private", anchor)
+                if sequence:
+                    try:
+                        await bot.send("private", target, {
+                            "msg_type": 6, "input_notify": {"input_type": 1, "input_second": 60},
+                        }, anchor.message_id, sequence)
+                    except PublicError as exc:
+                        bot.log.debug(describe_error(exc))
+            await self.runtime.submit(ctx, "\n".join(filter(None, [text, *attachments])))
         finally:
             current_reply.reset(token)
+
+    async def observe_qq_chat(
+        self, bot: QQOfficial, session: str, name: str = "", *, full: bool = False
+    ) -> None:
+        row = await self.store.get("qq_official_chat", session) or {}
+        updates = {"present": True}
+        if name:
+            updates["name"] = name
+        if full:
+            updates["full_messages"] = True
+        if any(row.get(key) != value for key, value in updates.items()):
+            await self.store.put("qq_official_chat", session, {**row, **updates}, bot.config.id)
+
+    async def qq_group_name(self, bot: QQOfficial, session: str, target: str) -> None:
+        row = await self.store.get("qq_official_chat", session) or {}
+        if row.get("group_info_checked"):
+            return
+        row["group_info_checked"] = True
+        try:
+            info = await bot.request("GET", bot.destination("group", target) + "/info")
+        except PublicError:
+            pass
+        else:
+            if isinstance(name := info.get("group_name"), str) and name:
+                row["name"] = name[:200]
+        await self.store.put("qq_official_chat", session, row, bot.config.id)
+
+    async def qq_lifecycle(self, bot: QQOfficial, event: str, data: dict) -> None:
+        group = event.startswith("GROUP_")
+        target = data.get("group_openid" if group else "openid")
+        if not isinstance(target, str) or not OPEN_ID.fullmatch(target):
+            return
+        cfg = bot.config
+        session = cfg.session(target, group=group)
+        if event == "GROUP_JOIN_REQUEST":
+            member, request_id = data.get("member_openid"), data.get("join_request_id")
+            if (
+                not cfg.qq_group_management or target not in cfg.groups
+                or not isinstance(member, str) or not OPEN_ID.fullmatch(member)
+                or not isinstance(request_id, str) or not request_id or data.get("auto_approved")
+            ):
+                return
+            verify = data.get("verify_info")
+            comment = verify.get("verify_message", "") if isinstance(verify, dict) else ""
+            await self.store.insert("qq_request", fingerprint([session, request_id])[:16], {
+                "adapter": cfg.id, "app_id": cfg.app_id, "kind": "group", "sub_type": "add",
+                "user_id": member, "group_id": target, "flag": request_id,
+                "comment": str(comment)[:500], "status": "pending", "at": now().isoformat(),
+            })
+            return
+        row = await self.store.get("qq_official_chat", session) or {}
+        stamp = data.get("timestamp")
+        if type(stamp) is not int:
+            stamp = int(now().timestamp())
+        field = "push" if "_MSG_" in event else "membership"
+        if stamp < row.get(field + "_at", 0):
+            return
+        row[field + "_at"] = stamp
+        if field == "push":
+            row["active_messages"] = event.endswith("_RECEIVE")
+        else:
+            row["present"] = event in {"FRIEND_ADD", "GROUP_ADD_ROBOT"}
+            if not row["present"]:
+                row.pop("full_messages", None)
+                row.pop("group_info_checked", None)
+        await self.store.put("qq_official_chat", session, row, cfg.id)
+        if event == "GROUP_ADD_ROBOT" and cfg.auto_enable_new_groups and self.on_group_join:
+            await self.on_group_join(bot, target)
+        if event == "GROUP_ADD_ROBOT":
+            await self.qq_group_name(bot, session, target)
 
     async def receive(self, bot: OneBot, event: dict) -> None:
         if event.get("post_type") == "notice":
@@ -679,6 +801,15 @@ class AdapterHub:
         target = str(event.get("group_id")) if group else user
         sender = event.get("sender") or {}
         speaker = f"{sender.get('card') or sender.get('nickname') or user}({user})"
+        session = onebot_session(cfg.id, event)
+        parts = segments(event.get("message", []))
+        text = "".join(
+            str(s.get("data", {}).get("text", "")) for s in parts if s.get("type") == "text"
+        ).strip()
+        mentioned = mentions_bot(parts, bot.self_id)
+        if text.lower() == "/id" and (not group or mentioned or target in cfg.groups):
+            await self.enqueue(session, identity_text(user, session), decorate=False)
+            return
         if (
             not group
             and user != cfg.owner_id
@@ -687,12 +818,6 @@ class AdapterHub:
         ):
             bot.log.debug("adapters.log.ignoredStranger", speaker)
             return
-        session = onebot_session(cfg.id, event)
-        parts = segments(event.get("message", []))
-        text = "".join(
-            str(s.get("data", {}).get("text", "")) for s in parts if s.get("type") == "text"
-        ).strip()
-        mentioned = mentions_bot(parts, bot.self_id)
         if group and target not in cfg.groups:
             if mentioned and text.startswith("/"):
                 bot.log.log(Text("adapters.log.disabledGroupCommand", target=target))
@@ -877,7 +1002,7 @@ class AdapterHub:
             )
 
     async def maybe_interject(
-        self, bot: OneBot, session: str, user: str, speaker: str, text: str
+        self, bot: OneBot | QQOfficial, session: str, user: str, speaker: str, text: str
     ) -> None:
         """Occasionally let the Bot read untriggered group chatter and chime in."""
         # Imported lazily: proactive -> memory -> agent would cycle at module load.
@@ -1021,6 +1146,7 @@ class AdapterHub:
         observation: Observation | None = None,
         group_wake: str = "",
         image: bytes | None = None,
+        qq_id_reply: bool = False,
     ) -> None:
         injector = self.memes.injector if self.memes is not None else None
         if session.startswith(("web:", "background:")):
@@ -1028,10 +1154,12 @@ class AdapterHub:
                 text = injector.plain(text)
             await self.store.put("reply", uid(), {"text": text, "at": now().isoformat()}, session)
             return
-        text = clean_outbound(text)
         official = is_qq_official_session(session)
         feishu = is_feishu_session(session)
-        if (official or feishu) and injector is not None:
+        binding = self.config.value.active_qq_official_session(session) if official else None
+        if not (binding and binding.qq_markdown and session.startswith("private:") and not approval_batch):
+            text = clean_outbound(text)
+        if feishu and injector is not None:
             text = injector.plain(text)
             injector = None
         # <meme> markers become their own sticker messages, splitting the text around them.
@@ -1044,10 +1172,10 @@ class AdapterHub:
         }
         if official:
             anchor = current_reply.get()
-            if anchor is None or anchor.session != session:
-                get_logger(session.split(":")[1]).warning("adapters.log.officialNoInbound")
-                return
-            delivery.update(qq_reply_to=anchor.message_id, expires=anchor.expires)
+            if anchor is not None and anchor.session == session:
+                delivery.update(qq_reply_to=anchor.message_id, qq_reply_expires=anchor.expires)
+            if qq_id_reply and anchor is not None and anchor.session == session:
+                delivery.update(qq_id_reply=True, expires=anchor.expires)
         if approval_batch:
             delivery["approval_batch"] = approval_batch
         if group_wake:
@@ -1079,7 +1207,7 @@ class AdapterHub:
             > cfg.onebot_forward_threshold
         )
         rows = []
-        chunk = 600 if official else 3500
+        chunk = QQ_TEXT_LIMIT if official else 3500
         for piece in pieces:
             if not isinstance(piece, str):
                 rows.append({"text": MemeInjector.label(piece), "meme": piece["id"]})
@@ -1149,7 +1277,8 @@ class AdapterHub:
                 ) != self.config.value.session_memory(row["scope"]):
                     row["status"] = "failed"
                 elif is_qq_official_session(row["scope"]) and (
-                    not self.config.value.active_qq_official_session(row["scope"])
+                    not row.get("qq_id_reply")
+                    and not self.config.value.active_qq_official_session(row["scope"])
                     or bot is not None
                     and not isinstance(bot, QQOfficial)
                 ):
@@ -1163,6 +1292,8 @@ class AdapterHub:
                 elif not bot or bot.status != "connected":
                     continue
                 elif isinstance(bot, QQOfficial):
+                    if row.get("retry_at", 0) > now().timestamp():
+                        continue
                     await self.flush_qq_official(bot, row, kind, target.rpartition("/")[2])
                     continue
                 elif isinstance(bot, Feishu):
@@ -1231,22 +1362,7 @@ class AdapterHub:
             row.update(status="sent", receipt=receipt)
             row.pop("image", None)
             await self.store.put("outbox", row["id"], row, row["scope"])
-            if row.get("group_wake") and self.heartflow:
-                self.heartflow.passive_sent(row["scope"], row["group_wake"], row["text"])
-            if row.get("heartflow"):
-                try:
-                    await self.store.append(
-                        row["scope"],
-                        row["heartflow"],
-                        {
-                            "role": "assistant",
-                            "content": row["text"],
-                            "_speaker": self.config.value.assistant_name,
-                        },
-                        memory_profile=row["memory_profile"],
-                    )
-                except Exception as exc:
-                    bot.log.warning(Text("adapters.log.interjectHistoryFailed", name=describe_error(exc)), where)
+            await self.record_heartflow_delivery(bot, row, where)
             bot.log.debug(Text("adapters.log.sent", brief=brief(row['text'], 80)), where)
             await self.record_sent_group(
                 bot.self_id, row, kind, enabled=self.config.value.group_context.enabled
@@ -1255,30 +1371,120 @@ class AdapterHub:
             self.heartflow.settled(row["scope"], row)
         await asyncio.sleep(0.7)
 
+    async def record_heartflow_delivery(self, bot: OneBot | QQOfficial, row: dict, where: str) -> None:
+        if row.get("group_wake") and self.heartflow:
+            self.heartflow.passive_sent(row["scope"], row["group_wake"], row["text"])
+        if row.get("heartflow"):
+            try:
+                await self.store.append(
+                    row["scope"], row["heartflow"],
+                    {"role": "assistant", "content": row["text"], "_speaker": self.config.value.assistant_name},
+                    memory_profile=row["memory_profile"],
+                )
+            except Exception as exc:
+                bot.log.warning(Text("adapters.log.interjectHistoryFailed", name=describe_error(exc)), where)
+
+    async def reserve_qq_reply(self, bot: QQOfficial, kind: str, anchor: ReplyAnchor) -> int:
+        async with self.qq_reply_lock:
+            if not anchor.message_id or anchor.expires <= now().timestamp():
+                return 0
+            key = fingerprint([bot.config.app_id, anchor.message_id])
+            row = await self.store.get("qq_official_reply", key) or {"sequence": 0}
+            limit = bot.config.qq_group_reply_limit if kind == "group" else 4
+            if row["sequence"] >= limit:
+                return 0
+            seq = row["sequence"] + 1
+            await self.store.put("qq_official_reply", key, {"sequence": seq, "expires": anchor.expires})
+            return seq
+
+    async def open_qq_stream(self, ctx: Context) -> QQReplyStream | None:
+        cfg = self.config.value.active_qq_official_session(ctx.session)
+        if not cfg or not cfg.qq_stream or ctx.group or ctx.reply_anchor is None:
+            return None
+        if self.hooks is not None and self.hooks.has("decorating_result"):
+            return None
+        bot = self.instances.get(cfg.id)
+        if not isinstance(bot, QQOfficial) or bot.status != "connected":
+            return None
+        anchor = ctx.reply_anchor
+        target = ctx.session.rsplit("/", 1)[-1]
+        return QQReplyStream(
+            bot, target, anchor.message_id, lambda: self.reserve_qq_reply(bot, "private", anchor)
+        )
+
+    async def close_qq_stream(self, session: str, stream: QQReplyStream, final: str) -> str:
+        remaining = await stream.finish(final)
+        if stream.stream_id:
+            await self.record_qq_receipt(session, {"message_id": stream.stream_id})
+            if self.hooks is not None and stream.sent:
+                self.hooks.sent(session, stream.sent)
+        return remaining
+
+    async def send_qq(
+        self, bot: QQOfficial, session: str, kind: str, target: str, deliver,
+        anchor: ReplyAnchor | None, *, passive_only: bool = False,
+    ) -> dict:
+        if anchor is not None and anchor.session == session:
+            if sequence := await self.reserve_qq_reply(bot, kind, anchor):
+                try:
+                    return await deliver(anchor.message_id, sequence)
+                except QQOfficialSendError as exc:
+                    if exc.uncertain or exc.code != PASSIVE_LIMIT_CODE:
+                        raise
+                    async with self.qq_reply_lock:
+                        key = fingerprint([bot.config.app_id, anchor.message_id])
+                        await self.store.put("qq_official_reply", key, {"sequence": 50, "expires": anchor.expires})
+        if passive_only:
+            raise PublicError("adapters.log.officialNoId")
+        row = await self.store.get("qq_official_chat", session) or {}
+        if row.get("active_messages") is False or row.get("present") is False:
+            raise PublicError("adapters.qqOfficial.activeDisabled")
+        return await deliver("", 0)
+
+    async def record_qq_receipt(self, session: str, receipt: dict) -> None:
+        key = fingerprint([session, receipt["message_id"]])
+        await self.store.put("qq_official_sent", key, {"expires": now().timestamp() + 120}, session)
+
+    async def known_qq_receipt(self, session: str, message_id: str) -> bool:
+        row = await self.store.get("qq_official_sent", fingerprint([session, message_id]))
+        return bool(row and row["expires"] > now().timestamp())
+
     async def flush_qq_official(self, bot: QQOfficial, row: dict, kind: str, target: str) -> None:
-        message_id = row.get("qq_reply_to")
-        # Reserve a sequence before POST. QQ deduplicates on (msg_id, msg_seq).
-        key = fingerprint([bot.config.app_id, message_id])
-        seq = await self.store.get("qq_official_reply", key) or {"sequence": 0}
-        limit = 5 if kind == "group" else 4
-        if not message_id or seq["sequence"] >= limit:
-            row["status"] = "failed"
-            bot.log.warning("adapters.log.officialNoId", row["scope"])
-            await self.store.put("outbox", row["id"], row, row["scope"])
-            return
-        seq.update(sequence=seq["sequence"] + 1, expires=row["expires"])
-        await self.store.put("qq_official_reply", key, seq)
         row["status"] = "uncertain"
         await self.store.put("outbox", row["id"], row, row["scope"])
         try:
-            if image := row.get("image"):
-                receipt = await bot.send_image(kind, target, image, message_id, seq["sequence"])
-            else:
-                receipt = await bot.send_text(kind, target, row["text"], message_id, seq["sequence"])
+            if row["scope"] != bot.config.session(target, group=kind == "group"):
+                raise PublicError("adapters.log.invalidTarget")
+            image = base64.b64decode(row["image"]) if row.get("image") else None
+            if row.get("meme"):
+                image = await self.memes.core.image(row["meme"]) if self.memes is not None else None
+                if not image:
+                    raise PublicError("adapters.log.memeDeleted", meme=row["meme"])
+            media = None
+
+            async def deliver(message_id: str, sequence: int) -> dict:
+                nonlocal media
+                if image is not None:
+                    if media is None:
+                        media = await bot.upload(kind, target, 1, image)
+                    return await bot.send(kind, target, media, message_id, sequence)
+                return await bot.send_text(
+                    kind, target, row["text"], message_id, sequence,
+                    markdown=bot.config.qq_markdown and not row.get("qq_id_reply") and not row.get("approval_batch"),
+                )
+
+            anchor = ReplyAnchor(row["scope"], row["qq_reply_to"], row.get("qq_reply_expires", row["expires"])) if row.get("qq_reply_to") else None
+            receipt = await self.send_qq(
+                bot, row["scope"], kind, target, deliver, anchor, passive_only=bool(row.get("qq_id_reply")),
+            )
         except PublicError as exc:
-            if not isinstance(exc, QQOfficialSendError) or not exc.uncertain:
+            if isinstance(exc, QQOfficialSendError) and (
+                exc.status == 429 or exc.code == 40034100
+            ) and not exc.uncertain:
+                row.update(status="pending", retry_at=now().timestamp() + 60)
+            elif not isinstance(exc, QQOfficialSendError) or not exc.uncertain:
                 row["status"] = "failed"
-                await self.store.put("outbox", row["id"], row, row["scope"])
+            await self.store.put("outbox", row["id"], row, row["scope"])
             bot.log.warning(Text("adapters.log.officialFailed", exc=describe_error(exc)), row["scope"])
         except Exception as exc:
             bot.log.warning(Text("adapters.log.officialUnconfirmed", name=describe_error(exc)), row["scope"])
@@ -1286,9 +1492,14 @@ class AdapterHub:
             row.update(status="sent", receipt=receipt)
             row.pop("image", None)
             await self.store.put("outbox", row["id"], row, row["scope"])
-            await self.record_sent_group(
-                bot.self_id, row, kind, enabled=self.config.value.group_context.enabled
-            )
+            if not row.get("qq_id_reply"):
+                await self.record_qq_receipt(row["scope"], receipt)
+                await self.record_heartflow_delivery(bot, row, row["scope"])
+                await self.record_sent_group(
+                    bot.self_id, row, kind, enabled=self.config.value.group_context.enabled
+                )
+        if row.get("heartflow") and self.heartflow and row["status"] != "pending":
+            self.heartflow.settled(row["scope"], row)
         await asyncio.sleep(0.7)
 
     async def record_sent_group(self, sender: str, row: dict, kind: str, *, enabled: bool) -> None:

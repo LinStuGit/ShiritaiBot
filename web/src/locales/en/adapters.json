@@ -30,5 +30,17 @@
     "type": "Adapter type",
     "title": "Add a bot"
   },
-  "cancel": "Cancel"
+  "cancel": "Cancel",
+  "qqSetup": {
+    "create": "Open QQ’s QR setup page",
+    "findId": "Send /id in a private chat or mention the bot with /id in a group to see the OpenIDs.",
+    "knownChats": "Discovered QQ chats",
+    "group": "Group",
+    "private": "Private",
+    "left": "Left or removed",
+    "pushDisabled": "Proactive messages disabled",
+    "pushEnabled": "Proactive messages enabled",
+    "pushUnknown": "Proactive message status unknown",
+    "fullMessages": "Full group events received"
+  }
 }

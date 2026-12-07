@@ -7,7 +7,7 @@ import {
   SettingsCollection,
   useInstanceDraft,
 } from "../../../ui/SettingsCollection";
-import { SettingRow, Switch } from "../../../ui/workspace";
+import { Switch } from "../../../ui/workspace";
 import { SettingsFields } from "../SettingsFields";
 import { createAdapter, adapterFields } from "../../../config/schema";
 import { ChannelRegistration } from "./ChannelRegistration";
@@ -17,6 +17,7 @@ import { useWorkspaceDraft } from "../../../providers/ConfigDraftProvider";
 import type { ConfigPageProps } from "../../../pages/common";
 import type { AdapterConfig } from "../../../api/types";
 import { channelStatus, sameApp, sameConnection } from "./channelStatus";
+import { QQOfficialSetup, updateAdapterCredentials } from "./QQOfficialSetup";
 
 export function ChannelSettings({
   config,
@@ -128,15 +129,7 @@ export function ChannelSettings({
     sameConnection(item, savedAdapter) &&
     health.data?.adapter_diagnostics?.[item.id];
   function update(next: AdapterConfig) {
-    if (
-      editor &&
-      next.app_secret &&
-      (next.app_id !== editor.app_id ||
-        next.domain !== editor.domain ||
-        next.type !== editor.type)
-    )
-      next = { ...next, app_secret: "" };
-    selection.edit(next);
+    selection.edit(updateAdapterCredentials(next, editor));
   }
   return (
     <>
@@ -179,9 +172,11 @@ export function ChannelSettings({
                 onChange={update}
               />
               {editor.type === "qq_official" && (
-                <SettingRow label={t("callbackPath")} wide>
-                  <code>/api/adapters/qq-official/{editor.id}/callback</code>
-                </SettingRow>
+                <QQOfficialSetup
+                  item={editor}
+                  client={client}
+                  saved={sameApp(editor, savedAdapter)}
+                />
               )}
             </div>
             {diagnostic && <p role="status">{diagnostic}</p>}

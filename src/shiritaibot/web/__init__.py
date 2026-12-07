@@ -542,7 +542,7 @@ def create_app(
     @api.post("/api/adapters/qq-official/{adapter_id}/callback")
     async def qq_official_callback(adapter_id: str, request: Request):
         bot = runtime.adapters.instances.get(adapter_id)
-        if not isinstance(bot, QQOfficial):
+        if not isinstance(bot, QQOfficial) or bot.config.qq_transport != "webhook":
             raise HTTPException(404, t("web.qqOfficialMissing"))
         body = bytearray()
         async for chunk in request.stream():
@@ -736,7 +736,7 @@ def create_app(
         instances = runtime.adapters.instances
         bots = [(bot, bot.self_id) for bot in instances.values() if isinstance(bot, OneBot)]
         directories = await asyncio.gather(*(bot.group_names() for bot, _ in bots))
-        return [
+        result = [
             {
                 "id": bot.config.session(group_id, group=True),
                 "name": name,
@@ -745,6 +745,39 @@ def create_app(
             for (bot, account), groups in zip(bots, directories, strict=True)
             if instances.get(bot.config.id) is bot and bot.self_id == account
             for group_id, name in groups.items()
+        ]
+        for adapter in runtime.config.value.adapters:
+            if adapter.enabled and adapter.type == "qq_official":
+                prefix = adapter.session("", group=True)
+                result.extend(
+                    {
+                        "id": row["id"],
+                        "name": row.get("name") or row["id"].removeprefix(prefix),
+                        "enabled": row["id"].removeprefix(prefix) in adapter.groups,
+                    }
+                    for row in await runtime.store.list("qq_official_chat", adapter.id)
+                    if row["id"].startswith(prefix) and row.get("present", True)
+                )
+        return result
+
+    @api.get("/api/adapters/qq-official/{adapter_id}/chats", dependencies=protected)
+    async def qq_official_chats(adapter_id: str):
+        adapter = next(
+            (item for item in runtime.config.value.adapters if item.id == adapter_id and item.type == "qq_official"),
+            None,
+        )
+        if adapter is None:
+            raise HTTPException(404, t("web.qqOfficialMissing"))
+        prefixes = (adapter.session(""), adapter.session("", group=True))
+        return [
+            {
+                "session": row["id"], "name": row.get("name", ""),
+                "present": row.get("present"),
+                "active_messages": row.get("active_messages"),
+                "full_messages": row.get("full_messages"),
+            }
+            for row in await runtime.store.list("qq_official_chat", adapter.id, limit=50)
+            if row["id"].startswith(prefixes)
         ]
 
     @api.get("/api/web-chats/{session}/workspace", dependencies=protected)

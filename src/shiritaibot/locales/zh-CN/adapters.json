@@ -11,7 +11,7 @@
     "friendsFailed": "获取好友列表失败，沿用缓存判断",
     "invalidTarget": "无效的 OneBot 目标，已跳过",
     "officialFailed": "QQ 官方回复未成功（{exc}）",
-    "qqOfficialStart": "启动 QQ 官方机器人 Webhook",
+    "qqOfficialStart": "启动 QQ 官方机器人",
     "ignoredGroup": "忽略未启用群 {target} 的消息",
     "groupAutoEnabled": "机器人已加入群 {target}，已自动添加到启用的群号",
     "disabledGroupCommand": "群 {target} 未列入本实例的「启用的群号」，已忽略 @ 机器人的指令",
@@ -113,7 +113,12 @@
       "messageFailed": "处理 QQ 官方机器人消息失败（{name}）"
     },
     "notReady": "QQ 官方机器人尚未配置 App Secret 或连接未就绪",
-    "tokenFailed": "QQ 官方机器人访问凭证获取失败（HTTP {status_code}）"
+    "tokenFailed": "QQ 官方机器人访问凭证获取失败（HTTP {status_code}）",
+    "gatewayClosed": "QQ Gateway 断开，关闭码 {code}",
+    "gatewayFailed": "QQ Gateway 连接失败或握手超时",
+    "gatewayBacklog": "QQ 事件队列已满，将重连补收事件",
+    "activeDisabled": "此会话当前无法接收主动消息",
+    "invalidUpload": "QQ 分片上传失败"
   },
   "qr": {
     "log": {

@@ -759,27 +759,9 @@ class Permissions:
 
     def approval_target(self, ctx: Context | None = None) -> str:
         settings = self.config.value
-        if ctx is not None:
-            caps = self.caps(ctx.session)
-            if not caps.cross_session_review:
-                if (
-                    caps.inline_menu
-                    and ctx.owner
-                    and not ctx.group
-                    and not ctx.background
-                    and settings.adapter_context_valid(ctx)
-                ):
-                    return ctx.session
-                # 隔离渠道（如飞书、QQ 官方）非主人私聊不弹 IM 菜单，留给 WebUI 处理。
-                return ""
-        return next(
-            (
-                adapter.owner_session()
-                for adapter in settings.adapters
-                if adapter.type == "onebot11" and adapter.enabled and adapter.owner_id
-            ),
-            "web:owner",
-        )
+        if ctx is not None and not self.caps(ctx.session).cross_session_review:
+            return settings.isolated_approval_target(ctx)
+        return settings.owner_notification_session()
 
     def approval_target_current(self, target: str) -> bool:
         if not self.caps(target).cross_session_review:
@@ -793,7 +775,7 @@ class Permissions:
             return False
         approver_caps = self.caps(approver.session)
         if not approver_caps.cross_session_review:
-            return scope == approver.session and self.config.value.adapter_context_valid(approver)
+            return self.config.value.can_isolated_approver_review(scope, approver)
         return approver_caps.can_review_isolated or self.caps(scope).cross_session_review
 
     def is_waiting(self, row: dict | None) -> bool:

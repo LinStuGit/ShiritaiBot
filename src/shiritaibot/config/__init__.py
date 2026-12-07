@@ -230,6 +230,12 @@ class AdapterConfig(Instance):
     auto_start_after: int = Field(default=60, ge=5, le=3600)
     app_id: str = Field(default="", max_length=64)
     qq_sandbox: bool = False
+    qq_transport: Literal["websocket", "webhook"] = "websocket"
+    qq_group_management: bool = False
+    qq_group_reply_limit: Literal[5, 50] = 5
+    qq_markdown: bool = False
+    qq_input_notify: bool = False
+    qq_stream: bool = False
     app_secret: str = Field(default="", max_length=10000, repr=False)
     domain: Literal["feishu", "lark"] = "feishu"
     wake_keywords: list[str] = Field(default_factory=lambda: ["小知"])  # i18n: ok
@@ -474,7 +480,7 @@ class ContextConfig(Model):
     deferred_tools: bool = True
     deferred_tools_threshold: int = Field(default=16, ge=0)
     strategy: Literal["compress", "discard"] = "discard"
-    max_turns: int = Field(default=50, ge=1, le=10000)
+    max_turns: int = Field(default=0, ge=0, le=10000)
     compression_model: str = ""
     compression_tool_chars: int = Field(default=4000, ge=0, le=1000000)
     # Tool results longer than this are saved as artifacts; the model sees head and tail.
@@ -486,7 +492,7 @@ class ContextConfig(Model):
 
     @model_validator(mode="after")
     def retention(self) -> ContextConfig:
-        if self.keep_recent_turns >= self.max_turns:
+        if self.max_turns > 0 and self.keep_recent_turns >= self.max_turns:
             raise ValueError("keep_recent_turns must be less than max_turns")
         return self
 
@@ -836,8 +842,6 @@ class WatchConfig(Model):
     enabled: bool = True
     max_active_per_session: int = Field(default=20, ge=1)
     max_active_total: int = Field(default=100, ge=1)
-    default_ttl_days: int = Field(default=7, ge=1)
-    max_ttl_days: int = Field(default=90, ge=1)
     concurrency: int = Field(default=8, ge=1, le=100)
     max_errors: int = Field(default=5, ge=1)
     max_l2_calls_per_day: int = Field(default=24, ge=0)
@@ -846,6 +850,13 @@ class WatchConfig(Model):
     max_state_bytes: int = Field(default=32768, ge=2, le=32768)
     tool_min_intervals: dict[str, int] = Field(default_factory=lambda: {"web_search": 900})
     allow_private_http: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_obsolete_ttl(cls, data):
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if k not in {"default_ttl_days", "max_ttl_days"}}
+        return data
 
 
 class ProactiveConfig(Model):
@@ -1156,9 +1167,14 @@ class Settings(Model):
         return prompt
 
     def owner_notification_session(self) -> str:
-        """Where owner notifications go: the first OneBot owner chat, else the WebUI."""
+        """Prefer the existing OneBot owner destination, then QQ Official."""
         target = next(
-            (a for a in self.adapters if a.type == "onebot11" and a.enabled and a.owner_id),
+            (
+                a
+                for platform in ("onebot11", "qq_official")
+                for a in self.adapters
+                if a.type == platform and a.enabled and a.owner_id
+            ),
             None,
         )
         return target.owner_session() if target else "web:owner"
@@ -1288,6 +1304,39 @@ class Settings(Model):
         if is_qq_official_session(target):
             adapter = self.active_qq_official_session(target)
             return adapter is not None and target == adapter.owner_session()
+        return False
+
+    def isolated_approval_target(self, ctx: Context) -> str:
+        """解析隔离渠道（飞书、QQ 官方）请求对应的审批路由目标会话。"""
+        if is_qq_official_session(ctx.session):
+            adapter = self.active_qq_official_session(ctx.session)
+            return adapter.owner_session() if adapter and adapter.owner_id else ""
+        if is_feishu_session(ctx.session):
+            if (
+                ctx.owner
+                and not ctx.group
+                and not ctx.background
+                and self.adapter_context_valid(ctx)
+            ):
+                return ctx.session
+            # 飞书非主人私聊的审批请求不弹 IM 菜单，留给 WebUI 处理。
+            return ""
+        return ""
+
+    def can_isolated_approver_review(self, scope: str, approver: Context) -> bool:
+        """判断隔离渠道（飞书、QQ 官方）的主人是否有权审批目标 scope 的请求。"""
+        if is_qq_official_session(approver.session):
+            if not self.adapter_context_valid(approver):
+                return False
+            if is_qq_official_session(scope):
+                adapter = self.active_qq_official_session(scope)
+                return bool(adapter and adapter.owner_session() == approver.session)
+            return (
+                not is_feishu_session(scope)
+                and approver.session == self.owner_notification_session()
+            )
+        if is_feishu_session(approver.session):
+            return scope == approver.session and self.adapter_context_valid(approver)
         return False
 
     def text_generation_models(self) -> list[str]:
@@ -1469,9 +1518,14 @@ class ConfigService:
     async def load(self) -> None:
         if await asyncio.to_thread(self.path.exists):
             try:
-                self.value = Settings.model_validate(
-                    tomllib.loads(await asyncio.to_thread(self.path.read_text, encoding="utf-8"))
-                )
+                data = tomllib.loads(await asyncio.to_thread(self.path.read_text, encoding="utf-8"))
+                # Previously saved QQ configurations used the webhook endpoint.
+                adapters = data.get("adapters")
+                if isinstance(adapters, list):
+                    for adapter in adapters:
+                        if isinstance(adapter, dict) and adapter.get("type") == "qq_official":
+                            adapter.setdefault("qq_transport", "webhook")
+                self.value = Settings.model_validate(data)
                 set_instance_locale(self.value.locale)
             except ValidationError as error:
                 fields = join_list(

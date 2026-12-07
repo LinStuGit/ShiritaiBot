@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 from zoneinfo import ZoneInfo
 
+from shiritaibot.adapters.qq_official import QQReplyStream
 from shiritaibot.agent.commands import cancel_web_queue, command
 from shiritaibot.agent.context import (
     ContextManager,
@@ -425,6 +426,8 @@ class AgentRuntime:
         self.context_locks: dict[str, asyncio.Lock] = {}
         self.goals = Goals(self)
         self.deliver_group_reply: Callable[[str, str, str], Awaitable[None]] | None = None
+        self.open_qq_stream: Callable[[Context], Awaitable[QQReplyStream | None]] | None = None
+        self.close_qq_stream: Callable[[str, QQReplyStream, str], Awaitable[str]] | None = None
 
     async def session_locale(self, session: str) -> tuple[Locale, bool]:
         """The bot language for ``session`` and whether /lang chose it (docs/I18N.md).
@@ -916,6 +919,24 @@ class AgentRuntime:
         stream = actor is not None and not ctx.background and execution_session.startswith("web:") and ctx.stream_reply
         # Response hooks can rewrite the entire output before it becomes visible.
         stream_text = stream and (hooks is None or not hooks.has("llm_response"))
+        qq_stream = None
+
+        async def finalize_qq_stream(text: str = "") -> str:
+            nonlocal qq_stream
+            if qq_stream is None or self.close_qq_stream is None:
+                return text
+            active, qq_stream = qq_stream, None
+            return await self.close_qq_stream(ctx.session, active, text)
+
+        async def begin_qq_stream() -> QQReplyStream | None:
+            if (
+                actor is not None and ctx.reply_anchor is not None
+                and not (ctx.background or ctx.group or attempt or proactive or cfg.meme.enabled)
+                and execution_session == ctx.session and self.open_qq_stream is not None
+                and (hooks is None or not hooks.has("llm_response"))
+            ):
+                return await self.open_qq_stream(ctx)
+            return None
 
         async def collect_steering() -> list[dict]:
             messages = []
@@ -1104,6 +1125,21 @@ class AgentRuntime:
                         raise PublicError("agent.contextLimit")
                     # The tool-free request excludes plugin request injections as well as tool specs.
                     log.debug(Text("agent.log.agentChat", count=len(chat_history)))
+                    qq_stream = await begin_qq_stream()
+                    opening = ""
+
+                    def dialogue_delta(delta: str) -> None:
+                        nonlocal opening
+                        assert qq_stream is not None
+                        if not delta or qq_stream.text:
+                            qq_stream.add(delta)
+                            return
+                        opening += delta
+                        visible = opening.strip()
+                        if visible and not WORK_HANDOFF.startswith(visible):
+                            qq_stream.add(opening)
+                            opening = ""
+
                     chat_reply = await execution.work(
                         execution.complete,
                         route,
@@ -1113,10 +1149,14 @@ class AgentRuntime:
                         settings=cfg,
                         scope=ctx.session,
                         tool_free=True,
-                        **({"on_text": partial(preview, handoff=True)} if stream_text else {}),
+                        **(
+                            {"on_text": dialogue_delta} if qq_stream
+                            else {"on_text": partial(preview, handoff=True)} if stream_text else {}
+                        ),
                     )
                     if chat_reply.text.strip() == WORK_HANDOFF and not chat_reply.calls:
                         finish_preview()
+                        await finalize_qq_stream()
                         chat_reply = None
                         route = "agent"
                         if selected_model:
@@ -1228,6 +1268,8 @@ class AgentRuntime:
                             # Plugins edit a copy: the stored conversation never changes.
                             request.messages, request.tools = deepcopy(history), deepcopy(tools)
                             await hooks.call("llm_request", info, request)
+                        if not request.tools:
+                            qq_stream = await begin_qq_stream()
                         reply = await execution.work(
                             execution.complete,
                             route,
@@ -1236,7 +1278,7 @@ class AgentRuntime:
                             [] if actor is None else request.tools,
                             settings=cfg,
                             scope=ctx.session,
-                            **({"on_text": preview} if stream_text else {}),
+                            **({"on_text": qq_stream.add} if qq_stream else {"on_text": preview} if stream_text else {}),
                         )
                         sent_tail = history[-1] if history else None
                         if attempt:
@@ -1293,11 +1335,14 @@ class AgentRuntime:
                             if ctx.group_wake and self.deliver_group_reply:
                                 await self.deliver_group_reply(ctx.session, final, ctx.group_wake)
                             else:
-                                await self.deliver(execution_session, final)
+                                remaining_text = await finalize_qq_stream(final)
+                                if remaining_text:
+                                    await self.deliver(execution_session, remaining_text)
                         body["status"] = TurnState.WAITING_INPUT if waiting_text else TurnState.COMPLETED
                         return
                     if cfg.policy.max_steps == 1:
                         raise TurnLimit("steps")
+                    await finalize_qq_stream()
                     # Main-loop text is visible before tools run; proactive turns
                     # deliver only their final structured notification decision.
                     if not proactive and not ctx.background and reply.text.strip():
@@ -1440,6 +1485,7 @@ class AgentRuntime:
             await self.deliver(execution_session, error)
         finally:
             finish_preview()
+            await finalize_qq_stream()
             await repair_checkpoint()
             body["model_steps"] = execution.steps
             if hooks is not None and hooks.has("agent_done"):

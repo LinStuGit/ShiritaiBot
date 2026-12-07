@@ -97,12 +97,25 @@ export interface AdapterConfig extends Instance {
   auto_start_after: number;
   app_id?: string;
   qq_sandbox?: boolean;
+  qq_transport?: "websocket" | "webhook";
+  qq_group_management?: boolean;
+  qq_markdown?: boolean;
+  qq_input_notify?: boolean;
+  qq_stream?: boolean;
   app_secret?: string;
   app_secret_configured?: boolean;
   domain?: "feishu" | "lark";
   wake_keywords?: string[];
   feishu_group_context?: boolean;
   memory_profile?: string;
+}
+
+export interface QQOfficialChat {
+  session: string;
+  name: string;
+  present: boolean | null;
+  active_messages: boolean | null;
+  full_messages: boolean | null;
 }
 
 export interface FeishuQrRegistration {

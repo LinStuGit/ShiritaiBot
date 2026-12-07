@@ -12,6 +12,11 @@ import { useNotice } from "../hooks/useNotice";
 import { uniqueId } from "../lib/utils";
 import type { ConfigPageProps } from "./common";
 import i18n, { tx } from "../i18n";
+import {
+  QQOfficialSetup,
+  updateAdapterCredentials,
+} from "../features/settings/channels/QQOfficialSetup";
+import { sameConnection } from "../features/settings/channels/channelStatus";
 
 const CONNECTION_LABELS: Record<string, string> = {
   connected: "adapters:status.connected",
@@ -260,16 +265,7 @@ export function AdaptersPage({
             ...config,
             adapters: adapters.map((item) => {
               const previous = items.find((row) => row.id === item.id);
-              if (
-                item.app_secret &&
-                previous &&
-                (item.type !== previous.type ||
-                  item.app_id !== previous.app_id ||
-                  item.domain !== previous.domain)
-              ) {
-                return { ...item, app_secret: "" };
-              }
-              return item;
+              return updateAdapterCredentials(item, previous);
             }),
           });
         }}
@@ -296,16 +292,7 @@ export function AdaptersPage({
           const status = health.data?.adapters[item.id];
           const hasAppSecret =
             item.type === "feishu" || item.type === "qq_official";
-          const savedConnection =
-            saved &&
-            saved.enabled === item.enabled &&
-            (hasAppSecret
-              ? savedAppIdentity(item, saved) &&
-                !item.app_secret &&
-                Boolean(item.qq_sandbox) === Boolean(saved.qq_sandbox)
-              : (saved.type ?? "onebot11") === "onebot11" &&
-                item.url === saved.url &&
-                item.token === saved.token);
+          const savedConnection = sameConnection(item, saved);
           const label = !savedConnection
             ? i18n.t("adapters:pending")
             : !item.enabled
@@ -314,7 +301,9 @@ export function AdaptersPage({
                 ? i18n.t("adapters:loadingStatus")
                 : health.isError
                   ? i18n.t("adapters:statusUnavailable")
-                  : item.type === "qq_official" && status === "connected"
+                  : item.type === "qq_official" &&
+                      item.qq_transport === "webhook" &&
+                      status === "connected"
                     ? i18n.t("adapters:credentialsOk")
                     : tx(
                         CONNECTION_LABELS[status ?? ""] ??
@@ -346,10 +335,11 @@ export function AdaptersPage({
               </span>
               {diagnostic && <p>{diagnostic}</p>}
               {item.type === "qq_official" && (
-                <p>
-                  {i18n.t("adapters:callbackPath")}{" "}
-                  <code>/api/adapters/qq-official/{item.id}/callback</code>
-                </p>
+                <QQOfficialSetup
+                  item={item}
+                  client={client}
+                  saved={savedAppIdentity(item, saved)}
+                />
               )}
             </div>
           );

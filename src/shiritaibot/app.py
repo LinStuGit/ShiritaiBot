@@ -5,6 +5,7 @@ from functools import partial
 from pathlib import Path
 
 from shiritaibot.adapters.onebot11 import AdapterHub, OneBot
+from shiritaibot.adapters.qq_official import QQOfficial
 from shiritaibot.agent import AgentRuntime
 from shiritaibot.auth import Permissions, Vault
 from shiritaibot.config import (
@@ -164,6 +165,8 @@ class Application:
         self.adapters.runtime, self.adapters.permissions = self.runtime, self.permissions
         self.adapters.heartflow = Heartflow(self.runtime, self.adapters.enqueue)
         self.runtime.deliver_group_reply = self.adapters.deliver_group_reply
+        self.runtime.open_qq_stream = self.adapters.open_qq_stream
+        self.runtime.close_qq_stream = self.adapters.close_qq_stream
         self.permissions.notify = self.notify_approval
         self.proactive.notify_interaction = partial(self.adapters.notify_owner, handoff=False)
         self.runtime.wait_for_interaction = self.proactive.wait_for_interaction
@@ -286,9 +289,10 @@ class Application:
             await self.adapters.enqueue(session, text, image=image)
 
     async def notify_session(self, session: str, text: str) -> None:
-        if is_qq_official_session(session):
-            raise PublicError("app.qqReplyOnly")
-        if is_feishu_session(session) and not self.config.value.active_feishu_session(session):
+        if (
+            is_qq_official_session(session) and not self.config.value.active_qq_official_session(session)
+            or is_feishu_session(session) and not self.config.value.active_feishu_session(session)
+        ):
             raise PublicError("app.routineUnbound")
         await self.runtime.handoff(session, text, self.adapters.enqueue)
 
@@ -395,7 +399,7 @@ class Application:
                 settings, expected_version=expected_version, preserve_adapter_secrets=False
             )
 
-    async def enable_joined_group(self, bot: OneBot, group_id: str) -> None:
+    async def enable_joined_group(self, bot: OneBot | QQOfficial, group_id: str) -> None:
         async with self.configure_lock:
             if self.adapters.instances.get(bot.config.id) is not bot:
                 return
@@ -408,7 +412,7 @@ class Application:
                 await commit
                 raise
 
-    async def _save_joined_group(self, bot: OneBot, group_id: str) -> None:
+    async def _save_joined_group(self, bot: OneBot | QQOfficial, group_id: str) -> None:
         while True:
             version = self.config.version
             settings = self.config.value.model_copy(deep=True)

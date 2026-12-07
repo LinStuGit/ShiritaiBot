@@ -106,7 +106,7 @@ class WatchItem(Model):
     schedule: WatchSchedule | None = None
     repeat: Literal["once", "every"] = "once"
     cooldown: int = 0              # repeat=every 时两次触发的最小间隔（秒）
-    expires_at: AwareDatetime | None = None   # 默认创建后 7 天，上限 90 天
+    expires_at: AwareDatetime | None = None   # 默认永不过期，可指定任意未来时间
     max_fires: int | None = None
     notify: Literal["always", "judge"] = "always"
     urgency: Literal["normal", "high", "critical"] = "normal"  # critical 可穿透安静时段
@@ -309,8 +309,6 @@ class Observation(Model):
 | `watch.enabled` | `true` | 全局开关 |
 | `watch.max_active_per_session` | `20` | 单会话活跃 Watch 上限 |
 | `watch.max_active_total` | `100` | 全局活跃 Watch 上限 |
-| `watch.default_ttl_days` | `7` | 默认过期天数 |
-| `watch.max_ttl_days` | `90` | 最大过期天数 |
 | `watch.concurrency` | `8` | 异步并发探针上限（同一 Watch 不重入） |
 | `watch.max_errors` | `5` | 连续失败熔断阈值 |
 | `watch.max_l2_calls_per_day` | `24` | 单 Watch 每日 L2 语义判定次数上限 |

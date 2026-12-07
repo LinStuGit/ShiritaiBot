@@ -87,7 +87,7 @@ class WatchManager:
         if not receipts:
             await self.store.put("watch", row["id"], row, row["scope"])
             return
-        # Keep idempotency receipts through expiry, including events that did not trigger.
+        # Record idempotency receipts even for events that did not trigger.
         stamp = now().timestamp()
         async with self.store.lock:
             db = self.store.db
@@ -143,13 +143,8 @@ class WatchManager:
             not minimum or item.schedule.interval and item.schedule.interval < minimum
         ):
             raise ValueError(f"invalid schedule; minimum interval {minimum}")
-        stamp = now()
-        if item.expires_at is None:
-            item.expires_at = stamp + timedelta(
-                days=min(self.cfg.default_ttl_days, self.cfg.max_ttl_days)
-            )
-        if not stamp < item.expires_at <= stamp + timedelta(days=self.cfg.max_ttl_days):
-            raise ValueError("expiry outside watch TTL limits")
+        if item.expires_at is not None and item.expires_at <= now():
+            raise ValueError("watch expiry must be in the future")
         return str(workspace)
 
     async def authorize(self, item, ctx):
@@ -347,7 +342,7 @@ class WatchManager:
 
     async def sample(self, row, ctx, obs=None, request_id=""):
         stamp = now()
-        if datetime.fromisoformat(row["expires_at"]) <= stamp:
+        if row["expires_at"] is not None and datetime.fromisoformat(row["expires_at"]) <= stamp:
             row.update(status="expired", next_check=None)
             await self.save(row)
         if row["status"] != "active":
@@ -528,6 +523,7 @@ class WatchManager:
             stamp = now()
             if (
                 row["status"] in {"active", "paused", "error"}
+                and row["expires_at"] is not None
                 and datetime.fromisoformat(row["expires_at"]) <= stamp
             ):
                 row.update(status="expired", next_check=None)
@@ -658,7 +654,7 @@ class WatchManager:
                 if now().timestamp() - cleaned > 86400:
                     await self.store.execute("""DELETE FROM records WHERE kind='watch_seen' AND
                         NOT EXISTS (SELECT 1 FROM records AS w WHERE w.kind='watch' AND w.id=records.scope
-                         AND julianday(json_extract(w.data,'$.expires_at')) >= julianday('now'))""")
+                         AND json_extract(w.data,'$.status') IN ('active','paused','error'))""")
                     cleaned = now().timestamp()
             except Exception as exc:
                 await self.store.activity("watch.scheduler_failed", self.clean(str(exc)))
