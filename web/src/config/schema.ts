@@ -332,9 +332,17 @@ export function adapterFields(
         key: "app_secret",
         label: "App Secret",
         kind: "write-only",
+        help: "fields:adapter.qqCredentials.help",
         placeholder: hasSavedSecret
           ? "fields:adapter.app_secret.placeholder"
           : "fields:adapter.app_secret.placeholder2",
+      },
+      {
+        key: "qq_transport",
+        label: "fields:adapter.qqTransport.label",
+        kind: "select",
+        options: ["websocket", "webhook"],
+        optionLabels: { websocket: "WebSocket", webhook: "Webhook" },
       },
       {
         key: "qq_sandbox",
@@ -348,6 +356,32 @@ export function adapterFields(
         help: "fields:adapter.owner_id.help",
       },
       { key: "groups", label: "fields:adapter.groups.label", kind: "list" },
+      {
+        key: "auto_enable_new_groups",
+        label: "fields:onebot.auto_enable_new_groups.label",
+        kind: "boolean",
+      },
+      {
+        key: "qq_group_management",
+        label: "fields:adapter.qqGroupManagement.label",
+        kind: "boolean",
+        help: "fields:adapter.qqGroupManagement.help",
+      },
+      {
+        key: "qq_markdown",
+        label: "fields:adapter.qqMarkdown.label",
+        kind: "boolean",
+      },
+      {
+        key: "qq_input_notify",
+        label: "fields:adapter.qqInputNotify.label",
+        kind: "boolean",
+      },
+      {
+        key: "qq_stream",
+        label: "fields:adapter.qqStream.label",
+        kind: "boolean",
+      },
       { key: "friends", label: "fields:adapter.friends.label", kind: "list" },
       {
         key: "ignore_users",
@@ -1443,6 +1477,7 @@ export function createAdapter(
     ),
     enabled: false,
     type,
+    qq_transport: type === "qq_official" ? "websocket" : undefined,
     url: "ws://127.0.0.1:3001",
     token: "",
     self_id: "",

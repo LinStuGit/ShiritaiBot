@@ -221,6 +221,25 @@
     "feishu_group_context": {
       "label": "Record Feishu group context",
       "help": "When on, replies take the group's recent messages into account."
+    },
+    "qqCredentials": {
+      "help": "You can also paste AppID:AppSecret here."
+    },
+    "qqTransport": {
+      "label": "Event transport"
+    },
+    "qqGroupManagement": {
+      "label": "Group management",
+      "help": "Enable once QQ grants access to group management and join request events."
+    },
+    "qqMarkdown": {
+      "label": "Native Markdown in private chats"
+    },
+    "qqInputNotify": {
+      "label": "Typing indicator in private chats"
+    },
+    "qqStream": {
+      "label": "Stream private replies"
     }
   },
   "subagentCommon": {

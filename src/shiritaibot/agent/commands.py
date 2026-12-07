@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
 COMMANDS = {
     "help": "commands.help.description",
+    "id": "commands.id.description",
     "status": "commands.status.description",
     "context": "commands.context.description",
     "models": "commands.models.description",
@@ -50,7 +51,7 @@ PRIVATE_COMMANDS = {"tasks", "memory", "approve", "deny", "grants"}
 OWNER_COMMANDS = {"new", "clear"}
 COMMAND_TOOLS = {"memory": "memory_search", "tasks": "subagent_list"}
 COMMAND_GROUPS = {
-    "builtin:session": ("commands.sections.session", ("help", "status", "context", "new", "clear", "stop", "mode", "lang", "goal")),
+    "builtin:session": ("commands.sections.session", ("help", "id", "status", "context", "new", "clear", "stop", "mode", "lang", "goal")),
     "builtin:models": ("commands.sections.models", ("models", "model", "personas", "persona")),
     "builtin:tools": ("commands.sections.tools", ("tools", "permissions", "approve", "deny", "grants")),
     "builtin:memory": ("commands.sections.memory", ("memory", "tasks")),
@@ -63,6 +64,11 @@ def builtin_slash(text: str) -> bool:
         return False
     parts = text[1:].split(maxsplit=1)
     return bool(parts) and parts[0].lower() in BUILTIN_COMMANDS
+
+
+def identity_text(actor: str, session: str) -> str:
+    target = session.rsplit(":", 1)[-1].rsplit("/", 1)[-1]
+    return t("commands.id.value", actor=actor, target=target, session=session)
 
 
 def visible_builtin_commands(ctx, registry) -> dict[str, str]:
@@ -176,6 +182,8 @@ async def command(runtime, ctx, text):
                     )
                 except (OSError, ValueError) as exc:
                     log.warning(Text("commands.log.helpImageFailed", exc=describe_error(exc)))
+        elif name == "id":
+            answer = identity_text(ctx.actor, ctx.session)
         elif name == "context":
             answer = format_context_usage(await context_usage(runtime.store, ctx.session, cfg.policy.max_context_tokens))
         elif name in {"new", "clear"}:

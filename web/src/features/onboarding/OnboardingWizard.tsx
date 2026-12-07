@@ -25,6 +25,7 @@ import {
 import { ProviderStep } from "./steps/ProviderStep";
 import { ModelsStep } from "./steps/ModelsStep";
 import { FirstChatStep } from "./steps/FirstChatStep";
+import { QQ_CREATE_URL } from "../settings/channels/QQOfficialSetup";
 import "./onboarding.css";
 
 type Status = "completed" | "dismissed";
@@ -77,7 +78,7 @@ function Identity({ wizard: w }: { wizard: Wizard }) {
   );
 }
 function Explore({ finish }: { finish: (path?: string) => void }) {
-  const { t } = useTranslation("onboarding");
+  const { t } = useTranslation(["onboarding", "adapters"]);
   const [open, setOpen] = useState(-1);
   const items = [
     [MessagesSquare, "qq", "qqText", "channelsLink", "settings/channels"],
@@ -111,6 +112,17 @@ function Explore({ finish }: { finish: (path?: string) => void }) {
             >
               <div>
                 <p>{t(body)}</p>
+                {label === "qq" && (
+                  <a
+                    className="ob-link"
+                    href={QQ_CREATE_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t("adapters:qqSetup.create")}
+                    <ArrowUpRight size={15} />
+                  </a>
+                )}
                 <button className="ob-link" onClick={() => finish(path)}>
                   {t(link)}
                   <ArrowUpRight size={15} />

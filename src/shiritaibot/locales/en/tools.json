@@ -89,7 +89,9 @@
       "adapter": "Optional OneBot instance ID",
       "image": "A local image path in the current session. The owner in Agent mode can also use HTTPS links or images in the plugin data folder.",
       "file": "A relative path in the current workspace or a path returned by qq_file_download. The owner in Agent mode can also use an absolute path in the plugin data folder (plugin_data/...).",
-      "fileRef": "The 32-character hexadecimal QQ file reference ID. In a chat attachment marker, the ID is before the colon."
+      "fileRef": "The 32-character hexadecimal QQ file reference ID. In a chat attachment marker, the ID is before the colon.",
+      "wakeup": "Use official QQ private-chat re-engagement, subject to platform limits",
+      "dualTarget": "Use a numeric OneBot ID or an official QQ OpenID."
     },
     "fileMissing": "The file doesn't exist",
     "requestMissing": "The request doesn't exist",
@@ -144,7 +146,12 @@
     "send": "Send a QQ message. Omit target and id to send to the current private chat. For an ordinary text reply, just answer directly. You can attach images and quote messages in the current chat. The owner in Agent mode can also specify other chats.",
     "forwardSend": "Send a merged QQ forward. Omit target and id to send to the current private chat. Nodes can use a message_id from the current chat or custom text. The owner in Agent mode can also specify other chats and custom senders.",
     "messageHistory": "Read message history from QQ, oldest first. For group messages, mentions_bot identifies an actual mention of this account. To diagnose a group command, check the current setting with qq_group_list and the runtime log for processing at the time. Omit target and id for the current chat. Pass next_before_seq as before_seq for older messages. The owner in Agent mode can also specify other chats.",
-    "fileDownload": "Download a QQ file reference (a file received in the current chat, or a file or image ref returned by qq_message_get / qq_message_history / qq_forward_get) to downloads/ in the current session workspace and return the local path"
+    "fileDownload": "Download a QQ file reference (a file received in the current chat, or a file or image ref returned by qq_message_get / qq_message_history / qq_forward_get) to downloads/ in the current session workspace and return the local path",
+    "numericId": "OneBot requires a numeric ID",
+    "officialAt": "The official QQ message tool supports text and attachments",
+    "officialFolder": "Official QQ file delivery does not support group folders",
+    "officialOwnMessage": "Only bot messages sent to this chat in the past two minutes can be recalled",
+    "officialKickBlacklist": "The official QQ member removal endpoint cannot also blacklist that member"
   },
   "feishu": {
     "notAFile": "Choose a regular file",

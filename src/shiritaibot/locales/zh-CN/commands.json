@@ -170,5 +170,9 @@
   "unknown": "未知命令。输入 /help 查看支持的命令。",
   "mode": {
     "description": "查看会话模式；/mode agent|chat 切换（仅主人）"
+  },
+  "id": {
+    "description": "显示当前发送者和会话 ID",
+    "value": "发送者 ID {actor}\n目标 ID {target}\n会话 ID {session}"
   }
 }

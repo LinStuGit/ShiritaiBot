@@ -170,5 +170,9 @@
   "unknown": "Unknown command. Type /help to see the supported commands.",
   "mode": {
     "description": "Show the session mode; /mode agent|chat switches (owner only)"
+  },
+  "id": {
+    "description": "Show the current sender and session IDs",
+    "value": "Sender ID {actor}\nTarget ID {target}\nSession ID {session}"
   }
 }

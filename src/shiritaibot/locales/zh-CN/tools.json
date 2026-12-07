@@ -89,7 +89,9 @@
       "adapter": "OneBot 实例 id（可选）",
       "image": "当前会话的本地图片路径。主人在 Agent 模式下也可以使用 HTTPS 链接或插件数据目录中的图片。",
       "file": "会话工作目录内的相对路径或 qq_file_download 返回的路径。主人在 Agent 模式下也可使用插件数据目录（plugin_data/...）内的绝对路径。",
-      "fileRef": "QQ 文件引用的 32 位十六进制 ID。聊天中的附件标记里，ID 在冒号前。"
+      "fileRef": "QQ 文件引用的 32 位十六进制 ID。聊天中的附件标记里，ID 在冒号前。",
+      "wakeup": "使用 QQ 官方单聊互动召回，受平台周期和权限限制",
+      "dualTarget": "OneBot 使用数字 ID，QQ 官方使用 OpenID。"
     },
     "fileMissing": "文件不存在",
     "requestMissing": "申请不存在",
@@ -144,7 +146,12 @@
     "send": "发送 QQ 消息，省略 target 和 id 时发送给当前私聊。普通文字回复直接回答即可。可附当前会话的引用和图片。主人在 Agent 模式下也可指定其他私聊或群。",
     "forwardSend": "发送 QQ 合并转发，省略 target 和 id 时发给当前私聊。节点可用当前会话的 message_id 或自定义 text。主人在 Agent 模式下也可指定其他会话和自定义发件人。",
     "messageHistory": "从 QQ 协议端获取消息记录。群消息的 mentions_bot 表示是否有指向本账号的 @ 消息段。排查群指令时，用 qq_group_list 核对当前启用状态，用运行日志核对当时是否处理。省略 target 和 id 时读取当前会话。按时间正序返回，用 next_before_seq 作为 before_seq 向前翻页。主人在 Agent 模式下也可指定其他会话。",
-    "fileDownload": "下载 QQ 文件引用（当前聊天收到的文件，或 qq_message_get / qq_message_history / qq_forward_get 返回的文件和图片 ref），保存到当前会话工作区的 downloads/ 下并返回本地路径"
+    "fileDownload": "下载 QQ 文件引用（当前聊天收到的文件，或 qq_message_get / qq_message_history / qq_forward_get 返回的文件和图片 ref），保存到当前会话工作区的 downloads/ 下并返回本地路径",
+    "numericId": "OneBot 需要数字 ID",
+    "officialAt": "QQ 官方消息工具目前仅支持发送文本和附件",
+    "officialFolder": "QQ 官方文件发送不支持群文件目录",
+    "officialOwnMessage": "只能撤回本会话中机器人两分钟内发出的消息",
+    "officialKickBlacklist": "QQ 官方移除群成员接口不支持同时拉黑"
   },
   "feishu": {
     "notAFile": "请选择一个普通文件",

@@ -2,18 +2,16 @@
 
 [English](QQ-OFFICIAL.en.md) · **简体中文**
 
-在 QQ 开放平台创建机器人。在 WebUI **协议连接 → 添加 → QQ 官方机器人**填写 App ID 和 App Secret，然后启用并保存。如需接入沙箱环境，可在配置中开启 `qq_sandbox = true`（切换至 `sandbox.api.sgroup.qq.com`）。同一 `app_id` 不能同时启用多个 QQ 官方机器人实例。
+在 WebUI 打开 **设置 → 协议连接 → 添加 → QQ 官方机器人**。打开 QQ 官方扫码创建页，在手机 QQ 扫码创建机器人，把凭据分别填入 App ID 和 App Secret，也可以把 `AppID:AppSecret` 粘贴到 App Secret 字段。启用并保存后，WebUI 会显示连接状态。同一 App ID 只能启用一个实例。
 
-在开放平台的**事件订阅与回调**中填入协议连接页面显示的回调路径，前面加上你的公网 HTTPS 域名。例如实例标识为 `qq-official` 时，地址为：
+新配置默认使用 WebSocket，本机只需能访问 QQ API 和 Gateway。沙箱可设置 `qq_sandbox = true`。已有配置沿用 Webhook，可在协议连接中切换。若使用 Webhook，在开放平台配置公网 HTTPS 回调，并通过反向代理转发，启动时用 `--allowed-host` 允许该域名。例如实例 ID 为 `qq-official` 时，回调路径是 `/api/adapters/qq-official/qq-official/callback`。平台要求 API IP 白名单时填写实例的出口 IP。
 
-```text
-https://bot.example.com/api/adapters/qq-official/qq-official/callback
-```
+在 QQ 单聊发送 `/id`，或在群里 @ 机器人后发送 `/id`，即可查看当前发送者和会话的 OpenID。将主人单聊 OpenID 填入 `owner_id`，其他允许的单聊和群分别填入 `friends` 和 `groups`。单聊用户和各群成员的 OpenID 分开使用。开启 `auto_enable_new_groups` 后，收到机器人入群事件时可自动启用新群。协议连接页显示本地发现的会话及已观测到的主动消息开关。
 
-用反向代理把该路径转发至 ShiritaiBot，启动时将域名加入 `--allowed-host`。给应用订阅 `C2C_MESSAGE_CREATE` 和 `GROUP_AT_MESSAGE_CREATE`。如果平台为该应用开放普通群消息，可以同时订阅 `GROUP_MESSAGE_CREATE`。如平台要求配置接口 IP 白名单，填运行实例的出口 IP。
+被动回复优先使用 60 分钟内的入站消息，单聊最多 4 条，群聊默认最多 5 条。如果机器人开发者在指定群拥有平台认定的 50 条额度，可用 `qq_group_reply_limit = 50` 提高此适配器的本地上限。可用额度耗尽后，后续回复和定时任务、监控、审批等通知可使用主动消息，遵守 QQ 的主动消息开关和频率限制。
 
-QQ 官方 API 使用单聊用户、群和群成员各自的 OpenID。在适配器配置中通过 `owner_id`、`friends`、`groups` 和 `ignore_users` 管理允许或忽略的会话与用户。可先发送一条测试消息，在 WebUI 日志切到 Debug 查看未配置会话的 OpenID。只有主人单聊走主人权限，群聊按群会话权限执行。
+群内开启接收全部消息后，群上下文和 Heartflow 可以使用普通群消息。入站图片可交给视觉模型，其他附件可通过 `qq_file_download` 保存。出站支持图片、视频、语音和文件，文件工具支持分片上传。开启 `qq_group_management` 后可使用平台授权的成员查询、成员禁言、移除成员和入群审批。群成员列表和群信息接口受 QQ 白名单限制。
 
-适配器支持 QQ 单聊和群聊的文本消息、图片上传回复（富媒体 `msg_type: 7`，如图片版 `/help`）与被动回复。回复绑定收到的消息 ID，受平台回复时限和次数约束（群聊 300 秒内最多 5 条，单聊 3600 秒内最多 4 条）。入站附件显示为占位符。当前接入范围为 Webhook，频道收发、非图片媒体上传和主动推送另行接入。
+私聊可选开启输入状态、原生 Markdown 和流式回复。Markdown 权限不足时回退为普通文本。流式回复用于可直接展示的无工具模型输出，需 QQ 开放流式接口。
 
-参考 [事件订阅与通知](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/event-emit.html)、[签名校验](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/sign.html)和[消息收发概述](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html)。
+[QQ 官方扫码创建页](https://q.qq.com/qqbot/openclaw/index.html) · [WebSocket 接入](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/event-emit/websocket.html) · [消息收发](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html) · [群成员列表接口](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_members.get.html)

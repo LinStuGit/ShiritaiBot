@@ -580,9 +580,10 @@ class Permissions:
 
     def approval_target(self, ctx: Context | None = None) -> str:
         settings = self.config.value
-        if ctx is not None and (
-            is_feishu_session(ctx.session) or is_qq_official_session(ctx.session)
-        ):
+        if ctx is not None and is_qq_official_session(ctx.session):
+            adapter = settings.active_qq_official_session(ctx.session)
+            return adapter.owner_session() if adapter and adapter.owner_id else ""
+        if ctx is not None and is_feishu_session(ctx.session):
             if (
                 ctx.owner
                 and not ctx.group
@@ -591,14 +592,7 @@ class Permissions:
             ):
                 return ctx.session
             return ""  # Feishu approvals without a current owner session stay in WebUI.
-        return next(
-            (
-                adapter.owner_session()
-                for adapter in settings.adapters
-                if adapter.type == "onebot11" and adapter.enabled and adapter.owner_id
-            ),
-            "web:owner",
-        )
+        return settings.owner_notification_session()
 
     def approval_target_current(self, target: str) -> bool:
         if is_feishu_session(target):
@@ -616,7 +610,15 @@ class Permissions:
             return True  # Authenticated WebUI approval API.
         if not approver.owner or approver.group or approver.background:
             return False
-        if is_feishu_session(approver.session) or is_qq_official_session(approver.session):
+        if is_qq_official_session(approver.session):
+            settings = self.config.value
+            if not settings.adapter_context_valid(approver):
+                return False
+            if is_qq_official_session(scope):
+                adapter = settings.active_qq_official_session(scope)
+                return bool(adapter and adapter.owner_session() == approver.session)
+            return not is_feishu_session(scope) and approver.session == settings.owner_notification_session()
+        if is_feishu_session(approver.session):
             return scope == approver.session and self.config.value.adapter_context_valid(approver)
         return approver.session.startswith("web:") or not (
             is_feishu_session(scope) or is_qq_official_session(scope)

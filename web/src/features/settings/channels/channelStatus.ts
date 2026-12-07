@@ -18,7 +18,10 @@ export function sameConnection(item: AdapterConfig, saved?: AdapterConfig) {
     (app
       ? sameApp(item, saved) &&
         !item.app_secret &&
-        Boolean(item.qq_sandbox) === Boolean(saved.qq_sandbox)
+        Boolean(item.qq_sandbox) === Boolean(saved.qq_sandbox) &&
+        (item.qq_transport ?? "websocket") ===
+          (saved.qq_transport ?? "websocket") &&
+        Boolean(item.qq_group_management) === Boolean(saved.qq_group_management)
       : (saved.type ?? "onebot11") === "onebot11" &&
         item.token === saved.token &&
         item.url === saved.url)
@@ -49,7 +52,9 @@ export function channelStatus(
         ? "error"
         : "warning";
   const label =
-    state === "connected" && item.type === "qq_official"
+    state === "connected" &&
+    item.type === "qq_official" &&
+    item.qq_transport === "webhook"
       ? i18n.t("adapters:credentialsOk")
       : i18n.t(`adapters:status.${state}` as "adapters:status.connected", {
           defaultValue: state,

@@ -221,6 +221,25 @@
     "feishu_group_context": {
       "label": "记录飞书群上下文",
       "help": "开启后，回复时参考当前群的近期消息。"
+    },
+    "qqCredentials": {
+      "help": "也可直接把 AppID:AppSecret 粘贴到此处。"
+    },
+    "qqTransport": {
+      "label": "事件传输方式"
+    },
+    "qqGroupManagement": {
+      "label": "群管理",
+      "help": "有 QQ 平台授权后开启，用于接收入群申请和调用群管理接口。"
+    },
+    "qqMarkdown": {
+      "label": "单聊原生 Markdown"
+    },
+    "qqInputNotify": {
+      "label": "单聊输入状态"
+    },
+    "qqStream": {
+      "label": "单聊流式回复"
     }
   },
   "subagentCommon": {

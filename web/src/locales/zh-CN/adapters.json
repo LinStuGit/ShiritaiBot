@@ -30,5 +30,17 @@
     "type": "适配器类型",
     "title": "添加机器人"
   },
-  "cancel": "取消"
+  "cancel": "取消",
+  "qqSetup": {
+    "create": "打开 QQ 官方扫码创建页",
+    "findId": "在 QQ 私聊发送 /id，或在群里 @ 机器人后发送 /id，即可查看 OpenID。",
+    "knownChats": "已发现的 QQ 会话",
+    "group": "群聊",
+    "private": "单聊",
+    "left": "已退出或删除",
+    "pushDisabled": "主动消息已关闭",
+    "pushEnabled": "主动消息已开启",
+    "pushUnknown": "主动消息状态未知",
+    "fullMessages": "已收到全量群消息"
+  }
 }
