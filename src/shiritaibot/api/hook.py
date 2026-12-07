@@ -170,6 +170,8 @@ class _Hook:
         timeout: int = 60,
         read_only: bool = False,
         tier: str = "deferred",
+        visibility: str = "any",
+        category: str | None = None,
     ):
         """Expose a method as a model tool: ``async def tool(self, ctx, **arguments)``.
 
@@ -189,6 +191,8 @@ class _Hook:
                 "chat": chat,
                 "tier": tier,
                 "timeout": timeout,
+                "visibility": visibility,
+                "category": category,
             }
             return _register(func, Registration("llm_tool", 0, options))
 

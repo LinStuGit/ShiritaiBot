@@ -6,14 +6,23 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from shiritaibot.agent.plan import PLAN_SCHEMA, update_plan
-from shiritaibot.core import PublicError, Tool, delegated_workspace, now, session_dir
+from shiritaibot.auth.guards import command_touches_sensitive
+from shiritaibot.core import (
+    ActionAssessment,
+    PublicError,
+    Tool,
+    delegated_workspace,
+    now,
+    session_dir,
+)
+from shiritaibot.core.logs import brief
 from shiritaibot.core.process import run_process
 from shiritaibot.i18n import Text, t
 from shiritaibot.knowledge.tools import knowledge_tools
 from shiritaibot.meme.tools import meme_tools
 from shiritaibot.memory.history import HistoryIndex, message_text, query_words, snippet
 from shiritaibot.memory.times import minute
-from shiritaibot.memory.tools import memory_tools, private_agent
+from shiritaibot.memory.tools import memory_tools
 from shiritaibot.routine import FINISHED, KEEP_FINISHED, RoutineItem
 from shiritaibot.skill.tools import skill_tools
 from shiritaibot.store import MEMORY_PROFILE_FILTER, owner_memory_scope
@@ -372,6 +381,23 @@ async def register_builtin(app) -> None:
             "total": len(row["content"]),
         }
 
+    def assess_shell(_ctx, args) -> ActionAssessment:
+        cmd = str(args.get("command", "")).strip()
+        guard = command_touches_sensitive(cmd)
+        summary = (
+            t("approvals.menu.summary.shell", command=brief(cmd, 120))
+            if cmd and "\n" not in cmd and "\r" not in cmd and len(cmd) <= 140
+            else ""
+        )
+        return ActionAssessment(summary=summary, sensitive_guard=guard)
+
+    def assess_routine(_ctx, args) -> ActionAssessment:
+        detail = str(args.get("title") or args.get("id") or "").strip()
+        summary = (
+            t("approvals.menu.summary.routine", detail=brief(detail, 100)) if detail else ""
+        )
+        return ActionAssessment(summary=summary)
+
     entries = [
         Tool(
             "update_plan",
@@ -379,6 +405,7 @@ async def register_builtin(app) -> None:
             schema({"steps": PLAN_SCHEMA}, ["steps"]),
             lambda ctx, args: update_plan(app.store, ctx, args["steps"]),
             risk="safe",
+            category="core",
             available=lambda ctx: not (ctx.background or ctx.subagent_run or ctx.routine_event),
         ),
         Tool(
@@ -394,7 +421,10 @@ async def register_builtin(app) -> None:
                 }
             ),
             history_query,
-            risk="safe", read_only=True,
+            risk="safe",
+            read_only=True,
+            category="core",
+            visibility="owner_private",
         ),
         Tool(
             "group_context_query",
@@ -409,10 +439,18 @@ async def register_builtin(app) -> None:
             group_context_query,
             risk="safe",
             chat=True,
+            category="core",
             available=group_context_available,
         ),
         Tool(
-            "current_time", "tools.current_time.description", schema({}), current_time, risk="safe", chat=True, read_only=True
+            "current_time",
+            "tools.current_time.description",
+            schema({}),
+            current_time,
+            risk="safe",
+            chat=True,
+            read_only=True,
+            category="core",
         ),
         Tool(
             "shell",
@@ -424,6 +462,8 @@ async def register_builtin(app) -> None:
             shell,
             risk="dangerous",
             timeout=130,
+            category="shell",
+            assess=assess_shell,
         ),
         Tool(
             "proactive_recall",
@@ -436,14 +476,17 @@ async def register_builtin(app) -> None:
             ),
             proactive_recall,
             risk="safe",
-            available=private_agent,
+            category="memory",
+            visibility="owner_private",
         ),
         Tool(
             "routine_list",
             Text("tools.routine_list.description", value=KEEP_FINISHED // 86400),
             schema({"include_finished": {"type": "boolean"}}),
             routine_list,
-            risk="safe", read_only=True,
+            risk="safe",
+            read_only=True,
+            category="routine",
         ),
         Tool(
             "routine_create",
@@ -451,6 +494,8 @@ async def register_builtin(app) -> None:
             RoutineItem.model_json_schema(),
             routine_create,
             risk="normal",
+            category="routine",
+            assess=assess_routine,
         ),
         Tool(
             "routine_update",
@@ -469,6 +514,8 @@ async def register_builtin(app) -> None:
             ),
             routine_update,
             risk="normal",
+            category="routine",
+            assess=assess_routine,
         ),
         Tool(
             "routine_delete",
@@ -476,6 +523,8 @@ async def register_builtin(app) -> None:
             schema({"id": TEXT}, ["id"]),
             routine_delete,
             risk="dangerous",
+            category="routine",
+            assess=assess_routine,
         ),
         Tool(
             "subagent_instances",
@@ -483,6 +532,7 @@ async def register_builtin(app) -> None:
             schema({}),
             subagent_instances,
             risk="safe",
+            category="subagent",
             available=has_instances,
         ),
         Tool(
@@ -491,6 +541,7 @@ async def register_builtin(app) -> None:
             schema({"instance": TEXT, "prompt": TEXT}, ["instance", "prompt"]),
             subagent_start,
             risk="dangerous",
+            category="subagent",
             available=has_instances,
             timeout=None,
         ),
@@ -519,6 +570,7 @@ async def register_builtin(app) -> None:
             ),
             subagent_spawn,
             risk="normal",
+            category="subagent",
             timeout=None,
             available=lambda _ctx: app.config.value.policy.dynamic_subagent,
         ),
@@ -528,6 +580,7 @@ async def register_builtin(app) -> None:
             schema({"id": TEXT, "message": TEXT}, ["id", "message"]),
             subagent_send,
             risk="dangerous",
+            category="subagent",
             timeout=None,
         ),
         Tool(
@@ -535,7 +588,9 @@ async def register_builtin(app) -> None:
             "tools.subagent_list.description",
             schema({}),
             subagent_list,
-            risk="safe", read_only=True,
+            risk="safe",
+            read_only=True,
+            category="subagent",
         ),
         Tool(
             "subagent_cancel",
@@ -543,14 +598,17 @@ async def register_builtin(app) -> None:
             schema({"id": TEXT}, ["id"]),
             subagent_cancel,
             risk="normal",
+            category="subagent",
         ),
         Tool(
             "artifact_read",
             "tools.artifact_read.description",
             schema({"id": TEXT, "offset": {"type": "integer", "minimum": 0}}, ["id"]),
             artifact_read,
-            risk="safe", read_only=True,
+            risk="safe",
+            read_only=True,
             chat=True,
+            category="core",
         ),
         feishu_file_tool(app),
         file_read_tool(app),
@@ -575,14 +633,17 @@ async def register_builtin(app) -> None:
                     ["query"],
                 ),
                 search,
-                risk="safe", read_only=True,
+                risk="safe",
+                read_only=True,
                 chat=True,
+                category="web",
             )
         )
+    deferred_categories = {"qq", "knowledge", "meme", "routine", "skills", "memory", "subagent"}
+    core_keep = {"skill_read", "memory_save", "memory_search", "subagent_spawn"}
     for tool in entries:
-        category = tool.name.partition("_")[0]
-        if category in {"qq", "kb", "meme", "routine", "skill", "memory", "subagent", "proactive"}:
-            tool.category = category
-            if tool.name not in {"skill_read", "memory_save", "memory_search", "subagent_spawn"}:
-                tool.tier = "deferred"
+        if not tool.category:
+            tool.category = "core"
+        if tool.category in deferred_categories and tool.name not in core_keep:
+            tool.tier = "deferred"
         registry.add(tool)

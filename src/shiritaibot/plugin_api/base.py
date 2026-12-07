@@ -7,7 +7,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-from shiritaibot.core import Context, ExternalEvent, InteractionRequired, PublicError, Tool
+from shiritaibot.core import (
+    ActionAssessment,
+    Context,
+    ExternalEvent,
+    InteractionRequired,
+    PublicError,
+    Tool,
+    Visibility,
+)
 from shiritaibot.core.logs import Logger, brief, get_logger
 from shiritaibot.core.process import run_process
 from shiritaibot.i18n import Text, plugin_text
@@ -69,6 +77,9 @@ class PluginContext:
         interactive: bool = False,
         tier: str = "deferred",
         read_only: bool = False,
+        visibility: Visibility = "any",
+        assess: Callable[[Context, dict[str, Any]], ActionAssessment] | None = None,
+        category: str | None = None,
     ) -> None:
         if risk not in {"safe", "normal", "sensitive", "dangerous"}:
             raise ValueError("tool risk must be safe, normal, sensitive or dangerous")
@@ -85,7 +96,9 @@ class PluginContext:
                 interactive=interactive,
                 tier=tier,
                 read_only=read_only,
-                category=f"plugin:{self.id}",
+                category=category or f"plugin:{self.id}",
+                visibility=visibility,
+                assess=assess,
             )
         )
 

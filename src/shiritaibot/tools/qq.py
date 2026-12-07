@@ -29,8 +29,9 @@ from shiritaibot.auth.guards import (
 )
 from shiritaibot.auth.guards import SENSITIVE_DIRS as SENSITIVE_DIRS
 from shiritaibot.config import is_feishu_session
-from shiritaibot.core import Context, PublicError, Tool
+from shiritaibot.core import ActionAssessment, Context, PublicError, Tool
 from shiritaibot.core import session_dir as session_dir
+from shiritaibot.core.logs import brief
 from shiritaibot.i18n import t
 from shiritaibot.tools import TEXT, schema
 
@@ -959,9 +960,38 @@ def qq_tools(app) -> list[Tool]:
             risk="sensitive",
         ),
     ]
+    def make_qq_assess(tool_name: str):
+        action = tool_name.removeprefix("qq_")
+
+        def assess_qq(_ctx, args) -> ActionAssessment:
+            if tool_name in {"qq_file_send", "qq_file_download"}:
+                path = str(args.get("path") or args.get("ref") or "").strip()
+                summary = t("approvals.menu.summary.file", path=brief(path, 120)) if path else ""
+                return ActionAssessment(action_key=f"qq:{action}", summary=summary)
+            target = str(
+                args.get("group_id")
+                or args.get("user_id")
+                or args.get("id")
+                or args.get("message_id")
+                or args.get("request")
+                or args.get("notice_id")
+                or args.get("target")
+                or action
+            ).strip()
+            return ActionAssessment(
+                action_key=f"qq:{action}:{target}" if target and target != action else f"qq:{action}",
+                summary=t("approvals.menu.summary.qq", target=brief(target, 80)),
+            )
+
+        return assess_qq
+
     for tool in tools:
+        tool.category = "qq"
+        tool.assess = make_qq_assess(tool.name)
         if tool.available is None:
-            tool.available = can_operate_account
+            # 账号级 QQ 操作仅允许主人调用（含主人在 Agent 群聊中的触发）。
+            tool.visibility = "owner_any"
+            tool.available = connected
     tools.append(
         Tool(
             "qq_file_download",
@@ -971,6 +1001,8 @@ def qq_tools(app) -> list[Tool]:
             risk="normal",
             chat=True,
             timeout=180,
+            category="qq",
+            assess=make_qq_assess("qq_file_download"),
             available=lambda ctx: qq_context(ctx) and (
                 ctx.mode == "agent" or (own_private(ctx) is not None and session_bot(ctx) is not None)
             ),

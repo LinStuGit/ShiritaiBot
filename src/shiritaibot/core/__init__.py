@@ -254,8 +254,6 @@ class Tool:
     visibility: Visibility = "any"
     # 可选参数级评估钩子（纯函数、无 I/O），产出风险、委托目标与 0-token 摘要。
     assess: Callable[[Context, dict[str, Any]], ActionAssessment] | None = None
-    # Composite operations which check the target tool before invoking or granting it.
-    permission_target: Callable[[dict], Tool | None] | None = None
 
     def deferred(self, ctx: Context) -> bool:
         return self.tier == "deferred" and not (self.core_when and self.core_when(ctx))

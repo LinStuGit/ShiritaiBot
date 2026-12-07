@@ -13,7 +13,8 @@ from pathlib import Path
 from PIL import Image
 
 from shiritaibot.auth.guards import WORKSPACE_PROTECTED_PARTS, is_sensitive_relative
-from shiritaibot.core import PublicError, Tool, session_dir, uid
+from shiritaibot.core import ActionAssessment, PublicError, Tool, session_dir, uid
+from shiritaibot.core.logs import brief
 from shiritaibot.i18n import t
 from shiritaibot.knowledge.extract import OFFICE, decode_text, extension, sections_of
 from shiritaibot.llm.media import MAX_DOWNLOAD_BYTES, cache_image, prepare_image, sniff
@@ -171,6 +172,11 @@ def file_read_tool(app) -> Tool:
                 raise
         return result
 
+    def assess_read(_ctx, args) -> ActionAssessment:
+        path = str(args.get("path", "")).strip()
+        summary = t("approvals.menu.summary.file", path=brief(path, 120)) if path else ""
+        return ActionAssessment(summary=summary)
+
     line = {"type": "integer", "minimum": 1}
     return Tool(
         "file_read",
@@ -185,4 +191,6 @@ def file_read_tool(app) -> Tool:
         ),
         handler,
         risk="safe",
+        category="files",
+        assess=assess_read,
     )

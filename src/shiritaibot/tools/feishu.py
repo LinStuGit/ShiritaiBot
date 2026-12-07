@@ -8,7 +8,9 @@ from pathlib import Path
 from shiritaibot.adapters.feishu import Feishu
 from shiritaibot.adapters.feishu_transport import FILE_SCOPE, FeishuSendError
 from shiritaibot.auth.guards import is_sensitive_relative
-from shiritaibot.core import Context, PublicError, Tool, session_dir
+from shiritaibot.core import ActionAssessment, Context, PublicError, Tool, session_dir
+from shiritaibot.core.logs import brief
+from shiritaibot.i18n import t
 from shiritaibot.tools import schema
 
 MAX_FILE_SIZE = 30 * 1024 * 1024
@@ -76,6 +78,11 @@ def feishu_file_tool(app) -> Tool:
             raise PublicError("tools.feishu.sendFailed", code=exc.code) from None
         return {"sent": True, "name": name, "bytes": len(data), **result}
 
+    def assess_send(_ctx, args) -> ActionAssessment:
+        path = str(args.get("path", "")).strip()
+        summary = t("approvals.menu.summary.file", path=brief(path, 120)) if path else ""
+        return ActionAssessment(summary=summary)
+
     return Tool(
         "feishu_file_send",
         "tools.feishu.send",
@@ -93,5 +100,8 @@ def feishu_file_tool(app) -> Tool:
         send_file,
         risk="sensitive",
         timeout=120,
+        category="feishu",
+        visibility="owner_private",
+        assess=assess_send,
         available=lambda ctx: adapter_for(ctx) is not None,
     )
