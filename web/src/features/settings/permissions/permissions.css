@@ -1,10 +1,36 @@
+.policy-tools-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
 .policy-tools h2 {
   font-size: 13px;
-  margin: 0 0 8px;
+  margin: 0;
+}
+.policy-group-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.policy-text-btn {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.policy-text-btn:hover {
+  color: var(--text);
+  border-color: var(--text-muted, var(--border));
 }
 .policy-filter,
 .policy-filter label,
-.policy-tool-choice {
+.policy-tool-choice,
+.policy-group-choice {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -37,13 +63,121 @@
   outline: none;
   padding-inline: 0;
 }
+.policy-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.policy-group {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.policy-group-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(46%, 240px));
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+}
+.policy-group[data-open="true"] .policy-group-header {
+  border-bottom: 1px solid var(--border);
+}
+.policy-group-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.policy-group-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 160ms ease;
+}
+.policy-group[data-open="true"] .policy-group-chevron {
+  transform: rotate(90deg);
+}
+.policy-group-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.policy-group-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.policy-group-code {
+  font:
+    500 11px ui-monospace,
+    monospace;
+  color: var(--muted);
+  background: var(--surface, rgba(127, 127, 127, 0.1));
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.policy-group-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.policy-group-choice select,
+.policy-tool-choice select {
+  min-width: 0;
+  flex: 1;
+}
+.policy-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  background: rgba(127, 127, 127, 0.12);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.policy-pill[data-tone="accent"] {
+  background: rgba(59, 130, 246, 0.14);
+  color: #2563eb;
+}
+.policy-pill[data-tone="warn"] {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+.policy-pill[data-tone="danger"] {
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+}
+[data-workspace-theme="dark"] .policy-pill[data-tone="accent"] {
+  color: #93c5fd;
+}
+[data-workspace-theme="dark"] .policy-pill[data-tone="warn"] {
+  color: #fcd34d;
+}
+[data-workspace-theme="dark"] .policy-pill[data-tone="danger"] {
+  color: #fca5a5;
+}
+.policy-group-empty {
+  margin: 0;
+  padding: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
 .policy-tool-list {
   margin: 0;
   padding: 0 12px;
   list-style: none;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel);
 }
 .policy-tool-list li {
   display: grid;
@@ -55,6 +189,15 @@
 .policy-tool-list li + li {
   border-top: 1px solid var(--border);
 }
+.policy-tool-info {
+  min-width: 0;
+}
+.policy-tool-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
 .policy-tool-list strong {
   font:
     600 13px ui-monospace,
@@ -63,17 +206,12 @@
 }
 .policy-tool-list small {
   display: block;
+  margin-top: 2px;
   color: var(--muted);
   font-size: 12px;
 }
-.policy-tool-choice select {
-  min-width: 0;
-  flex: 1;
-}
-.policy-tools nav {
-  margin-top: 8px;
-}
-@media (max-width: 520px) {
+@media (max-width: 580px) {
+  .policy-group-header,
   .policy-tool-list li {
     grid-template-columns: minmax(0, 1fr);
   }

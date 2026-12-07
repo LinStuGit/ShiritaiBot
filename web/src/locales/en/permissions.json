@@ -50,5 +50,48 @@
     "manual": "Manual",
     "auto": "Auto",
     "allow": "Allow"
+  },
+  "category": {
+    "core": "Core & chat",
+    "files": "File access",
+    "shell": "Shell",
+    "web": "Web search",
+    "memory": "Memory",
+    "knowledge": "Knowledge",
+    "routine": "Routines",
+    "watch": "Watch",
+    "subagent": "Subagents",
+    "qq": "QQ",
+    "feishu": "Feishu",
+    "meme": "Stickers",
+    "skills": "Skills",
+    "plugin": "All plugin tools",
+    "mcp": "All MCP tools",
+    "pluginGroup": "Plugin · {name}",
+    "mcpServer": "MCP · {name}",
+    "unloaded": "Unloaded tools"
+  },
+  "trace": {
+    "layer": {
+      "tool": "Tool override",
+      "category": "Group policy",
+      "risk": "Risk default",
+      "rule": "Policy rule",
+      "lease": "Active lease",
+      "delegate": "Delegated check",
+      "guard": "Security guard",
+      "visibility": "Visibility",
+      "available": "Unavailable",
+      "mode": "Agent only",
+      "interactive": "Foreground only",
+      "allowed_tools": "Allowlist",
+      "legacy": "Global policy",
+      "adapter": "Channel limit"
+    },
+    "visibility": {
+      "owner_any": "Owner only",
+      "owner_private": "Owner private only",
+      "foreground_owner": "Owner foreground only"
+    }
   }
 }

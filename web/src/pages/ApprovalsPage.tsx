@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { LoadingBar } from "../components/LoadingBar";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -8,21 +8,18 @@ import { EmptyState } from "../components/EmptyState";
 import { Field } from "../components/FieldForm";
 import { QueryErrorNotice } from "../components/QueryErrorNotice";
 import { POLICY_FIELDS } from "../config/schema";
-import {
-  usePolicyTarget,
-  effectivePermission,
-  type Target,
-} from "../hooks/usePolicyTarget";
+import { usePolicyTarget, type Target } from "../hooks/usePolicyTarget";
 import { SessionOptions } from "../components/SessionPicker";
 import {
   PERMISSIONS,
   PERMISSION_PRESETS,
   RISK_META,
   RISK_ORDER,
-  inheritedPermission,
+  deriveTraceBadge,
+  groupToolsByCategory,
+  inheritedSource,
   matchPreset,
   normalizeRisks,
-  presetRisks,
   toolRisk,
 } from "../lib/permissions";
 import type {
@@ -61,13 +58,20 @@ export function ApprovalsPage({
     knownSessions,
     tools,
     update,
+    updateTool,
+    updateCategory,
+    applyPreset,
+    resolvedStatus,
     restoreSessionDefaults,
   } = usePolicyTarget({ client, config, setConfig, saved, initialSession });
   const [search, setSearch] = useState("");
   const [riskFilter, setRiskFilter] = useState<ToolRisk | "all">("all");
   const [onlyCustom, setOnlyCustom] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [toolPage, setToolPage] = useState(1);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const [closedWhileFiltering, setClosedWhileFiltering] = useState<
+    Record<string, boolean>
+  >({});
   const [pendingPage, setPendingPage] = useState(1);
   const [reviewPage, setReviewPage] = useState(1);
   const approvals = useQuery({
@@ -84,33 +88,54 @@ export function ApprovalsPage({
   });
   const pending = approvals.data?.items ?? [];
   const reviews = history.data?.items ?? [];
-  const toolNames = [
-    ...new Set([
-      ...tools.map((tool) => tool.name),
-      ...Object.keys(profile.tools),
-    ]),
-  ].sort();
 
   const profileRisks = normalizeRisks(profile.risks);
   const matchedPreset = matchPreset(profileRisks);
-  const customToolCount = Object.keys(profile.tools).length;
-
-  const filteredTools = toolNames.filter((name) => {
-    const tool = tools.find((tool) => tool.name === name);
-    if (onlyCustom && !(name in profile.tools)) return false;
-    if (riskFilter !== "all" && toolRisk(tool) !== riskFilter) return false;
-    return `${name} ${tool?.plugin ?? ""} ${tool?.description ?? ""}`
-      .toLowerCase()
-      .includes(search.toLowerCase());
+  const { groups, totalToolCount, customCount } = groupToolsByCategory({
+    tools,
+    profile,
+    search,
+    riskFilter,
+    onlyCustom,
   });
-  const currentToolPage = Math.min(
-    toolPage,
-    Math.max(1, Math.ceil(filteredTools.length / PAGE_SIZE)),
+  const filtering = Boolean(
+    search.trim() || riskFilter !== "all" || onlyCustom,
   );
-  const visibleTools = filteredTools.slice(
-    (currentToolPage - 1) * PAGE_SIZE,
-    currentToolPage * PAGE_SIZE,
-  );
+
+  function isGroupOpen(category: string): boolean {
+    if (filtering) return !closedWhileFiltering[category];
+    return Boolean(openGroups[category]);
+  }
+
+  function toggleGroup(category: string) {
+    if (filtering) {
+      setClosedWhileFiltering((prev) => ({
+        ...prev,
+        [category]: !prev[category],
+      }));
+      return;
+    }
+    setOpenGroups((prev) => ({ ...prev, [category]: !prev[category] }));
+  }
+
+  function setAllGroups(open: boolean) {
+    if (filtering) {
+      const next: Record<string, boolean> = {};
+      if (!open) {
+        for (const group of groups) next[group.category] = true;
+      }
+      setClosedWhileFiltering(next);
+      return;
+    }
+    const next: Record<string, boolean> = {};
+    if (open) {
+      for (const group of groups) next[group.category] = true;
+    }
+    setOpenGroups(next);
+  }
+
+  const allOpen =
+    groups.length > 0 && groups.every((group) => isGroupOpen(group.category));
 
   async function resolve(id: string, allow: boolean) {
     setBusy(true);
@@ -138,7 +163,8 @@ export function ApprovalsPage({
                   value={target}
                   onChange={(event) => {
                     setTarget(event.target.value as Target);
-                    setToolPage(1);
+                    setOpenGroups({});
+                    setClosedWhileFiltering({});
                   }}
                 >
                   <option value="session">
@@ -169,7 +195,8 @@ export function ApprovalsPage({
                       value={session}
                       onChange={(event) => {
                         setSession(event.target.value);
-                        setToolPage(1);
+                        setOpenGroups({});
+                        setClosedWhileFiltering({});
                       }}
                     >
                       <SessionOptions ids={knownSessions} />
@@ -238,11 +265,7 @@ export function ApprovalsPage({
                   onChange={(event) => {
                     const value = event.target.value;
                     if (value === "custom") return;
-                    update({
-                      ...profile,
-                      risks: presetRisks(value as PermissionPreset),
-                      tools: {},
-                    });
+                    applyPreset(value as PermissionPreset);
                   }}
                 >
                   {matchedPreset === "custom" && (
@@ -332,7 +355,7 @@ export function ApprovalsPage({
                   value={search}
                   onChange={(event) => {
                     setSearch(event.target.value);
-                    setToolPage(1);
+                    setClosedWhileFiltering({});
                   }}
                   placeholder={i18n.t("approvals:search.placeholder")}
                 />
@@ -344,7 +367,7 @@ export function ApprovalsPage({
                   value={riskFilter}
                   onChange={(event) => {
                     setRiskFilter(event.target.value as ToolRisk | "all");
-                    setToolPage(1);
+                    setClosedWhileFiltering({});
                   }}
                 >
                   <option value="all">{i18n.t("approvals:allRisks")}</option>
@@ -364,100 +387,107 @@ export function ApprovalsPage({
                   checked={onlyCustom}
                   onChange={(event) => {
                     setOnlyCustom(event.target.checked);
-                    setToolPage(1);
+                    setClosedWhileFiltering({});
                   }}
                 />
                 <span>
-                  {i18n.t("approvals:onlyCustom", { count: customToolCount })}
+                  {i18n.t("approvals:onlyCustom", { count: customCount })}
                 </span>
               </label>
             </div>
+            {groups.length > 0 && (
+              <div className="tool-group-toolbar">
+                <button type="button" onClick={() => setAllGroups(!allOpen)}>
+                  {i18n.t(
+                    allOpen ? "approvals:collapseAll" : "approvals:expandAll",
+                  )}
+                </button>
+              </div>
+            )}
             <div className="tool-permission-list">
-              {visibleTools.length > 0 && (
-                <div className="table-scroll">
-                  <table
-                    className="tool-table"
-                    aria-label={i18n.t("approvals:toolTable")}
-                  >
-                    <colgroup>
-                      <col className="tool-name-col" />
-                      <col className="tool-risk-col" />
-                      <col />
-                      <col className="tool-permission-col" />
-                      <col className="tool-status-col" />
-                    </colgroup>
-                    <thead>
-                      <tr>
-                        <th scope="col">{i18n.t("approvals:col.name")}</th>
-                        <th scope="col">{i18n.t("approvals:col.risk")}</th>
-                        <th scope="col">{i18n.t("approvals:col.details")}</th>
-                        <th scope="col">
-                          {i18n.t("approvals:col.permission")}
-                        </th>
-                        <th scope="col">{i18n.t("approvals:col.status")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {visibleTools.map((name) => {
-                        const tool = tools.find((tool) => tool.name === name);
-                        const level = toolRisk(tool);
-                        const fallbackPerm = inheritedPermission(profile, tool);
-                        const permission = profile.tools[name] ?? fallbackPerm;
-                        const description = tool
-                          ? tool.description?.trim() ||
-                            i18n.t("approvals:noDescription")
-                          : i18n.t("approvals:pluginNotLoaded");
-                        return (
-                          <tr key={name}>
-                            <th scope="row">{name}</th>
-                            <td>
+              {groups.length > 0 && (
+                <div className="tool-group-stack">
+                  {groups.map((group) => {
+                    const open = isGroupOpen(group.category);
+                    const groupInheritLabel = group.parentOverride
+                      ? i18n.t("approvals:groupInheritParent", {
+                          permission: PERMISSIONS[group.parentOverride],
+                        })
+                      : i18n.t("approvals:groupInherit");
+                    return (
+                      <section
+                        className="tool-group-card"
+                        key={group.category}
+                        data-open={open}
+                      >
+                        <div className="tool-group-header">
+                          <button
+                            type="button"
+                            className="tool-group-toggle"
+                            aria-expanded={open}
+                            aria-label={i18n.t(
+                              open
+                                ? "approvals:collapseGroup"
+                                : "approvals:expandGroup",
+                              { group: group.title },
+                            )}
+                            onClick={() => toggleGroup(group.category)}
+                          >
+                            <ChevronRight
+                              size={16}
+                              className="tool-group-chevron"
+                              aria-hidden="true"
+                            />
+                            <strong className="tool-group-title">
+                              {group.title}
+                            </strong>
+                            {group.code && group.code !== group.title && (
+                              <code className="tool-group-code">
+                                {group.code}
+                              </code>
+                            )}
+                            <span className="tool-trace-pill">
+                              {i18n.t("approvals:groupCount", {
+                                count: group.items.length,
+                              })}
+                            </span>
+                            {group.directOverride && (
                               <span
-                                className="tool-risk-pill"
-                                data-risk={tool ? level : "unknown"}
+                                className="tool-trace-pill"
+                                data-tone="accent"
                               >
-                                {tool
-                                  ? RISK_META[level].label
-                                  : i18n.t("approvals:unknown")}
+                                {i18n.t("approvals:groupConfigured")}
                               </span>
-                            </td>
-                            <td>
-                              <details className="tool-details">
-                                <summary>
-                                  <span className="tool-description-preview">
-                                    {description}
-                                  </span>
-                                  <span className="tool-description-source">
-                                    {i18n.t("approvals:sourcePlugin", {
-                                      plugin:
-                                        tool?.plugin ??
-                                        i18n.t("approvals:notLoaded"),
-                                    })}
-                                  </span>
-                                  <ChevronDown size={14} aria-hidden="true" />
-                                </summary>
-                                <p>{description}</p>
-                              </details>
-                            </td>
-                            <td>
-                              <select
-                                aria-label={i18n.t("approvals:toolPermission", {
-                                  name,
+                            )}
+                            {group.customToolCount > 0 && (
+                              <span
+                                className="tool-trace-pill"
+                                data-tone="accent"
+                              >
+                                {i18n.t("approvals:groupCustom", {
+                                  count: group.customToolCount,
                                 })}
-                                value={profile.tools[name] ?? "inherit"}
-                                onChange={(event) => {
-                                  const next = { ...profile.tools };
-                                  if (event.target.value === "inherit")
-                                    delete next[name];
-                                  else
-                                    next[name] = event.target
-                                      .value as ToolPermission;
-                                  update({ ...profile, tools: next });
-                                }}
+                              </span>
+                            )}
+                          </button>
+                          {group.canConfigureGroup && (
+                            <div className="tool-group-controls">
+                              <select
+                                aria-label={i18n.t(
+                                  "approvals:groupPermission",
+                                  { group: group.title },
+                                )}
+                                value={group.directOverride ?? "inherit"}
+                                onChange={(event) =>
+                                  updateCategory(
+                                    group.category,
+                                    event.target.value as
+                                      ToolPermission | "inherit",
+                                  )
+                                }
                               >
                                 <option value="inherit">
-                                  {i18n.t("approvals:followPreset", {
-                                    permission: PERMISSIONS[fallbackPerm],
-                                  })}
+                                  {groupInheritLabel}
                                 </option>
                                 {Object.entries(PERMISSIONS).map(
                                   ([value, label]) => (
@@ -467,21 +497,182 @@ export function ApprovalsPage({
                                   ),
                                 )}
                               </select>
-                            </td>
-                            <td>
-                              {target === "session"
-                                ? effective
-                                  ? effectivePermission(tool)
-                                  : "—"
-                                : !tool || (mode === "chat" && !tool.chat)
-                                  ? i18n.t("approvals:unavailableInMode")
-                                  : PERMISSIONS[permission]}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                            </div>
+                          )}
+                        </div>
+                        {open &&
+                          (group.items.length > 0 ? (
+                            <div className="table-scroll">
+                              <table
+                                className="tool-table"
+                                aria-label={i18n.t("approvals:toolTable")}
+                              >
+                                <colgroup>
+                                  <col className="tool-name-col" />
+                                  <col className="tool-risk-col" />
+                                  <col />
+                                  <col className="tool-permission-col" />
+                                  <col className="tool-status-col" />
+                                </colgroup>
+                                <thead>
+                                  <tr>
+                                    <th scope="col">
+                                      {i18n.t("approvals:col.name")}
+                                    </th>
+                                    <th scope="col">
+                                      {i18n.t("approvals:col.risk")}
+                                    </th>
+                                    <th scope="col">
+                                      {i18n.t("approvals:col.details")}
+                                    </th>
+                                    <th scope="col">
+                                      {i18n.t("approvals:col.permission")}
+                                    </th>
+                                    <th scope="col">
+                                      {i18n.t("approvals:col.status")}
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {group.items.map(({ name, tool }) => {
+                                    const level = toolRisk(tool);
+                                    const inherited = inheritedSource(
+                                      profile,
+                                      tool,
+                                    );
+                                    const traceBadge = deriveTraceBadge({
+                                      name,
+                                      tool,
+                                      profile,
+                                      target,
+                                      mode,
+                                      hasEffectiveCatalog: Boolean(effective),
+                                      dirtyPolicy,
+                                    });
+                                    const description = tool
+                                      ? tool.description?.trim() ||
+                                        i18n.t("approvals:noDescription")
+                                      : i18n.t("approvals:pluginNotLoaded");
+                                    return (
+                                      <tr key={name}>
+                                        <th scope="row">
+                                          <div className="tool-name-cell">
+                                            <span>{name}</span>
+                                            {tool?.read_only && (
+                                              <span className="tool-trace-pill">
+                                                {i18n.t("approvals:readOnly")}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </th>
+                                        <td>
+                                          <span
+                                            className="tool-risk-pill"
+                                            data-risk={tool ? level : "unknown"}
+                                          >
+                                            {tool
+                                              ? RISK_META[level].label
+                                              : i18n.t("approvals:unknown")}
+                                          </span>
+                                        </td>
+                                        <td>
+                                          <details className="tool-details">
+                                            <summary>
+                                              <span className="tool-description-preview">
+                                                {description}
+                                              </span>
+                                              <span className="tool-description-source">
+                                                {i18n.t(
+                                                  "approvals:sourcePlugin",
+                                                  {
+                                                    plugin:
+                                                      tool?.plugin ??
+                                                      i18n.t(
+                                                        "approvals:notLoaded",
+                                                      ),
+                                                  },
+                                                )}
+                                              </span>
+                                              <ChevronDown
+                                                size={14}
+                                                aria-hidden="true"
+                                              />
+                                            </summary>
+                                            <p>{description}</p>
+                                          </details>
+                                        </td>
+                                        <td>
+                                          <select
+                                            aria-label={i18n.t(
+                                              "approvals:toolPermission",
+                                              { name },
+                                            )}
+                                            value={
+                                              profile.tools[name] ?? "inherit"
+                                            }
+                                            onChange={(event) =>
+                                              updateTool(
+                                                name,
+                                                event.target.value as
+                                                  ToolPermission | "inherit",
+                                              )
+                                            }
+                                          >
+                                            <option value="inherit">
+                                              {i18n.t(
+                                                inherited.fromCategory
+                                                  ? "approvals:followCategory"
+                                                  : "approvals:followPreset",
+                                                {
+                                                  permission:
+                                                    PERMISSIONS[
+                                                      inherited.permission
+                                                    ],
+                                                },
+                                              )}
+                                            </option>
+                                            {Object.entries(PERMISSIONS).map(
+                                              ([value, label]) => (
+                                                <option
+                                                  key={value}
+                                                  value={value}
+                                                >
+                                                  {label}
+                                                </option>
+                                              ),
+                                            )}
+                                          </select>
+                                        </td>
+                                        <td>
+                                          <div className="tool-status-cell">
+                                            <span>
+                                              {resolvedStatus(name, tool)}
+                                            </span>
+                                            {traceBadge && (
+                                              <span
+                                                className="tool-trace-pill"
+                                                data-tone={traceBadge.tone}
+                                                title={traceBadge.reason}
+                                              >
+                                                {traceBadge.label}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          ) : (
+                            <p className="muted tool-group-empty">
+                              {i18n.t("approvals:groupOrphan")}
+                            </p>
+                          ))}
+                      </section>
+                    );
+                  })}
                 </div>
               )}
               {(catalog.isPending || refreshingConfig) && (
@@ -490,21 +681,16 @@ export function ApprovalsPage({
               {!catalog.isPending &&
                 !catalog.isError &&
                 !refreshingConfig &&
-                !toolNames.length && (
+                !totalToolCount &&
+                !customCount && (
                   <EmptyState text={i18n.t("approvals:noTools")} />
                 )}
               {!catalog.isPending &&
-                toolNames.length > 0 &&
-                !filteredTools.length && (
+                (totalToolCount > 0 || customCount > 0) &&
+                !groups.length && (
                   <EmptyState text={i18n.t("approvals:noMatch")} />
                 )}
             </div>
-            <Pagination
-              label={i18n.t("approvals:toolList")}
-              page={currentToolPage}
-              total={filteredTools.length}
-              onChange={setToolPage}
-            />
           </section>
           <section className="panel">
             <h2>{i18n.t("approvals:approvalSettings")}</h2>
