@@ -22,7 +22,13 @@ from pydantic import (
     model_validator,
 )
 
-from shiritaibot.core import ChannelApprovalCaps, Context, Model, PublicError, ToolRisk
+from shiritaibot.core import (
+    ChannelApprovalCaps,
+    Context,
+    Model,
+    PublicError,
+    ToolRisk,
+)
 from shiritaibot.i18n import DEFAULT_LOCALE, Locale, join_list, set_instance_locale, t
 from shiritaibot.prompts import prompt as prompt_text
 from shiritaibot.prompts import zh as zh_prompts
@@ -733,11 +739,31 @@ class RiskPolicy(Model):
         return self.dangerous
 
 
+class PolicyRule(Model):
+    """声明式细粒度权限规则（支持按工具、分组、动作前缀或只读属性匹配）。"""
+
+    id: str = Field(min_length=1, max_length=64)
+    effect: ToolPermission
+    tool: str = Field(default="", max_length=100)
+    category: str = Field(default="", max_length=100)
+    action_prefix: str = Field(default="", max_length=120)
+    read_only: bool | None = None
+    note: str = Field(default="", max_length=200)
+
+    @model_validator(mode="after")
+    def has_matcher(self) -> PolicyRule:
+        if not (self.tool or self.category or self.action_prefix or self.read_only is not None):
+            raise ValueError("policy rule requires at least one matcher")
+        return self
+
+
 class ToolPolicy(Model):
     risks: RiskPolicy = Field(default_factory=RiskPolicy)
     # 按工具分组（如 qq、watch、plugin:github、mcp:notion 或 mcp）覆写策略。
     categories: dict[str, ToolPermission] = Field(default_factory=dict)
     tools: dict[str, ToolPermission] = Field(default_factory=dict)
+    # 细粒度规则（优先级高于 tools/categories/risks，且 deny 规则恒优先）。
+    rules: list[PolicyRule] = Field(default_factory=list, max_length=100)
 
     @model_validator(mode="before")
     @classmethod

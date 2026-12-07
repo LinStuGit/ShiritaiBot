@@ -102,10 +102,13 @@ class ToolRegistry:
             return False
         profile = self.permissions.tool_policy(ctx)
         explicit = (
-            tool.name in profile.tools
+            self.permissions._match_policy_rule(profile, tool, assessment) is not None
+            or tool.name in profile.tools
             or self.permissions.category_override(profile, tool.category) is not None
         )
-        wrapper_own = _to_decision(self.permissions.configured(ctx, tool))
+        wrapper_own = _to_decision(
+            self.permissions.configured(ctx, tool, assessment=assessment)
+        )
         target_decision, _ = self.permissions.evaluate(ctx, target, assessment.delegate_args)
         # 外层被显式设为人工审批且目标处于临时免问时，保留外层校验避免被免问绕过。
         if explicit and wrapper_own == "approve" and self.permissions.quick_granted(
