@@ -16,11 +16,13 @@ extraResources:
   - from: build/icons/icon.png
     to: icon.png
 win:
-  icon: build/icons/windows.png
+  icon: build/icons/windows.ico
   target:
     - nsis
 nsis:
   artifactName: ShiritaiBot-Setup-${version}-${arch}.${ext}
+  installerIcon: build/icons/windows.ico
+  uninstallerIcon: build/icons/windows.ico
   oneClick: false
   perMachine: false
   selectPerMachineByDefault: false

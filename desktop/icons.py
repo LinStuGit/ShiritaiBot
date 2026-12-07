@@ -8,6 +8,7 @@ output.mkdir(parents=True, exist_ok=True)
 icon = Image.open(source).convert("RGBA")
 icon.save(output / "icon.png")
 icon.save(output / "windows.png")
+icon.save(output / "windows.ico", sizes=[(side, side) for side in (16, 24, 32, 48, 64, 128, 256)])
 
 size = 1024
 inset = 88
