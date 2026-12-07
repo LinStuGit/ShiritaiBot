@@ -85,7 +85,7 @@ def process(params, cursor):
     )
 
 
-def local_path(value, workspace, home: Path | None = None):
+def local_path(value, workspace, home: Path):
     if workspace.resolve() != workspace.absolute():
         raise ValueError("session workspace has been redirected")
     raw = workspace / Path(value).expanduser()
@@ -99,7 +99,7 @@ def local_path(value, workspace, home: Path | None = None):
     return path
 
 
-def file(params, cursor, workspace, home: Path | None = None):
+def file(params, cursor, workspace, home: Path):
     path = local_path(params["path"], workspace, home=home)
     mode = params.get("mode", "exists")
     previous = json.loads(cursor) if cursor else {}

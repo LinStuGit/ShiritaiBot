@@ -197,7 +197,8 @@ def is_sensitive(home: Path, path: Path) -> bool:
             or parts[0].casefold() in HOME_INTERNAL_DIRS
         ):
             return True
-    return bool(is_sensitive_path(resolved_path))
+    # 上方已用 resolved_home 校验数据目录内部敏感文件，同时放行允许发送的 workspaces/files/plugin_data。
+    return bool(is_sensitive_path(resolved_path, home=None))
 
 
 def owner_only(ctx: Context) -> None:
