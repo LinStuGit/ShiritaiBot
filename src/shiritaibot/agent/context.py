@@ -119,12 +119,21 @@ TRIM_TOKENS = 0.75
 
 def trim_split(groups: list[list[dict]], size, max_turns: int, budget: int, extra: int = 0) -> int:
     """Index of the first turn group to keep once the window is over its limits."""
-    if len(groups) + 1 <= max_turns and size(groups) + extra <= budget:
+    if (max_turns == 0 or len(groups) + 1 <= max_turns) and size(groups) + extra <= budget:
         return 0
-    target = max(0, max_turns - 1 - max(1, int(max_turns * TRIM_TURNS)))
-    split = max(0, len(groups) - target)
-    while split < len(groups) and size(groups[split:]) + extra > budget * TRIM_TOKENS:
-        split += 1
+    split = 0
+    if max_turns > 0:
+        target = max(0, max_turns - 1 - max(1, int(max_turns * TRIM_TURNS)))
+        split = max(0, len(groups) - target)
+    # Token counts decrease as we drop groups. Find the first suffix that fits
+    # without recounting the entire remaining history for every discarded turn.
+    end = len(groups)
+    while split < end:
+        mid = (split + end) // 2
+        if size(groups[mid:]) + extra > budget * TRIM_TOKENS:
+            split = mid + 1
+        else:
+            end = mid
     return split
 
 
@@ -156,8 +165,9 @@ class ContextManager:
             f"AND {MEMORY_PROFILE_FILTER} AND COALESCE(json_extract(data,'$._command'),0)=0"
         )
         args = (session, start, current_turn, memory_profile)
+        max_turns = cfg.context.max_turns
         if dialogue_only:
-            limit = cfg.context.max_turns * 4
+            limit = max_turns * 4 if max_turns > 0 else 400
             rows = await self.store.query(
                 query
                 + " AND (json_extract(data,'$.role')='user' OR (json_extract(data,'$.role')='assistant'"
@@ -217,7 +227,7 @@ class ContextManager:
         if dialogue_only:
             # Read the last saved summary without running compression or advancing Work's cursor.
             summary = truncate_to_tokens(summary, min(1500, budget // 4))
-            split = trim_split(groups, size, cfg.context.max_turns, budget, count_text_tokens(summary))
+            split = trim_split(groups, size, max_turns, budget, count_text_tokens(summary))
             if split:
                 dialogue_start = last_seq[split - 1]
             if not summary:
@@ -235,7 +245,10 @@ class ContextManager:
                 )
             self.dialogue_start = dialogue_start
             groups = groups[split:]
-        elif len(groups) + 1 > cfg.context.max_turns or size(groups) + count_text_tokens(summary) > budget:
+        elif (
+            (max_turns > 0 and len(groups) + 1 > max_turns)
+            or size(groups) + count_text_tokens(summary) > budget
+        ):
             if cfg.context.strategy == "compress":
                 # Always leave room for the incoming turn. Tight token budgets can
                 # require compressing more than the configured recent-turn target.
@@ -314,7 +327,7 @@ class ContextManager:
                         )
             else:
                 summary = ""
-                split = trim_split(groups, size, cfg.context.max_turns, budget)
+                split = trim_split(groups, size, max_turns, budget)
             if split or summary != state.get("summary", ""):
                 await self.store.put(
                     "context_state",

@@ -436,7 +436,7 @@ class ContextConfig(Model):
     deferred_tools: bool = True
     deferred_tools_threshold: int = Field(default=16, ge=0)
     strategy: Literal["compress", "discard"] = "discard"
-    max_turns: int = Field(default=50, ge=1, le=10000)
+    max_turns: int = Field(default=0, ge=0, le=10000)
     compression_model: str = ""
     compression_tool_chars: int = Field(default=4000, ge=0, le=1000000)
     # Tool results longer than this are saved as artifacts; the model sees head and tail.
@@ -448,7 +448,7 @@ class ContextConfig(Model):
 
     @model_validator(mode="after")
     def retention(self) -> ContextConfig:
-        if self.keep_recent_turns >= self.max_turns:
+        if self.max_turns > 0 and self.keep_recent_turns >= self.max_turns:
             raise ValueError("keep_recent_turns must be less than max_turns")
         return self
 

@@ -537,11 +537,11 @@
     },
     "max_turns": {
       "label": "Max turns kept in context",
-      "help": "Includes the turn about to start. Tool calls and steering messages in a turn count as part of it."
+      "help": "The default of 0 disables the turn limit. Compression or trimming then starts only when the token budget is exceeded. A positive limit includes the incoming turn. Tool calls and steering messages count as part of their turn."
     },
     "keep_recent_turns": {
       "label": "Recent turns kept when compressing",
-      "help": "Less than the max turns. More old turns may be compressed if characters run short."
+      "help": "When the turn limit is 0, only the token budget triggers compression. With a positive limit, set this value below that limit. Compression may keep fewer recent turns to fit the token budget."
     },
     "history_hint": {
       "label": "Suggest related older chat messages",

@@ -986,7 +986,7 @@ export const CONTEXT_FIELDS: FieldSpec[] = [
     key: "max_turns",
     label: "fields:context.max_turns.label",
     kind: "number",
-    min: 1,
+    min: 0,
     max: 10000,
     help: "fields:context.max_turns.help",
   },
