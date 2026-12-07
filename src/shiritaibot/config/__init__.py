@@ -802,8 +802,6 @@ class WatchConfig(Model):
     enabled: bool = True
     max_active_per_session: int = Field(default=20, ge=1)
     max_active_total: int = Field(default=100, ge=1)
-    default_ttl_days: int = Field(default=7, ge=1)
-    max_ttl_days: int = Field(default=90, ge=1)
     concurrency: int = Field(default=8, ge=1, le=100)
     max_errors: int = Field(default=5, ge=1)
     max_l2_calls_per_day: int = Field(default=24, ge=0)
@@ -812,6 +810,13 @@ class WatchConfig(Model):
     max_state_bytes: int = Field(default=32768, ge=2, le=32768)
     tool_min_intervals: dict[str, int] = Field(default_factory=lambda: {"web_search": 900})
     allow_private_http: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_obsolete_ttl(cls, data):
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if k not in {"default_ttl_days", "max_ttl_days"}}
+        return data
 
 
 class ProactiveConfig(Model):

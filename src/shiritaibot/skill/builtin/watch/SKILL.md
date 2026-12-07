@@ -10,7 +10,7 @@ license: AGPL-3.0-or-later
 
 1. 核实绑定对象、采样单位和回报会话。多个同名进程或候选 PR 时先列出候选，请主人选择。
 2. 用 watch_test 取得真实基线，用 state 试跑边沿转移。推送探针用 data 提供代表性样本。check(data, state) 返回 (布尔值, 新状态字典, 证据)。脚本没有文件、网络或导入权限。
-3. 试跑通过后调用 watch_create；复述绑定对象、基线、触发条件和有效期。检查 status、last_ok_at 和 last_error，区分已订阅、首次检查成功和失联。Webhook URL 仅创建或重置时返回，交给调用方配置。watch_update 可暂停或恢复，watch_delete 取消。
+3. 试跑通过后调用 watch_create，复述绑定对象、基线和触发条件。需要到期停止时，通过 expires_at 指定带时区的未来时间并告知主人。省略或传 null 表示长期监听，watch_update 可传 null 清除已有到期时间。检查 status、last_ok_at 和 last_error，区分已订阅、首次检查成功和失联。Webhook URL 仅创建或重置时返回，交给调用方配置。watch_update 可暂停或恢复，watch_delete 取消。
 
 - 本机 Codex：优先查询已有 subagent 任务；独立会话可把 Stop Hook 接到 webhook，或绑定唯一进程的 PID。进程退出本身不能证明任务成功。
 - GitHub CI：plugin:github.ci 接受 repo 加 run_id 或 pr。PR 应等待所有 required checks 都进入终态，再根据 conclusion 区分成功与失败。可将 Actions 通知 POST 到返回的回调地址以提前刷新快照。缺少插件时选只读查询工具，最后才用需单独审批的 command。

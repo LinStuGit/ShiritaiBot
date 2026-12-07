@@ -10,7 +10,7 @@ Use routine_create for time-only reminders and periodic jobs. A scheduled check 
 
 1. Identify the target, units and destination session. Present candidates when several processes or PRs match.
 2. Run watch_test on real data before creating the watch. Supply state to test transitions, or representative data for push probes. Return (bool, new_state_dict, evidence) from check(data, state).
-3. Call watch_create and report the binding, measured baseline, trigger condition and expiry. Inspect status, last_ok_at and last_error. A subscribed push probe is waiting for its first observation. Give the callback URL to the producer at creation or token rotation. Pause or resume with watch_update and cancel with watch_delete.
+3. Call watch_create and report the binding, measured baseline and trigger condition. If the watch needs an expiry, set expires_at to a future timestamp with a time zone and report it. Omit it or pass null for an indefinite watch. Pass null in watch_update to clear an existing expiry. Inspect status, last_ok_at and last_error. A subscribed push probe is waiting for its first observation. Give the callback URL to the producer at creation or token rotation. Pause or resume with watch_update and cancel with watch_delete.
 
 - Local Codex: prefer an existing subagent run, then a Stop Hook posting to a webhook, then a uniquely identified PID. A process exit alone cannot confirm success.
 - CI: use plugin:github.ci with repo and either run_id or pr. Wait for every required check and inspect conclusions. Actions can POST to its callback to refresh immediately. Fall back to a read-only tool or an approved command.

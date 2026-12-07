@@ -43,7 +43,7 @@ class WatchItem(Model):
     schedule: WatchSchedule | None = None
     repeat: Literal["once", "every"] = "once"
     cooldown: int = Field(default=0, ge=0)
-    expires_at: AwareDatetime | None = None
+    expires_at: AwareDatetime | None = Field(default=None, description="Null means no expiry.")
     max_fires: int | None = Field(default=None, ge=1)
     notify: Literal["always", "judge"] = "always"
     urgency: Literal["normal", "high", "critical"] = "normal"
