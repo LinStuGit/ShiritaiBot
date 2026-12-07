@@ -57,6 +57,7 @@ export interface ToolCategoryGroup {
   directOverride?: ToolPermission;
   parentOverride?: ToolPermission;
   canConfigureGroup: boolean;
+  isWildcardParent: boolean;
   totalCount: number;
   customToolCount: number;
   items: ToolCategoryItem[];
@@ -276,6 +277,13 @@ export function parentCategory(category: string): string | null {
   return null;
 }
 
+/** 判断是否为 MCP / 插件通配父分组。 */
+export function isWildcardParentCategory(
+  category: string,
+): category is "mcp" | "plugin" {
+  return category === "mcp" || category === "plugin";
+}
+
 /** 按精确分组 > 上级总分组（mcp / plugin）顺序查找分组策略覆写。 */
 export function categoryOverride(
   policy: ToolPolicy,
@@ -461,11 +469,21 @@ export function groupToolsByCategory({
         text.toLowerCase().includes(query),
       );
 
-    // 孤立分组（对应插件/MCP 未加载）保留在列表中，方便主人查看或恢复继承。
+    // 通配父分组（mcp / plugin）与孤立分组（对应插件/MCP 未加载）保留在列表中，方便主人查看或恢复继承。
     if (rawItems.length === 0) {
       if (riskFilter !== "all") continue;
       if (!groupMatchesQuery) continue;
       if (onlyCustom && !directOverride) continue;
+      const isWildcardParent = isWildcardParentCategory(category);
+      let wildcardToolCount = 0;
+      if (isWildcardParent) {
+        const prefix = `${category}:`;
+        for (const [subCategory, subItems] of buckets.entries()) {
+          if (subCategory.startsWith(prefix)) {
+            wildcardToolCount += subItems.length;
+          }
+        }
+      }
       groups.push({
         category,
         title: label.title,
@@ -473,7 +491,8 @@ export function groupToolsByCategory({
         directOverride,
         parentOverride,
         canConfigureGroup: true,
-        totalCount: 0,
+        isWildcardParent,
+        totalCount: isWildcardParent ? wildcardToolCount : 0,
         customToolCount: 0,
         items: [],
       });
@@ -509,6 +528,7 @@ export function groupToolsByCategory({
       canConfigureGroup:
         category !== UNLOADED_CATEGORY ||
         Object.hasOwn(categories, UNLOADED_CATEGORY),
+      isWildcardParent: false,
       totalCount: rawItems.length,
       customToolCount,
       items: filteredItems,
@@ -611,9 +631,26 @@ function traceBadgeFromServer(trace: PermissionTrace): TraceBadge {
   };
 }
 
+// 不可被策略草稿解除的 L1 硬底线层（mode 仍可由用户草稿实时切换并预览）。
+export const HARD_L1_LAYERS = new Set([
+  "adapter",
+  "visibility",
+  "available",
+  "interactive",
+  "allowed_tools",
+  "legacy",
+]);
+
+/** 判断后端返回的 trace 是否属于不可被策略草稿解除的 L1 硬拒绝。 */
+export function isHardL1Deny(trace?: PermissionTrace): boolean {
+  return Boolean(
+    trace && trace.decision === "deny" && HARD_L1_LAYERS.has(trace.layer),
+  );
+}
+
 /**
- * 仅在查看指定会话且无未保存草稿时展示后端返回的 trace；
- * 编辑默认模板或存在本地修改时改用本地策略层级推导，避免误展示 web:owner 的旧判定。
+ * 查看指定会话且无未保存草稿时直接展示后端返回的 trace；
+ * 存在本地草稿时仍保留会话级 L1 硬拒绝，其余层级（mode/tool/category/risk）按本地草稿即时推导。
  */
 export function deriveTraceBadge({
   name,
@@ -635,8 +672,8 @@ export function deriveTraceBadge({
   if (
     target === "session" &&
     hasEffectiveCatalog &&
-    !dirtyPolicy &&
-    tool?.trace
+    tool?.trace &&
+    (!dirtyPolicy || isHardL1Deny(tool.trace))
   ) {
     return traceBadgeFromServer(tool.trace);
   }

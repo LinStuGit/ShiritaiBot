@@ -458,7 +458,19 @@ async def command(runtime, ctx, text):
                     categories = sorted(set(grouped) | set(profile.categories))
                     lines = []
                     for cat in categories:
-                        items = grouped.get(cat, [])
+                        # mcp / plugin 为通配父分组，汇总其子分组工具数以与 /tools <category> 一致。
+                        if cat in {"mcp", "plugin"}:
+                            items = [
+                                *grouped.get(cat, []),
+                                *(
+                                    tool
+                                    for subcat, cat_tools in sorted(grouped.items())
+                                    if subcat.startswith(f"{cat}:")
+                                    for tool in cat_tools
+                                ),
+                            ]
+                        else:
+                            items = grouped.get(cat, [])
                         matched = permissions.category_override(profile, cat)
                         policy_label = (
                             labels[matched[1]]

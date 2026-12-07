@@ -11,6 +11,8 @@
   "groupCustom_other": "{count} 项覆写",
   "groupConfigured": "已设分组策略",
   "groupOrphan": "该分组当前没有已加载工具，保留的分组策略将在对应插件或 MCP 重新加载后生效。",
+  "groupWildcardMcp": "对所有未单独设置策略的 MCP 子分组生效。",
+  "groupWildcardPlugin": "对所有未单独设置策略的插件子分组生效。",
   "resetGroup": "恢复 {group} 分组的默认继承",
   "readOnly": "只读",
   "expandAll": "展开全部",

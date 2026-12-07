@@ -101,16 +101,20 @@ class ToolRegistry:
         if target is None:
             return False
         profile = self.permissions.tool_policy(ctx)
-        if (
+        explicit = (
             tool.name in profile.tools
             or self.permissions.category_override(profile, tool.category) is not None
+        )
+        wrapper_own = _to_decision(self.permissions.configured(ctx, tool))
+        target_decision, _ = self.permissions.evaluate(ctx, target, assessment.delegate_args)
+        # 外层被显式设为人工审批且目标处于临时免问时，保留外层校验避免被免问绕过。
+        if explicit and wrapper_own == "approve" and self.permissions.quick_granted(
+            ctx, target, assessment.delegate_args or {}
         ):
             return False
-        wrapper_static = _to_decision(profile.risks.for_risk(tool.risk))
-        target_decision, _ = self.permissions.evaluate(ctx, target, assessment.delegate_args)
         return (
             trace.layer != "guard" or decision == target_decision
-        ) and DECISION_RANK[wrapper_static] <= DECISION_RANK[target_decision]
+        ) and DECISION_RANK[wrapper_own] <= DECISION_RANK[target_decision]
 
     async def execute(self, ctx: Context, name: str, arguments: str | dict, *, deferred_names=None, watch_grant=None) -> str:
         try:

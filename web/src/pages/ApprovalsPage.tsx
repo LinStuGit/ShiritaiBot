@@ -448,7 +448,9 @@ export function ApprovalsPage({
                             )}
                             <span className="tool-trace-pill">
                               {i18n.t("approvals:groupCount", {
-                                count: group.items.length,
+                                count: group.isWildcardParent
+                                  ? group.totalCount
+                                  : group.items.length,
                               })}
                             </span>
                             {group.directOverride && (
@@ -667,7 +669,13 @@ export function ApprovalsPage({
                             </div>
                           ) : (
                             <p className="muted tool-group-empty">
-                              {i18n.t("approvals:groupOrphan")}
+                              {i18n.t(
+                                group.isWildcardParent
+                                  ? group.category === "mcp"
+                                    ? "approvals:groupWildcardMcp"
+                                    : "approvals:groupWildcardPlugin"
+                                  : "approvals:groupOrphan",
+                              )}
                             </p>
                           ))}
                       </section>

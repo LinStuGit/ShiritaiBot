@@ -188,7 +188,11 @@ export function ToolPermissions({ state }: { state: PolicyTarget }) {
                     </span>
                     <span className="policy-group-meta">
                       <span className="policy-pill">
-                        {t("groupCount", { count: group.items.length })}
+                        {t("groupCount", {
+                          count: group.isWildcardParent
+                            ? group.totalCount
+                            : group.items.length,
+                        })}
                       </span>
                       {group.directOverride && (
                         <span className="policy-pill" data-tone="accent">
@@ -337,7 +341,15 @@ export function ToolPermissions({ state }: { state: PolicyTarget }) {
                       })}
                     </ul>
                   ) : (
-                    <p className="policy-group-empty">{t("groupOrphan")}</p>
+                    <p className="policy-group-empty">
+                      {group.isWildcardParent
+                        ? t(
+                            group.category === "mcp"
+                              ? "groupWildcardMcp"
+                              : "groupWildcardPlugin",
+                          )
+                        : t("groupOrphan")}
+                    </p>
                   )}
                 </Collapse>
               </section>

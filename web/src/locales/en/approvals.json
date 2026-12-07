@@ -13,6 +13,8 @@
   "groupCustom_other": "{count} overrides",
   "groupConfigured": "Group override",
   "groupOrphan": "No tools in this group are loaded right now. Saved group permissions apply again once the plugin or MCP server loads.",
+  "groupWildcardMcp": "Applies to all MCP server groups without their own group override.",
+  "groupWildcardPlugin": "Applies to all plugin groups without their own group override.",
   "resetGroup": "Restore inherited permission for {group}",
   "readOnly": "Read-only",
   "expandAll": "Expand all",

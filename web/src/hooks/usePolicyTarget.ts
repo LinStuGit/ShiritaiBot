@@ -13,6 +13,7 @@ import { adapterSessionId, sessionRole } from "../lib/sessions";
 import {
   PERMISSIONS,
   inheritedPermission,
+  isHardL1Deny,
   normalizeCategories,
   presetRisks,
 } from "../lib/permissions";
@@ -165,10 +166,13 @@ export function usePolicyTarget({
     });
   }
 
-  /** 计算展示在状态列的生效权限；有未保存草稿或编辑默认策略时即时按本地草稿推导。 */
+  /** 计算展示在状态列的生效权限；有未保存草稿时仍保留会话级 L1 硬拒绝，其余按本地草稿即时推导。 */
   function resolvedStatus(name: string, tool?: ToolInfo): string {
     if (target === "session" && !dirtyPolicy) {
       return effective ? effectivePermission(tool) : "—";
+    }
+    if (target === "session" && effective && isHardL1Deny(tool?.trace)) {
+      return effectivePermission(tool);
     }
     if (!tool || (mode === "chat" && !tool.chat)) {
       return i18n.t("approvals:unavailableInMode");
