@@ -198,6 +198,22 @@ class Interpreter:
         elif isinstance(target, (ast.List, ast.Tuple)):
             for name, item in zip(target.elts, value, strict=True):
                 self.bind(name, item, env)
+        elif isinstance(target, ast.Subscript):
+            obj = self.expr(target.value, env)
+            key = self.expr(target.slice, env)
+            if not isinstance(obj, (list, dict)):
+                raise ValueError("subscript assignment requires a list or dict")
+            if isinstance(key, slice):
+                raise ValueError("slice assignment is not supported")
+            if isinstance(obj, list):
+                if not isinstance(key, int):
+                    raise ValueError("list index must be an integer")
+                obj[key] = value
+            else:
+                try:
+                    obj[key] = value
+                except TypeError as exc:
+                    raise ValueError("dict key must be hashable") from exc
         else:
             raise ValueError("assignment requires local variable names")
 
