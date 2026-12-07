@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import re
 from collections.abc import Iterable
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -302,60 +303,95 @@ async def command(runtime, ctx, text):
         elif name in {"tools", "permissions", "mode"}:
             permissions = runtime.registry.permissions
             profile = permissions.session_policy(ctx).model_copy(deep=True)
+            grouped: dict[str, list] = {}
+            for tool in sorted(runtime.registry.tools.values(), key=lambda item: item.name):
+                grouped.setdefault(tool.category or "core", []).append(tool)
+            known_categories = set(grouped) | set(profile.categories)
+            expand_category = ""
+            mutated = False
             if argument:
-                if not ctx.owner or ctx.background:
-                    raise PublicError("commands.tools.ownerOnly")
                 args = argument.split()
                 if name == "mode":
                     args = ["mode", *args]
-                if args == ["reset"]:
-                    profile = await permissions.set_session(ctx, lambda _: None)
-                else:
-                    usage = (
-                        t("commands.tools.usage")
+                if len(args) == 1 and args[0] != "reset" and name != "mode":
+                    target_cat = args[0]
+                    has_prefix = target_cat in {"mcp", "plugin"} and any(
+                        cat.startswith(f"{target_cat}:") for cat in grouped
                     )
-                    if len(args) not in {2, 3}:
-                        raise PublicError(usage)
+                    if target_cat in known_categories or has_prefix:
+                        expand_category = target_cat
+                    else:
+                        raise PublicError("commands.tools.unknownGroup", category=target_cat)
+                else:
+                    if not ctx.owner or ctx.background:
+                        raise PublicError("commands.tools.ownerOnly")
+                    if args == ["reset"]:
+                        profile = await permissions.set_session(ctx, lambda _: None)
+                        mutated = True
+                    else:
+                        usage = t("commands.tools.usage")
+                        if len(args) not in {2, 3}:
+                            raise PublicError(usage)
 
-                    def update(current: SessionPolicy) -> SessionPolicy:
-                        data = current.model_dump()
-                        if len(args) == 3 and args[0] == "risk":
-                            level, perm = args[1], args[2]
-                            if level in {"safe", "normal", "sensitive", "dangerous"} and perm in {
-                                "deny",
-                                "manual",
-                                "auto",
-                                "allow",
-                            }:
-                                data["risks"][level] = perm
+                        def update(current: SessionPolicy) -> SessionPolicy:
+                            data = current.model_dump()
+                            data.setdefault("categories", {})
+                            if len(args) == 3 and args[0] == "risk":
+                                level, perm = args[1], args[2]
+                                if level in {"safe", "normal", "sensitive", "dangerous"} and perm in {
+                                    "deny",
+                                    "manual",
+                                    "auto",
+                                    "allow",
+                                }:
+                                    data["risks"][level] = perm
+                                else:
+                                    raise PublicError(usage)
+                            elif len(args) == 3 and args[0] == "group":
+                                cat, value = args[1], args[2]
+                                valid_cat = bool(re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", cat)) and (
+                                    cat in known_categories
+                                    or cat in {"mcp", "plugin"}
+                                    or cat.startswith(("mcp:", "plugin:"))
+                                )
+                                if valid_cat and value in {
+                                    "deny",
+                                    "manual",
+                                    "auto",
+                                    "allow",
+                                    "inherit",
+                                }:
+                                    if value == "inherit":
+                                        data["categories"].pop(cat, None)
+                                    else:
+                                        data["categories"][cat] = value
+                                else:
+                                    raise PublicError("commands.tools.invalid")
+                            elif len(args) == 2:
+                                target, value = args
+                                if target == "mode" and value in {"agent", "chat"}:
+                                    data["mode"] = value
+                                elif target == "preset" and (mapped := preset_risks(value)) is not None:
+                                    data.update(risks=mapped, tools={}, categories={})
+                                elif target in runtime.registry.tools and value in {
+                                    "deny",
+                                    "manual",
+                                    "auto",
+                                    "allow",
+                                    "inherit",
+                                }:
+                                    if value == "inherit":
+                                        data["tools"].pop(target, None)
+                                    else:
+                                        data["tools"][target] = value
+                                else:
+                                    raise PublicError("commands.tools.invalid")
                             else:
                                 raise PublicError(usage)
-                        elif len(args) == 2:
-                            target, value = args
-                            if target == "mode" and value in {"agent", "chat"}:
-                                data["mode"] = value
-                            elif target == "preset" and (mapped := preset_risks(value)) is not None:
-                                data.update(risks=mapped, tools={})
-                            elif target in runtime.registry.tools and value in {
-                                "deny",
-                                "manual",
-                                "auto",
-                                "allow",
-                                "inherit",
-                            }:
-                                if value == "inherit":
-                                    data["tools"].pop(target, None)
-                                else:
-                                    data["tools"][target] = value
-                            else:
-                                raise PublicError(
-                                    "commands.tools.invalid"
-                                )
-                        else:
-                            raise PublicError(usage)
-                        return SessionPolicy.model_validate(data)
+                            return SessionPolicy.model_validate(data)
 
-                    profile = await permissions.set_session(ctx, update)
+                        profile = await permissions.set_session(ctx, update)
+                        mutated = True
             labels = {
                 "deny": t("commands.permission.deny"),
                 "manual": t("commands.permission.manual"),
@@ -372,18 +408,82 @@ async def command(runtime, ctx, text):
                     ("dangerous", t("commands.risk.dangerous")),
                 )
             )
-            answer = (
-                t("commands.tools.summary", session=ctx.session, mode=profile.mode, preset_name=preset_name, risk_summary=risk_summary)
+            answer = t(
+                "commands.tools.summary",
+                session=ctx.session,
+                mode=profile.mode,
+                preset_name=preset_name,
+                risk_summary=risk_summary,
             )
             if name != "mode":
-                answer += "\n" + "\n".join(
-                    f"{tool.name} · {labels[permissions.configured(ctx, tool)]}"
-                    + (t("commands.tools.unavailable") if permissions.decision(ctx, tool) == "deny" else "")
-                    for tool in sorted(runtime.registry.tools.values(), key=lambda tool: tool.name)
-                )
+                if expand_category:
+                    items = (
+                        grouped.get(expand_category)
+                        if expand_category in grouped
+                        else [
+                            tool
+                            for cat, cat_tools in sorted(grouped.items())
+                            if cat.startswith(f"{expand_category}:")
+                            for tool in cat_tools
+                        ]
+                    )
+                    group_override = profile.categories.get(expand_category)
+                    group_policy = (
+                        labels[group_override]
+                        if group_override is not None
+                        else t("commands.tools.groupInherit")
+                    )
+                    lines = [
+                        t(
+                            "commands.tools.groupHeader",
+                            category=expand_category,
+                            policy=group_policy,
+                        )
+                    ]
+                    if items:
+                        lines.extend(
+                            f"{tool.name} · {labels[permissions.configured(ctx, tool)]}"
+                            + (
+                                t("commands.tools.unavailable")
+                                if permissions.decision(ctx, tool) == "deny"
+                                else ""
+                            )
+                            for tool in items
+                        )
+                    else:
+                        lines.append(t("commands.tools.groupEmpty"))
+                    answer += "\n" + "\n".join(lines)
+                else:
+                    categories = sorted(set(grouped) | set(profile.categories))
+                    lines = []
+                    for cat in categories:
+                        items = grouped.get(cat, [])
+                        matched = permissions.category_override(profile, cat)
+                        policy_label = (
+                            labels[matched[1]]
+                            if matched is not None
+                            else t("commands.tools.groupInherit")
+                        )
+                        custom_count = sum(1 for tool in items if tool.name in profile.tools)
+                        unavailable_count = sum(
+                            1 for tool in items if permissions.decision(ctx, tool) == "deny"
+                        )
+                        line = t(
+                            "commands.tools.groupRow",
+                            category=cat,
+                            count=len(items),
+                            policy=policy_label,
+                        )
+                        if custom_count:
+                            line += t("commands.tools.groupCustom", count=custom_count)
+                        if unavailable_count:
+                            line += t("commands.tools.groupUnavailable", count=unavailable_count)
+                        lines.append(line)
+                    if lines:
+                        answer += "\n" + "\n".join(lines) + t("commands.tools.groupHint")
             if profile.mode == "chat":
                 answer += t("commands.tools.chatHint")
-            if argument:
+            if mutated:
                 answer += t("commands.tools.saved")
         elif name == "tasks":
             rows = await runtime.store.list("subagent_run", limit=20)
