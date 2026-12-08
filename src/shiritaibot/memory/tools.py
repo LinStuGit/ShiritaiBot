@@ -55,6 +55,8 @@ def memory_tools(app) -> list[Tool]:
             query=args.get("query", ""),
             entity=args.get("entity", ""),
             kind=args.get("kind", ""),
+            view=args.get("view", ""),
+            offset=args.get("offset", 0),
             since=args.get("since", ""),
             until=args.get("until", ""),
             include_history=args.get("include_history", False),
@@ -78,6 +80,9 @@ def memory_tools(app) -> list[Tool]:
                 args.get("summary"),
                 args.get("entity", ""),
                 args.get("merge"),
+                remove_aliases=args.get("remove_aliases"),
+                replace_aliases=args.get("replace_aliases"),
+                unbind_identities=args.get("unbind_identities"),
             )
         if not args.get("content") or not args.get("evidence"):
             raise PublicError("memory.tools.factEvidence")
@@ -117,7 +122,10 @@ def memory_tools(app) -> list[Tool]:
                 {
                     "query": {"type": "string", "maxLength": 500},
                     "entity": SHORT,
-                    "kind": {"type": "string", "enum": ["entity", "fact", "event"]},
+                    "kind": {"type": "string", "enum": ["entity", "fact", "event", "conflict"]},
+                    "view": {"type": "string", "enum": ["noisy_aliases", "candidates"],
+                             "description": "memory.tools.param.view"},
+                    "offset": {"type": "integer", "minimum": 0, "description": "memory.tools.param.offset"},
                     "since": DATE,
                     "until": DATE,
                     "include_history": {"type": "boolean"},
@@ -153,7 +161,12 @@ def memory_tools(app) -> list[Tool]:
                         "enum": ["person", "thing"],
                         "description": "memory.tools.param.entityKind",
                     },
-                    "aliases": NAMES,
+                    "aliases": {"type": "array", "items": {"type": "string"}},
+                    **{
+                        field: {"type": "array", "items": {"type": "string"},
+                                "description": f"memory.tools.param.{field}"}
+                        for field in ("remove_aliases", "replace_aliases", "unbind_identities")
+                    },
                     "summary": {"type": "string", "maxLength": 500},
                     "merge": NAMES,
                     "subject": SHORT,

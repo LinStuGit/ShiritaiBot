@@ -1,15 +1,20 @@
 {
   "tools": {
-    "search": "按关键词、实体、类型或时间范围搜索长期记忆。include_history 可查历史版本。",
+    "search": "按关键词、实体、类型或时间范围搜索长期记忆。include_history 可查历史版本。 kind=conflict 可列出待确认冲突，include_history 包含已结案冲突。",
     "noAccess": "当前会话无权访问该记忆库",
     "factEvidence": "保存事实或事件需要 content 和 evidence",
     "entityName": "保存实体需要 name，或用 entity 指定要更新的实体",
     "param": {
       "entityKind": "新建实体必填",
       "participants": "已建实体的名称、别名或 e 编号",
-      "time": "绝对时间，可精确到年、月、日或分钟"
+      "time": "绝对时间，可精确到年、月、日或分钟",
+      "view": "分页盘点别名异常或 90 天未出现的候选实体。",
+      "offset": "冲突和体检清单的起始位置，续页用 next_offset。",
+      "remove_aliases": "忽略大小写移除指定别名。",
+      "replace_aliases": "用此清单替换全部别名，空数组表示清空。",
+      "unbind_identities": "解除该实体的指定平台身份绑定。"
     },
-    "get": "查看一条记忆的详情：原文证据与来源、取代关系、相关冲突；实体则返回别名、事实和相关事件。",
+    "get": "查看一条记忆的详情：原文证据与来源、取代关系、相关冲突；实体则返回别名、事实和相关事件。 实体详情含 alias_details 的来源、平台身份和冲突编号。",
     "forget": "遗忘一条记忆（归档，不再参与检索，也不会被自动重新学回来）。仅在主人要求或确认记错时使用。",
     "resolve": "按主人本轮原话 owner_quote 解决冲突。decision 可用 keep:<ID>、both_valid、neither、same_entity 或 different_entity。",
     "save": "保存实体（entity）、实体事实（fact）或事件（event）。时间写绝对日期，事实和事件的 evidence 须逐字摘自本轮主人消息或工具结果。"
@@ -35,7 +40,9 @@
   "summaryInvalid": "短期记忆摘要无效",
   "maintenance": {
     "questions_other": "记忆里有 {count} 个问题需要主人确认",
-    "howTo": "在消息里顺带问主人；得到答复后调用 memory_resolve 记录"
+    "howTo": "在消息里顺带问主人；得到答复后调用 memory_resolve 记录",
+    "hygiene": "记忆库有待整理条目",
+    "review": "用 memory_search 的 noisy_aliases、candidates 视图和 kind=conflict 盘点。先用 memory_get 看来源。清理明确的脏别名和错绑身份，归档明显噪音。将合并建议和冲突按编号汇总给主人，用本轮确认原话逐条处理。"
   },
   "vectors": {
     "tables": {
@@ -135,11 +142,12 @@
       "pending": "[待确认] #{ref} {note}",
       "mentioned": "（{month} 提及）",
       "event": "[事件] {event_text}  #{ref}",
-      "fact": "[知识] {facts_text}  #{ref}"
+      "fact": "[知识] {facts_text}  #{ref}",
+      "aliasCount": " 等 {total} 个"
     },
     "contentEmpty": "记忆内容不能为空",
     "pickId": "；请用 e<编号> 指定",
-    "ownerMerge": "不能把主人合并到其他实体",
+    "ownerMerge": "主人实体不能参与合并",
     "relativeWords": "记忆内容不能含相对时间词（",
     "useAbsolute": "），请换算成绝对日期后再写入",
     "entityForgotten": "实体 e{key} 已被遗忘",

@@ -381,13 +381,22 @@ RRF：s = Σ 1 / (60 + rank_i)（0-indexed）
 
 | 工具 | 风险 | 说明 |
 |------|------|------|
-| `memory_search(query?, entity?, kind?, since?, until?, include_history?, limit?)` | safe | 返回 `id`、`type`、`status`、`text`（完整来源、证据与置信度用 `memory_get` 查看）。`since/until` 只接受 ISO 日期，相对日期直接报错。`include_history` 时返回 superseded/archived 条目 |
+| `memory_search(query?, entity?, kind?, since?, until?, include_history?, view?, limit?, offset?)` | safe | 返回 `id`、`type`、`status`、`text`（完整来源、证据与置信度用 `memory_get` 查看）。`since/until` 只接受 ISO 日期，相对日期直接报错。`include_history` 时返回 superseded/archived 条目 |
 | `memory_get(id)` | safe | 完整条目：证据原文摘录及来源（原消息 / 原事件）、取代链、相关冲突 |
 | `memory_save(kind, …)` | normal | 统一写入：`entity`（名称、别名、简介，`merge` 合并重复实体）/ `fact`（主体、内容、起始时间）/ `event`（内容、绝对时间或模糊时间原文、阶段、参与者）；`replaces=id` 表示更正。事实和事件必须带 `evidence`：原样摘自本轮消息的原文，由代码校验。摘自主人在私聊里的消息时 `authority=owner`；摘自工具结果（例如读到的邮件）时为 `derived`；助手自己说的话不算证据。低 authority 不能取代高 authority，会开冲突交给主人 |
 | `memory_forget(id, reason)` | normal | 软归档并记录 tombstone，同样内容不会被自动抽取重新学回来 |
 | `memory_resolve(conflict, decision, owner_quote, note?)` | normal | 冲突裁决：`keep:<id>` / `both_valid` / `neither` / `same_entity` / `different_entity`；`same_entity` 合并实体（别名、身份、事实、事件全部迁移） |
 | `proactive_recall` | safe | 保留：查询 7 天短期摘要 |
 | `history_query(query?, before_seq?, message_seq?, offset?, limit?)` | safe | 搜索主人聊天记录原文（见 4.6），返回带 seq、时间、说话人的摘录；`message_seq` 读全文和上下文 |
+
+### 整理已有记忆
+
+主人可在私聊中要求「帮我整理记忆里的脏别名、垃圾实体和积压冲突」。
+
+1. 用 `memory_search(view="noisy_aliases")`、`view="candidates"` 和 `kind="conflict"` 分页盘点，按 `next_offset` 续查。修改前先收集本批编号，修改后从第一页复查，避免列表变化跳过条目。
+2. 用 `memory_get("e…")` 查看完整别名、来源、身份和关联冲突。用 `remove_aliases` 或 `replace_aliases` 整理别名，`replace_aliases=[]` 清空。用 `unbind_identities` 解绑错配身份。明显的一次性噪音可用 `memory_forget` 软归档，返回值列出随归档结案的身份冲突。
+3. 将拟合并的实体和待裁决的冲突按编号汇总，请主人一次确认。用 `merge` 执行确认的合并，对每项冲突用 `memory_resolve` 记录同一轮的确认原话。条目多时每批处理 15–20 项。
+4. 升级首次打开已有记忆的库，以及当天首次清理前，SQLite 在线备份会在该库自己的 `backups/state-pre-cleanup-YYYY-MM-DD.sqlite3` 留下一份一致性快照。每库每日保留首次快照，维护任务清理满 30 天的备份。快照包含整份状态库。恢复时先关闭使用该库的进程，移走现有数据库及其 WAL、SHM 边车文件，再将所选快照作为 `state.sqlite3` 启动。
 
 工具描述中写明的检索策略：
 
@@ -530,7 +539,7 @@ Jev 是 System One 判断模型：给定 state 和带类型的问题（Choice / 
 
 - 第 8 节的判断点（含事件去重）、判定日志；阈值是初始值，**尚未用真实 Jev 校准**。
 - 长期未触发冲突的 digest（14 天）。
-- 每日维护任务：在 3 个窗口内都没再出现、90 天未出现的 candidate 归档（不是遗忘，再次被提到时可通过别名重新出现）；清理 30 天前的判定日志。计划事件过期不需要单独任务，渲染时已标注"未确认是否发生"。不做自动硬删除。
+- 每日维护将 90 天未出现的候选实体列入待整理清单。开放冲突超过 5 个、出现异常别名或过期候选时，默认库发出低优先级整理提醒，同类提醒间隔 14 天。独立配置库仅记本地日志。判定日志继续保留 30 天。
 - 尚未做：实体卡片简介的自动压缩、向量相似的对齐候选、"主人确认助手提议"的证据例外。
 - 验收：
   - 关闭 Jev 后行为与 P2 一致（已验证：P1/P2 的全部测试在框架接入后不变）。

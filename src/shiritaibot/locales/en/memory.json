@@ -1,15 +1,20 @@
 {
   "tools": {
-    "search": "Search long-term memory by keyword, entity, kind or time range. Set include_history to include older entries.",
+    "search": "Search long-term memory by keyword, entity, kind or time range. Set include_history to include older entries. Use kind=conflict to list open conflicts, or include_history for resolved conflicts too.",
     "noAccess": "This session can't access that memory store",
     "factEvidence": "Saving a fact or event needs content and evidence",
     "entityName": "Saving an entity needs a name, or entity to name the entity to update",
     "param": {
       "entityKind": "Required for new entities",
       "participants": "Existing entity names, aliases or e IDs",
-      "time": "Absolute year, month, date or datetime to the minute"
+      "time": "Absolute year, month, date or datetime to the minute",
+      "view": "List entities with noisy aliases or candidates unseen for 90 days.",
+      "offset": "For conflicts and inventory views, continue from next_offset.",
+      "remove_aliases": "Remove these aliases case-insensitively.",
+      "replace_aliases": "Replace all aliases. An empty list clears them.",
+      "unbind_identities": "Detach these platform identities from this entity."
     },
-    "get": "Show the details of one memory: original evidence and source, what it replaced, and related conflicts; for an entity, its aliases, facts, and related events.",
+    "get": "Show the details of one memory: original evidence and source, what it replaced, and related conflicts; for an entity, its aliases, facts, and related events. Entity details include alias sources in alias_details, platform identities and conflict IDs.",
     "forget": "Forget a memory (archive it so it's no longer searched and won't be learned again automatically). Use only when the owner asks, or confirms it's wrong.",
     "resolve": "Resolve a conflict using the owner's verbatim answer this turn as owner_quote. Use keep:<ID>, both_valid, neither, same_entity or different_entity.",
     "save": "Save an entity, a fact about an entity, or an event. Use absolute dates and quote evidence for facts and events verbatim from the owner's message or a tool result this turn."
@@ -38,7 +43,9 @@
   "maintenance": {
     "questions_one": "Memory has {count} question for the owner to confirm",
     "questions_other": "Memory has {count} questions for the owner to confirm",
-    "howTo": "Ask the owner in passing in a message; after they answer, record it with memory_resolve"
+    "howTo": "Ask the owner in passing in a message; after they answer, record it with memory_resolve",
+    "hygiene": "Memory entries are ready for review",
+    "review": "Review noisy_aliases, candidates and kind=conflict with memory_search. Inspect sources with memory_get. Clean obvious alias and identity errors and archive clear noise. Present proposed merges and conflicts together by ID and apply decisions with the owner’s verbatim confirmation."
   },
   "vectors": {
     "tables": {
@@ -143,11 +150,12 @@
       "pending": "[To confirm] #{ref} {note}",
       "mentioned": " (mentioned {month})",
       "event": "[Event] {event_text}  #{ref}",
-      "fact": "[Fact] {facts_text}  #{ref}"
+      "fact": "[Fact] {facts_text}  #{ref}",
+      "aliasCount": ", {total} total"
     },
     "contentEmpty": "Memory content can't be empty",
     "pickId": "; name one with e<ID>",
-    "ownerMerge": "The owner can't be merged into another entity",
+    "ownerMerge": "The owner entity cannot be merged",
     "relativeWords": "Memory content can't contain relative time words (",
     "useAbsolute": "); convert them to absolute dates before saving",
     "entityForgotten": "Entity e{key} was forgotten",

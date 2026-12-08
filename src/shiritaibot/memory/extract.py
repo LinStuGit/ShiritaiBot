@@ -902,12 +902,15 @@ class MemoryExtractor:
             if not names:
                 continue  # A name the source never mentions is not evidence of anyone.
             kind = out.kind if out else "person"
-            exact = sorted({e for n in names for e in memory.aliases.get(n.casefold(), set())})
+            exact = sorted({
+                e for n in names for e in memory.aliases.get(n.casefold(), set())
+                if memory.entity_kinds.get(e) == kind
+            })
             if len(exact) == 1:
                 await self.link(exact[0], names, entry)
                 resolved[value] = exact[0]
                 continue
-            candidates = exact or self.similar(names)
+            candidates = exact or self.similar(names, kind)
             if not candidates:
                 resolved[value] = await self.create(kind, names, entry)
                 continue
@@ -985,15 +988,19 @@ class MemoryExtractor:
         await judge.record("align", logged)
         return decided
 
-    def similar(self, names: list[str]) -> list[int]:
-        """Entities whose name contains, or is contained in, one of these names."""
-        found = []
+    def similar(self, names: list[str], kind: str) -> list[int]:
+        """Substantial name overlap within a kind; distinct repository slugs stay distinct."""
+        found = set()
+        folded_names = [name.casefold() for name in names]
         for alias, entities in self.memory.aliases.items():
-            for name in names:
-                folded = name.casefold()
-                if min(len(alias), len(folded)) >= 2 and (alias in folded or folded in alias):
-                    found += entities
-        return sorted(set(found))
+            for folded in folded_names:
+                short, long = sorted((alias, folded), key=len)
+                if len(short) < 2 or len(short) < 0.4 * len(long) or short not in long:
+                    continue
+                if "/" in short and short != long:
+                    continue
+                found.update(e for e in entities if self.memory.entity_kinds.get(e) == kind)
+        return sorted(found)
 
     async def link(self, entity: int, names: list[str], entry: Entry | None) -> None:
         await self.memory.add_aliases(entity, names, "extracted")

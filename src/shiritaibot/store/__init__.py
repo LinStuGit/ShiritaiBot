@@ -99,6 +99,7 @@ class Store:
         await asyncio.to_thread(self.home.mkdir, parents=True, exist_ok=True)
         self.db = await aiosqlite.connect(self.home / "state.sqlite3")
         self.db.row_factory = aiosqlite.Row
+        await self.db.create_function("casefold", 1, str.casefold, deterministic=True)
         await self.db.create_function("is_settings_command", 1, is_settings_command, deterministic=True)
         await self.db.execute("PRAGMA journal_mode=WAL")
         await self.db.execute("PRAGMA busy_timeout=5000")

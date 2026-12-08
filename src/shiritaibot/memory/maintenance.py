@@ -9,12 +9,12 @@ from shiritaibot.core import ExternalEvent, now
 from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import get_logger
 from shiritaibot.i18n import Text, t
+from shiritaibot.memory.backup import prune_snapshots
+from shiritaibot.memory.inventory import entity_inventory
 from shiritaibot.memory.longterm import MemoryManager, ref
 
 log = get_logger("memory.log.maintenanceSource")
 DAY = 86400
-# A name seen fewer than three times and not for this long was probably a passer-by.
-CANDIDATE_IDLE = 90 * DAY
 # Conflicts no conversation has touched for this long are asked about in a digest.
 CONFLICT_IDLE = 14 * DAY
 
@@ -28,36 +28,36 @@ class MemoryMaintenance:
         stamp = now().timestamp()
         if not force and last and stamp - last["at"] < DAY:
             return {}
-        result = {
-            "archived": await self.archive_candidates(stamp),
-            "conflicts": await self.remind_conflicts(stamp),
-        }
+        await asyncio.to_thread(prune_snapshots, self.store.home, now().date())
+        hygiene = await self.remind_hygiene(stamp)
+        result = {"hygiene": hygiene, "conflicts": 0 if hygiene else await self.remind_conflicts(stamp)}
         await self.memory.judge.prune()
         await self.store.put("memory_maintenance", "last", {"at": stamp, **result})
-        if any(result.values()):
-            log.log(
-                Text("memory.log.maintenance", archived=Text("memory.log.staleNames", count=result['archived']), conflicts=Text("memory.log.openQuestions", count=result['conflicts']))
-            )
         return result
 
-    async def archive_candidates(self, stamp: float) -> int:
-        """Archive (not forget) candidates nobody mentioned again; mentions can revive them."""
-        rows = await self.memory.rows(
-            "SELECT id FROM mem_entity WHERE status='candidate' AND seen_count<3 "
-            "AND COALESCE(last_seen,created)<?",
-            (stamp - CANDIDATE_IDLE,),
-        )
-        if not rows:
-            return 0
-        keys = [row["id"] for row in rows]
-        marks = ",".join("?" * len(keys))
-        await self.store.execute(
-            f"UPDATE mem_entity SET status='archived',updated=? WHERE id IN ({marks})",
-            (stamp, *keys),
-        )
-        await self.memory.load_aliases()
-        await self.memory.index([ref("e", key) for key in keys])
-        return len(keys)
+    async def remind_hygiene(self, stamp: float) -> bool:
+        last = await self.store.get("memory_maintenance", "hygiene")
+        if last and stamp - last["at"] < CONFLICT_IDLE:
+            return False
+        conflicts = await self.store.query("SELECT count(*) AS n FROM mem_conflict WHERE status='open'")
+        noisy = await entity_inventory(self.store, "noisy_aliases", 1, 0)
+        stale = await entity_inventory(self.store, "candidates", 1, 0)
+        if conflicts[0]["n"] <= 5 and not noisy["results"] and not stale["results"]:
+            return False
+        log.log(Text("memory.maintenance.hygiene"))
+        if self.emit is not None:
+            await self.emit(
+                ExternalEvent(
+                    source="memory",
+                    kind="memory.hygiene",
+                    dedup_key=f"hygiene:{date.today().isoformat()}",
+                    title=t("memory.maintenance.hygiene"),
+                    payload={"open_conflicts": conflicts[0]["n"], "how": t("memory.maintenance.review")},
+                    urgency="low",
+                )
+            )
+        await self.store.put("memory_maintenance", "hygiene", {"at": stamp})
+        return True
 
     async def remind_conflicts(self, stamp: float) -> int:
         """Hand long-unasked conflicts to the Proactive Engine as one low-priority digest."""

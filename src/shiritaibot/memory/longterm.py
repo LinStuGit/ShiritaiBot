@@ -17,6 +17,8 @@ from shiritaibot.core import Context, PublicError, fingerprint, now
 from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import brief, get_logger
 from shiritaibot.i18n import Text, TranslatedDict, join_list, t
+from shiritaibot.memory.backup import snapshot
+from shiritaibot.memory.inventory import LONG_ALIAS, entity_inventory, page
 from shiritaibot.memory.judge import MemoryJudge
 from shiritaibot.memory.times import month, parse_bound, parse_time, relative_words, render_time
 from shiritaibot.memory.vectors import VectorIndex
@@ -52,6 +54,14 @@ STOPWORDS = set(
 
 def ref(prefix: str, key: int) -> str:
     return f"{prefix}{key}"
+
+
+def shared_mailbox(identity: str) -> bool:
+    platform, _, address = identity.casefold().partition(":")
+    local, _, domain = address.partition("@")
+    return platform == "email" and bool(domain) and (
+        address == "notifications@github.com" or local in {"noreply", "no-reply", "donotreply"}
+    )
 
 
 def date_filter(column: str, bounds: DateBounds) -> tuple[str, tuple[float, ...]]:
@@ -246,6 +256,7 @@ class MemoryManager:
         self.vectors = VectorIndex(store, llm)
         self.judge = MemoryJudge(llm, config, store)
         self.aliases: dict[str, set[int]] = {}
+        self.entity_kinds: dict[int, str] = {}
         self.wake = asyncio.Event()
 
     @property
@@ -274,6 +285,14 @@ class MemoryManager:
         return found[0]
 
     async def open(self) -> None:
+        if not await self.store.get("memory_migration", "cleanup_v2"):
+            existing = await self.rows(
+                "SELECT 1 FROM mem_entity UNION ALL SELECT 1 FROM mem_fact "
+                "UNION ALL SELECT 1 FROM mem_event UNION ALL SELECT 1 FROM memory LIMIT 1"
+            )
+            if existing:
+                await self.cleanup_snapshot()
+            await self.store.put("memory_migration", "cleanup_v2", {"ready": True})
         stamp = now().timestamp()
         name = self.config.value.owner_name
         owner = await self.rows("SELECT id,name FROM mem_entity WHERE role='owner'")
@@ -292,6 +311,10 @@ class MemoryManager:
         await self.load_aliases()
         await self.migrate_legacy()
         await self.add_stems()
+
+    async def cleanup_snapshot(self) -> None:
+        async with self.store.lock:
+            await asyncio.to_thread(snapshot, self.store.home, now().date())
 
     async def add_stems(self) -> None:
         """One time: reindex entries written before English stems were indexed."""
@@ -343,14 +366,15 @@ class MemoryManager:
 
     async def load_aliases(self) -> None:
         rows = await self.rows(
-            "SELECT a.alias AS name, a.entity AS id FROM mem_alias a JOIN mem_entity e "
+            "SELECT a.alias AS name, a.entity AS id,e.kind FROM mem_alias a JOIN mem_entity e "
             "ON e.id=a.entity WHERE e.status!='archived' AND e.role='' "
-            "UNION SELECT name, id FROM mem_entity WHERE status!='archived' AND role=''"
+            "UNION SELECT name,id,kind FROM mem_entity WHERE status!='archived' AND role=''"
         )
         index: dict[str, set[int]] = {}
         for row in rows:
             index.setdefault(row["name"].casefold(), set()).add(row["id"])
         self.aliases = index
+        self.entity_kinds = {row["id"]: row["kind"] for row in rows}
         # Whole names keep the tokenizer from splitting people and projects apart.
         words = [row["name"] for row in rows]
         await asyncio.to_thread(lambda: [self.tokenizer.add_word(word) for word in words])
@@ -470,7 +494,7 @@ class MemoryManager:
     async def documents(self, refs: list[str] | None = None) -> dict[str, str]:
         """Searchable text for live items: what FTS and embeddings see."""
         items = await self.load(refs) if refs is not None else await self.live()
-        return {key: self.plain(item) for key, item in items.items() if is_live(item)}
+        return {key: self.plain(item, full=True) for key, item in items.items() if is_live(item)}
 
     async def live(self) -> dict[str, dict]:
         refs = [
@@ -494,7 +518,7 @@ class MemoryManager:
     async def index(self, refs: list[str], *, rowids: dict[str, list[int]] | None = None) -> None:
         """Reindex ``refs``. ``rowids`` (their current mem_fts rows) skips a table scan per ref."""
         items = await self.load(refs)
-        texts = {key: self.plain(item) for key, item in items.items()}
+        texts = {key: self.plain(item, full=True) for key, item in items.items()}
         tokens = {key: " ".join(await self.tokens(text)) for key, text in texts.items()}
         async with self.tx() as db:
             for key in refs:
@@ -552,13 +576,24 @@ class MemoryManager:
             )
 
         facts = await fetch("f")
+        disputed = [ref("f", f["id"]) for f in facts if f["status"] == "conflicted"]
+        conflicts: dict[str, list[str]] = {}
+        if disputed:
+            marks = ",".join("?" * len(disputed))
+            for c in await self.rows(
+                "SELECT c.id,j.value FROM mem_conflict c,json_each(c.items) j "
+                f"WHERE c.status='open' AND j.value IN ({marks}) ORDER BY c.id", tuple(disputed)
+            ):
+                conflicts.setdefault(c["value"], []).append(ref("c", c["id"]))
         subjects = {row["subject"] for row in facts if row["subject"] is not None}
         groups["e"] = sorted(set(groups["e"]) | subjects)
         entities = await fetch("e")
         if entities:
             marks = ",".join("?" * len(entities))
             alias_rows = await self.rows(
-                f"SELECT alias,entity FROM mem_alias WHERE entity IN ({marks}) ORDER BY first_seen",
+                f"SELECT alias,entity FROM mem_alias WHERE entity IN ({marks}) "
+                "ORDER BY CASE source WHEN 'owner' THEN 0 WHEN 'agent' THEN 1 "
+                "WHEN 'identity' THEN 2 ELSE 3 END,length(alias),alias",
                 tuple(row["id"] for row in entities),
             )
         else:
@@ -577,6 +612,7 @@ class MemoryManager:
                 "type": "fact",
                 "ref": ref("f", row["id"]),
                 "entity": by_entity.get(row["subject"]),
+                "conflicts": conflicts.get(ref("f", row["id"]), []),
             }
         events = await fetch("v")
         if events:
@@ -610,10 +646,14 @@ class MemoryManager:
             }
         return {key: items[key] for key in refs if key in items}
 
-    def head(self, entity: dict) -> str:
+    def head(self, entity: dict, *, full: bool = False) -> str:
         text = entity["name"]
         if entity["aliases"]:
-            text += t("memory.longterm.render.aliases", aliases=join_list(entity["aliases"]))
+            names = entity["aliases"]
+            visible = join_list(names if full else [brief(name, LONG_ALIAS) for name in names[:4]])
+            if not full and len(names) > 4:
+                visible += t("memory.longterm.render.aliasCount", total=len(names))
+            text += t("memory.longterm.render.aliases", aliases=visible)
         if entity["status"] == "candidate":
             text += t("memory.longterm.render.new")
         return text
@@ -622,6 +662,7 @@ class MemoryManager:
         text = brief(fact["content"], 240)
         if fact["status"] == "conflicted":
             text += t("memory.longterm.render.conflicted")
+            text += "".join(f" #{key}" for key in fact.get("conflicts", []))
         elif fact["status"] == "superseded":
             text += (
                 t("memory.longterm.render.superseded", superseded_by=fact['superseded_by']) if fact["superseded_by"] else t("memory.longterm.render.invalid")
@@ -673,12 +714,12 @@ class MemoryManager:
         label = self.source_label(event["source"])
         return text + (t("common.sourceTag", label=label) if label else "")
 
-    def plain(self, item: dict) -> str:
+    def plain(self, item: dict, *, full: bool = False) -> str:
         if item["type"] == "entity":
-            text = self.head(item)
+            text = self.head(item, full=full)
             return text + (t("common.colon") + item["summary"] if item["summary"] else "")
         if item["type"] == "fact":
-            prefix = self.head(item["entity"]) + t("common.colon") if item["entity"] else ""
+            prefix = self.head(item["entity"], full=full) + t("common.colon") if item["entity"] else ""
             return prefix + item["content"]
         if item["type"] == "event":
             names = " ".join(p["name"] for p in item["participants"])
@@ -699,7 +740,8 @@ class MemoryManager:
             )
         if item["type"] == "fact":
             if item["entity"]:
-                return self.line(item["entity"], [item])
+                entity = item["entity"]
+                return f"[{entity['ref']} {entity['name']}] {self.facts_text([item])}"
             return t("memory.longterm.render.fact", facts_text=self.facts_text([item]), ref=item['ref'])
         if item["type"] == "event":
             return t("memory.longterm.render.event", event_text=self.event_text(item), ref=item['ref'])
@@ -743,9 +785,15 @@ class MemoryManager:
         summary: str | None = None,
         target: str = "",
         merge: list[str] | None = None,
+        *,
+        remove_aliases: list[str] | None = None,
+        replace_aliases: list[str] | None = None,
+        unbind_identities: list[str] | None = None,
     ) -> dict:
         name = name.strip()
-        aliases = [a.strip() for a in aliases or [] if a.strip()]
+        additions = [*(replace_aliases or []), *(aliases or [])]
+        aliases = [" ".join(a.strip().splitlines()) for a in additions if a.strip()]
+        removed = {a.strip().casefold() for a in remove_aliases or []}
         if relative_words(summary or ""):
             raise PublicError("memory.longterm.summaryRelative")
         trusted = ctx.owner and not ctx.background
@@ -764,16 +812,20 @@ class MemoryManager:
             key = matches[0] if matches else 0
         if not key and kind not in LABELS:
             raise PublicError("memory.longterm.entityKind")
+        sources = {await self.resolve_entity(other) for other in merge or []} - {key}
+        if sources or removed or replace_aliases is not None or unbind_identities:
+            await self.cleanup_snapshot()
         async with self.tx() as db:
+            current = name
             if key:
-                row = (
-                    await (
-                        await db.execute("SELECT * FROM mem_entity WHERE id=?", (key,))
-                    ).fetchall()
-                )[0]
+                row = (await db.execute_fetchall("SELECT * FROM mem_entity WHERE id=?", (key,)))[0]
+                current = name or row["name"]
+                if row["status"] == "archived":
+                    raise PublicError("memory.longterm.entityForgotten", key=key)
                 if name and name != row["name"]:
                     # A rename keeps the old name reachable as an alias.
-                    aliases.append(row["name"])
+                    if replace_aliases is None:
+                        aliases.append(row["name"])
                     await db.execute("UPDATE mem_entity SET name=? WHERE id=?", (name, key))
                 if summary is not None:
                     await db.execute(
@@ -796,41 +848,60 @@ class MemoryManager:
                     ),
                 )
                 key = cursor.lastrowid or 0
-            current = (
-                await (
-                    await db.execute("SELECT name FROM mem_entity WHERE id=?", (key,))
-                ).fetchall()
-            )[0]["name"]
+            for source in sorted(sources):
+                await self.merge_entities(db, key, source, stamp)
+            if replace_aliases is not None or removed:
+                keep = set(aliases)
+                existing = await db.execute_fetchall("SELECT alias FROM mem_alias WHERE entity=?", (key,))
+                await db.executemany(
+                    "DELETE FROM mem_alias WHERE entity=? AND alias=?",
+                    [
+                        (key, a["alias"]) for a in existing
+                        if a["alias"].casefold() in removed
+                        or (replace_aliases is not None and a["alias"] not in keep)
+                    ],
+                )
+            await db.executemany(
+                "DELETE FROM mem_identity WHERE entity=? AND identity=?",
+                [(key, identity.strip()) for identity in unbind_identities or []],
+            )
             for alias in dict.fromkeys(aliases):
-                if alias.casefold() == current.casefold():
+                if alias.casefold() == current.casefold() or alias.casefold() in removed:
                     continue
                 await db.execute(
                     "INSERT INTO mem_alias VALUES(?,?,?,?,?) ON CONFLICT(alias,entity) "
-                    "DO UPDATE SET last_seen=excluded.last_seen",
+                    "DO UPDATE SET last_seen=excluded.last_seen,source=CASE WHEN mem_alias.source='owner' "
+                    "THEN mem_alias.source ELSE excluded.source END",
                     (alias, key, "owner" if trusted else "agent", stamp, stamp),
                 )
-        merged = []
-        for other in merge or []:
-            source = await self.resolve_entity(other)
-            if source != key:
-                await self.merge_entities(key, source)
-                merged.append(ref("e", source))
-        await self.load_aliases()
-        refs = [ref("e", key), *await self.card_facts(key, 1000)]
-        await self.index(refs)
-        shared = [
-            alias for alias in [name, *aliases] if len(self.aliases.get(alias.casefold(), ())) > 1
-        ]
+        await self.refresh_entities({key, *sources})
         item = (await self.load([ref("e", key)]))[ref("e", key)]
         log.log(Text("memory.longterm.log.entitySaved", head=self.head(item)))
         result: dict = {"id": ref("e", key), "text": self.line(item)}
-        if merged:
-            result["merged"] = merged
-        if shared:
-            result["note"] = t("memory.longterm.sharedNames") + join_list(
-                shared
-            )
+        if sources:
+            result["merged"] = [ref("e", source) for source in sorted(sources)]
+        warnings = []
+        for alias in [item["name"], *item["aliases"]]:
+            others = self.aliases.get(alias.casefold(), set()) - {key}
+            if others:
+                ids = join_list(ref("e", i) for i in sorted(others))
+                warnings.append(f"{t('memory.longterm.sharedNames')}{alias} ({ids})")
+        if warnings:
+            result["warnings"] = warnings
+            result["note"] = warnings[0]
         return result
+
+    async def refresh_entities(self, entities: set[int]) -> None:
+        await self.load_aliases()
+        marks = ",".join("?" * len(entities))
+        args = tuple(entities)
+        rows = await self.rows(
+            f"SELECT 'f'||id AS ref FROM mem_fact WHERE subject IN ({marks}) AND status IN ('active','conflicted') "
+            f"UNION SELECT 'v'||event FROM mem_participant WHERE entity IN ({marks})", args + args,
+        )
+        refs = [*(ref("e", i) for i in entities), *(r["ref"] for r in rows)]
+        for start in range(0, len(refs), 200):
+            await self.index(refs[start : start + 200])
 
     async def create_entity(
         self, kind: str, name: str, aliases: list[str], source: str, *, confirmed: bool = False
@@ -870,10 +941,16 @@ class MemoryManager:
             return None
         entity = await self.row("e", rows[0]["entity"])
         if entity["status"] == "archived":
-            return entity["merged_into"]
+            if not entity["merged_into"]:
+                return None
+            entity = await self.row("e", entity["merged_into"])
+        if entity["kind"] == "person" and shared_mailbox(identity):
+            return None
         return entity["id"]
 
     async def bind_identity(self, identity: str, entity: int, display: str = "") -> None:
+        if shared_mailbox(identity) and (await self.row("e", entity))["kind"] == "person":
+            return
         stamp = now().timestamp()
         await self.store.execute(
             "INSERT INTO mem_identity VALUES(?,?,?,?,?) ON CONFLICT(identity) DO UPDATE SET "
@@ -911,44 +988,42 @@ class MemoryManager:
             await self.add_evidence(db, ref("f", row["id"]), proof)
         await self.index([ref("f", row["id"])])
 
-    async def merge_entities(self, target: int, source: int) -> None:
-        if source == await self.owner_id():
+    async def merge_entities(self, db, target: int, source: int, stamp: float) -> None:
+        rows = await db.execute_fetchall(
+            "SELECT id,name,role,status FROM mem_entity WHERE id IN (?,?)", (target, source)
+        )
+        if any(row["role"] == "owner" for row in rows):
             raise PublicError("memory.longterm.ownerMerge")
-        stamp = now().timestamp()
-        affected = await self.card_facts(source, 10000)
-        async with self.tx() as db:
-            row = (
-                await (
-                    await db.execute("SELECT name FROM mem_entity WHERE id=?", (source,))
-                ).fetchall()
-            )[0]
-            await db.execute(
-                "INSERT OR IGNORE INTO mem_alias SELECT alias,?,source,first_seen,last_seen "
-                "FROM mem_alias WHERE entity=?",
-                (target, source),
-            )
-            await db.execute(
-                "INSERT OR IGNORE INTO mem_alias VALUES(?,?,'owner',?,?)",
-                (row["name"], target, stamp, stamp),
-            )
-            await db.execute("DELETE FROM mem_alias WHERE entity=?", (source,))
-            await db.execute("UPDATE mem_identity SET entity=? WHERE entity=?", (target, source))
-            await db.execute("UPDATE mem_fact SET subject=? WHERE subject=?", (target, source))
-            await db.execute(
-                "INSERT OR IGNORE INTO mem_participant SELECT event,? FROM mem_participant WHERE entity=?",
-                (target, source),
-            )
-            await db.execute("DELETE FROM mem_participant WHERE entity=?", (source,))
-            await db.execute(
-                "UPDATE mem_entity SET status='archived',merged_into=?,updated=? WHERE id=?",
-                (target, stamp, source),
-            )
-            await db.execute(
-                "UPDATE mem_entity SET status='confirmed',updated=? WHERE id=? AND status='candidate'",
-                (stamp, target),
-            )
-        await self.index([ref("e", source), ref("e", target), *affected])
-        log.log(Text("memory.longterm.log.merged", source=source, target=target))
+        for row in rows:
+            if row["status"] == "archived":
+                raise PublicError("memory.longterm.entityForgotten", key=row["id"])
+        name = next(row["name"] for row in rows if row["id"] == source)
+        await db.execute(
+            "INSERT OR IGNORE INTO mem_alias SELECT alias,?,source,first_seen,last_seen "
+            "FROM mem_alias WHERE entity=?",
+            (target, source),
+        )
+        await db.execute(
+            "INSERT OR IGNORE INTO mem_alias VALUES(?,?,'owner',?,?)",
+            (name, target, stamp, stamp),
+        )
+        await db.execute("DELETE FROM mem_alias WHERE entity=?", (source,))
+        await db.execute("UPDATE mem_identity SET entity=? WHERE entity=?", (target, source))
+        await db.execute("UPDATE mem_fact SET subject=? WHERE subject=?", (target, source))
+        await db.execute(
+            "INSERT OR IGNORE INTO mem_participant SELECT event,? FROM mem_participant WHERE entity=?",
+            (target, source),
+        )
+        await db.execute("DELETE FROM mem_participant WHERE entity=?", (source,))
+        await db.execute(
+            "UPDATE mem_entity SET status='archived',merged_into=?,updated=? WHERE id=?",
+            (target, stamp, source),
+        )
+        await db.execute("UPDATE mem_entity SET merged_into=? WHERE merged_into=?", (target, source))
+        await db.execute(
+            "UPDATE mem_entity SET status='confirmed',updated=? WHERE id=? AND status='candidate'",
+            (stamp, target),
+        )
 
     def check_content(self, content: str) -> str:
         content = content.strip()
@@ -977,6 +1052,10 @@ class MemoryManager:
         )
 
     async def open_conflict(self, db, kind: str, items: list[str], note: str) -> str:
+        entries = set(items)
+        for row in await db.execute_fetchall("SELECT id,items FROM mem_conflict WHERE status='open' ORDER BY id"):
+            if set(json.loads(row["items"])) == entries:
+                return ref("c", row["id"])
         cursor = await db.execute(
             "INSERT INTO mem_conflict(kind,items,note,status,created) VALUES(?,?,?,'open',?)",
             (kind, json.dumps(items), note, now().timestamp()),
@@ -1207,6 +1286,8 @@ class MemoryManager:
             raise PublicError("memory.longterm.ownerForget")
         stamp = now().timestamp()
         content = row.get("content") or row.get("name", "")
+        await self.cleanup_snapshot()
+        closed = []
         async with self.tx() as db:
             await db.execute(
                 f"UPDATE {TABLES[prefix]} SET status='archived',updated=? WHERE id=?", (stamp, key)
@@ -1215,11 +1296,41 @@ class MemoryManager:
                 "INSERT INTO mem_tombstone VALUES(?,?,?,?) ON CONFLICT(hash) DO UPDATE SET reason=excluded.reason",
                 (fingerprint(normalize(content)), ref(prefix, key), reason.strip()[:500], stamp),
             )
+            if prefix == "e":
+                closed = await db.execute_fetchall(
+                    "UPDATE mem_conflict SET status='resolved',resolution='auto: entity archived',resolved=? "
+                    "WHERE kind='identity' AND status='open' AND ? IN (SELECT value FROM json_each(items)) "
+                    "RETURNING id", (stamp, ref("e", key)),
+                )
         if prefix == "e":
             await self.load_aliases()
         await self.index([ref(prefix, key)])
         log.log(Text("memory.longterm.log.forgotten", ref=ref(prefix, key), brief=brief(reason, 80)))
-        return {"id": ref(prefix, key), "result": t("memory.longterm.result.forgotten")}
+        result: dict = {"id": ref(prefix, key), "result": t("memory.longterm.result.forgotten")}
+        if prefix == "e":
+            result["resolved_conflicts"] = [ref("c", c["id"]) for c in closed]
+        return result
+
+    async def remove_shared_extracted(self, db, entities: set[int]) -> None:
+        marks = ",".join("?" * len(entities))
+        names = await db.execute_fetchall(
+            f"SELECT id AS entity,name FROM mem_entity WHERE id IN ({marks})", tuple(entities)
+        )
+        primary = {row["entity"]: row["name"].casefold() for row in names}
+        aliases = await db.execute_fetchall(
+            f"SELECT entity,alias,source FROM mem_alias WHERE entity IN ({marks})", tuple(entities)
+        )
+        owners: dict[str, set[int]] = {}
+        for entity, name in primary.items():
+            owners.setdefault(name, set()).add(entity)
+        for row in aliases:
+            owners.setdefault(row["alias"].casefold(), set()).add(row["entity"])
+        remove = []
+        for row in aliases:
+            alias, entity = row["alias"].casefold(), row["entity"]
+            if row["source"] == "extracted" and alias != primary[entity] and len(owners[alias]) > 1:
+                remove.append((entity, row["alias"]))
+        await db.executemany("DELETE FROM mem_alias WHERE entity=? AND alias=?", remove)
 
     async def resolve_conflict(
         self, ctx: Context, conflict: str, decision: str, owner_quote: str, note: str = ""
@@ -1232,13 +1343,18 @@ class MemoryManager:
         items = json.loads(row["items"])
         stamp = now().timestamp()
         touched: list[str] = []
-        if decision.startswith("keep:"):
-            kept = decision.removeprefix("keep:").strip()
-            if kept not in items:
-                raise PublicError("memory.longterm.keptInvalid", kept=kept, key=key, entries=join_list(items))
-            prefix, kept_id = parse_ref(kept, "fv")
-            table = TABLES[prefix]
-            async with self.tx() as db:
+        entities: set[int] = set()
+        await self.cleanup_snapshot()
+        async with self.tx() as db:
+            current = await db.execute_fetchall("SELECT status FROM mem_conflict WHERE id=?", (key,))
+            if current[0]["status"] != "open":
+                raise PublicError("memory.longterm.conflictHandled", key=key)
+            if decision.startswith("keep:"):
+                kept = decision.removeprefix("keep:").strip()
+                if kept not in items:
+                    raise PublicError("memory.longterm.keptInvalid", kept=kept, key=key, entries=join_list(items))
+                prefix, kept_id = parse_ref(kept, "fv")
+                table = TABLES[prefix]
                 await db.execute(
                     f"UPDATE {table} SET status='active',authority='owner',updated=? WHERE id=?",
                     (stamp, kept_id),
@@ -1256,30 +1372,46 @@ class MemoryManager:
                             f"UPDATE {TABLES[other_prefix]} SET status='superseded',superseded_by=?,updated=? WHERE id=?",
                             (kept_id, stamp, other_id),
                         )
-            touched = items
-        elif decision in {"both_valid", "neither"}:
-            status = "active" if decision == "both_valid" else "archived"
-            async with self.tx() as db:
+                touched = items
+            elif decision in {"both_valid", "neither"}:
+                status = "active" if decision == "both_valid" else "archived"
                 for item in items:
                     prefix, item_id = parse_ref(item, "fv")
                     await db.execute(
                         f"UPDATE {TABLES[prefix]} SET status=?,updated=? WHERE id=?",
                         (status, stamp, item_id),
                     )
-            touched = items
-        elif decision == "same_entity":
-            first, *rest = [parse_ref(item, "e")[1] for item in items]
-            for other in rest:
-                await self.merge_entities(first, other)
-        elif decision != "different_entity":
-            raise PublicError(
-                "memory.longterm.decisionInvalid"
+                touched = items
+            elif decision == "same_entity":
+                ids = [parse_ref(item, "e")[1] for item in items]
+                # A previous owner-approved merge may already have moved either entity.
+                live_ids = []
+                for entity in ids:
+                    rows = await db.execute_fetchall(
+                        "SELECT COALESCE(merged_into,id) AS id FROM mem_entity WHERE id=?", (entity,)
+                    )
+                    if not rows:
+                        raise PublicError("memory.longterm.refMissing", ref=ref("e", entity))
+                    live_ids.append(rows[0]["id"])
+                first, *rest = dict.fromkeys(live_ids)
+                for other in rest:
+                    await self.merge_entities(db, first, other, stamp)
+                entities.update([first, *rest])
+            elif decision == "different_entity":
+                entities.update(parse_ref(item, "e")[1] for item in items)
+                await self.remove_shared_extracted(db, entities)
+            else:
+                raise PublicError(
+                    "memory.longterm.decisionInvalid"
+                )
+            resolution = decision + (t("common.colon") + note.strip() if note.strip() else "")
+            await db.execute(
+                "UPDATE mem_conflict SET status='resolved',resolution=?,resolved=? WHERE id=?",
+                (resolution, stamp, key),
             )
-        resolution = decision + (t("common.colon") + note.strip() if note.strip() else "")
-        await self.store.execute(
-            "UPDATE mem_conflict SET status='resolved',resolution=?,resolved=? WHERE id=?",
-            (resolution, stamp, key),
-        )
+            await self.add_evidence(db, ref("c", key), Proof("owner", source, owner_quote, stamp))
+        if entities:
+            await self.refresh_entities(entities)
         if touched:
             await self.index(touched)
         log.log(Text("memory.longterm.log.resolved", key=key, brief=brief(resolution, 80)))
@@ -1294,6 +1426,11 @@ class MemoryManager:
         if item is None:
             raise PublicError("memory.longterm.refMissing", ref=ref(prefix, key))
         result: dict = {"id": item["ref"], "type": item["type"], "status": item["status"]}
+        if prefix != "c":
+            result["conflicts"] = await self.rows(
+                "SELECT 'c'||id AS id,note,status FROM mem_conflict "
+                "WHERE ? IN (SELECT value FROM json_each(items)) ORDER BY id", (item["ref"],)
+            )
         if prefix == "e":
             facts = await self.load(await self.card_facts(key, 50))
             events = await self.load(await self.entity_events([key], 10))
@@ -1309,6 +1446,9 @@ class MemoryManager:
                 kind=item["kind"],
                 name=item["name"],
                 aliases=item["aliases"],
+                alias_details=await self.rows(
+                    "SELECT alias,source FROM mem_alias WHERE entity=? ORDER BY alias", (key,)
+                ),
                 summary=item["summary"],
                 identities=identities,
                 facts=[self.line(f) for f in facts.values()],
@@ -1324,37 +1464,21 @@ class MemoryManager:
         if prefix == "c":
             related = await self.load(item["items"])
             result.update(
+                conflict_kind=item["kind"],
+                item_ids=item["items"],
                 note=item["note"],
                 items=[self.line(x) for x in related.values()],
                 resolution=item["resolution"],
+                evidence=await self.evidence_details(item["ref"]),
             )
             return result
-        evidence = await self.rows(
-            "SELECT source,quote,observed_at,verdict FROM mem_evidence WHERE target=? ORDER BY id",
-            (item["ref"],),
-        )
         table = TABLES[prefix]
         replaced = await self.rows(f"SELECT id FROM {table} WHERE superseded_by=?", (key,))
-        conflicts = await self.rows(
-            "SELECT id,note,status FROM mem_conflict WHERE items LIKE ?", (f'%"{item["ref"]}"%',)
-        )
         result.update(
             text=self.line(item),
             authority=item["authority"],
-            evidence=[
-                {
-                    "source": self.source_label(e["source"]) or e["source"],
-                    "quote": e["quote"],
-                    "recorded": render_time(e["observed_at"], "minute", self.zone),
-                    "verdict": e["verdict"],
-                }
-                for e in evidence
-            ],
+            evidence=await self.evidence_details(item["ref"]),
             replaced=[ref(prefix, r["id"]) for r in replaced],
-            conflicts=[
-                {"id": ref("c", c["id"]), "note": c["note"], "status": c["status"]}
-                for c in conflicts
-            ],
         )
         if item["superseded_by"]:
             result["superseded_by"] = ref(prefix, item["superseded_by"])
@@ -1362,6 +1486,21 @@ class MemoryManager:
             result["confidence"] = item["confidence"]
             result["as_of"] = render_time(item["as_of"], "minute", self.zone)
         return result
+
+    async def evidence_details(self, target: str) -> list[dict]:
+        rows = await self.rows(
+            "SELECT source,quote,observed_at,verdict FROM mem_evidence WHERE target=? ORDER BY id",
+            (target,),
+        )
+        return [
+            {
+                "source": self.source_label(e["source"]) or e["source"],
+                "quote": e["quote"],
+                "recorded": render_time(e["observed_at"], "minute", self.zone),
+                "verdict": e["verdict"],
+            }
+            for e in rows
+        ]
 
     async def search(
         self,
@@ -1372,10 +1511,37 @@ class MemoryManager:
         until: str = "",
         include_history: bool = False,
         limit: int = 10,
+        view: str = "",
+        offset: int = 0,
     ) -> dict:
+        if view:
+            return await entity_inventory(self.store, view, limit, offset)
         start = parse_bound(since, self.zone, end=False) if since else None
         end = parse_bound(until, self.zone, end=True) if until else None
         bounds = (start, end)
+        if kind == "conflict":
+            dates, args = date_filter("created", bounds)
+            conditions = "1=1" if include_history else "status='open'"
+            if entity:
+                if REF.fullmatch(entity.strip()):
+                    _, entity_id = parse_ref(entity, "e")
+                    await self.row("e", entity_id)
+                else:
+                    entity_id = await self.resolve_entity(entity)
+                entity_ref = ref("e", entity_id)
+                conditions += " AND ? IN (SELECT value FROM json_each(items))"
+                args += (entity_ref,)
+            if query:
+                conditions += " AND (instr(casefold(note),?) OR ('c'||id)=? OR ? IN (SELECT value FROM json_each(items)))"
+                args += (query.strip().casefold(), query.strip(), query.strip())
+            rows = await self.rows(
+                "SELECT 'c'||id AS id,kind AS conflict_kind,status,items,note,asked_at FROM mem_conflict "
+                f"WHERE 1=1{dates} AND {conditions} ORDER BY mem_conflict.id LIMIT ? OFFSET ?",
+                (*args, limit + 1, offset),
+            )
+            for row in rows:
+                row["items"] = json.loads(row["items"])
+            return page(rows, limit, offset)
         fact_dates, date_args = date_filter("as_of", bounds)
         event_dates, _ = date_filter("occurred_at", bounds)
         ranked: dict[str, float] = {}
@@ -1436,6 +1602,7 @@ class MemoryManager:
             add([ref("f", r["id"]) for r in rows])
         items = await self.load(sorted(ranked, key=lambda k: -ranked[k]))
         results = []
+        listed_facts: set[str] = set()
         for item in items.values():
             if kind and item["type"] != kind:
                 continue
@@ -1454,13 +1621,15 @@ class MemoryManager:
                 stamp is None or (start is not None and stamp < start) or (end is not None and stamp > end)
             ):
                 continue
-            if item["type"] == "fact" and any(f"#{item['ref']}" in r["text"] for r in results):
+            if item["ref"] in listed_facts:
                 continue  # Already listed inside its entity's card.
             line = self.line(item, [])
             if item["type"] == "entity":
-                line = self.line(
-                    item, list((await self.load(await self.card_facts(item["id"]))).values())
-                )
+                facts = await self.load(await self.card_facts(item["id"]))
+                line = self.line(item, [fact for key, fact in facts.items() if key not in listed_facts])
+                listed_facts.update(facts)
+            elif item["type"] == "fact":
+                listed_facts.add(item["ref"])
             results.append(
                 {"id": item["ref"], "type": item["type"], "status": item["status"], "text": line}
             )

@@ -30,7 +30,7 @@ WORKSPACE_PROTECTED_PARTS = UNIVERSAL_SENSITIVE_FILES | UNIVERSAL_SENSITIVE_DIRS
 
 # 含凭据/状态的文件或目录特征；shell 命中时必须强制走单次人工审批
 SENSITIVE_FILE = re.compile(
-    r"config\.toml|master\.key|web\.token|\.credentials|state\.sqlite3"
+    r"config\.toml|master\.key|web\.token|\.credentials|state\.sqlite3|state-pre-cleanup-"
     r"|profiles[\\/]"
     r"|(?:^|[\s/'\"`\\=<(:|;&])(?:memory-profiles|\.ssh|\.aws|\.gnupg|\.kube)(?=$|[\\/\s'\"`|;&)])"
     r"|(?:^|[\s/'\"`\\=<(:|;&])\.env(?:\.[^\s/'\"`\\;|&)]+)?(?=$|[\s'\"`\\;|&)])",
@@ -57,6 +57,7 @@ def _part_sensitive(part: str, protected: frozenset[str]) -> bool:
     lowered = part.casefold()
     return (
         lowered in protected
+        or lowered.startswith("state-pre-cleanup-")
         or lowered.startswith(".env.")
         or _is_windows_unsafe(part)
     )
