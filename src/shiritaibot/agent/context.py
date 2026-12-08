@@ -184,12 +184,13 @@ class ContextManager:
     def __init__(self, store, llm):
         self.store, self.llm = store, llm
         self.dialogue_start = 0
+        self.compacted_turns = 0
 
     async def prepare(
         self,
         session: str,
         cfg,
-        incoming: dict,
+        incoming: dict | None,
         *,
         owner: bool,
         current_turn: str = "",
@@ -197,6 +198,9 @@ class ContextManager:
         dialogue_only: bool = False,
         history_budget: int | None = None,
     ) -> list[dict]:
+        """Build the next turn's history, or summarize the whole window when called without an input."""
+        force_compact = incoming is None
+        self.compacted_turns = 0
         key = memory_context_key(session, memory_profile)
         epoch_seq, state, start = await context_window(
             self.store, session, memory_profile, dialogue_only=dialogue_only
@@ -206,6 +210,14 @@ class ContextManager:
             f"AND {MEMORY_PROFILE_FILTER} AND COALESCE(json_extract(data,'$._command'),0)=0"
         )
         args = (session, start, current_turn, memory_profile)
+        if force_compact and current_turn:
+            # Keep the cursor before the active turn, even if another message
+            # (such as a handoff) was appended after its first archived row.
+            query += (
+                " AND seq < COALESCE((SELECT MIN(seq) FROM messages WHERE session=? AND turn=?),"
+                " messages.seq + 1)"
+            )
+            args = (*args, session, current_turn)
         max_turns = cfg.context.max_turns
         if dialogue_only:
             limit = max_turns * 4 if max_turns > 0 else 400
@@ -220,7 +232,8 @@ class ContextManager:
             rows.reverse()
         else:
             rows = await self.store.query(query + " ORDER BY seq", args)
-
+            if force_compact and not rows:
+                return []
         summaries = {}
         if not dialogue_only and rows:
             # Only use projections for turns present in the current memory epoch.
@@ -255,7 +268,7 @@ class ContextManager:
             else:
                 groups[-1].append({**data, "_seq": row["seq"]})
         summary = state.get("summary", "")
-        incoming_cost = context_tokens([incoming]) + 200
+        incoming_cost = context_tokens([incoming]) + 200 if incoming is not None else 0
         budget = cfg.policy.max_context_tokens - incoming_cost
         if budget < 100:
             raise PublicError("agent.context.limit")
@@ -287,14 +300,15 @@ class ContextManager:
             self.dialogue_start = dialogue_start
             groups = groups[split:]
         elif (
-            (max_turns > 0 and len(groups) + 1 > max_turns)
+            force_compact
+            or (max_turns > 0 and len(groups) + 1 > max_turns)
             or size(groups) + count_text_tokens(summary) > budget
         ):
-            if cfg.context.strategy == "compress":
+            if force_compact or cfg.context.strategy == "compress":
                 # Always leave room for the incoming turn. Tight token budgets can
                 # require compressing more than the configured recent-turn target.
                 keep = min(cfg.context.keep_recent_turns, len(groups))
-                split = len(groups) - keep
+                split = len(groups) if force_compact else len(groups) - keep
                 summary_limit = min(1500, budget // 4)
                 while split < len(groups) and size(groups[split:]) + summary_limit > budget:
                     split += 1
@@ -324,7 +338,7 @@ class ContextManager:
                             cache=cache, save_chunks=save_chunks,
                         )
                     except PublicError:
-                        if cfg.context.compression_failure == "error":
+                        if force_compact or cfg.context.compression_failure == "error":
                             raise
                         summary = ""
                         log.warning(
@@ -343,14 +357,13 @@ class ContextManager:
                     "context_state",
                     key,
                     {
-                        "seq": groups[split - 1][-1]["_seq"]
-                        if split
-                        else state.get("seq", epoch_seq),
+                        "seq": last_seq[split - 1] if split else state.get("seq", epoch_seq),
                         "summary": summary,
                         "epoch_seq": epoch_seq,
                         "assistant_name": cfg.assistant_name,
                     },
                 )
+                self.compacted_turns = split
                 groups = groups[split:]
         messages = [m for group in groups for m in group]
         if summary:

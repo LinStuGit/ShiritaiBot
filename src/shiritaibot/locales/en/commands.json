@@ -1,4 +1,9 @@
 {
+  "compact": {
+    "description": "Summarize completed turns in this session now (owner only).",
+    "done": "Context compacted. Turns summarized: {count}.",
+    "empty": "There are no new completed turns to summarize."
+  },
   "context": {
     "description": "Show context usage for this session.",
     "empty": "No context usage yet.",
@@ -175,7 +180,7 @@
   "permissions": {
     "description": "Show the current tools' permissions and approval requirements"
   },
-  "ownerOnlyReset": "Only the owner can reset the session or switch models or personas.",
+  "ownerOnlyReset": "Only the owner can reset or compact the session or switch models or personas.",
   "ownerPrivateOnly": "This command is only available in the owner's private chat or the WebUI.",
   "new": {
     "description": "Start a new context, keeping history and long-term memory (owner only)",

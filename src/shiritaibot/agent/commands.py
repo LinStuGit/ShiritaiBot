@@ -26,6 +26,7 @@ COMMANDS = {
     "id": "commands.id.description",
     "status": "commands.status.description",
     "context": "commands.context.description",
+    "compact": "commands.compact.description",
     "models": "commands.models.description",
     "model": "commands.model.description",
     "personas": "commands.personas.description",
@@ -49,10 +50,10 @@ COMMANDS = {
 
 BUILTIN_COMMANDS = frozenset({*COMMANDS, "cancel", "reset"})
 PRIVATE_COMMANDS = {"tasks", "memory", "approve", "deny", "grants"}
-OWNER_COMMANDS = {"new", "clear"}
+OWNER_COMMANDS = {"new", "clear", "compact"}
 COMMAND_TOOLS = {"memory": "memory_search", "tasks": "subagent_list"}
 COMMAND_GROUPS = {
-    "builtin:session": ("commands.sections.session", ("help", "id", "status", "context", "new", "clear", "stop", "mode", "lang", "goal")),
+    "builtin:session": ("commands.sections.session", ("help", "id", "status", "context", "compact", "new", "clear", "stop", "mode", "lang", "goal")),
     "builtin:models": ("commands.sections.models", ("models", "model", "personas", "persona")),
     "builtin:tools": ("commands.sections.tools", ("tools", "permissions", "approve", "deny", "grants")),
     "builtin:memory": ("commands.sections.memory", ("memory", "tasks")),
@@ -187,6 +188,9 @@ async def command(runtime, ctx, text):
             answer = identity_text(ctx.actor, ctx.session)
         elif name == "context":
             answer = format_context_usage(await context_usage(runtime.store, ctx.session, cfg.policy.max_context_tokens))
+        elif name == "compact":
+            count = await runtime.compact_context(ctx)
+            answer = t("commands.compact.done", count=count) if count else t("commands.compact.empty")
         elif name in {"new", "clear"}:
             if goals := getattr(runtime, "goals", None):
                 await goals.cancel(ctx, owner=True)

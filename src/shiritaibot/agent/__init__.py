@@ -435,6 +435,7 @@ class AgentRuntime:
         self.hooks: Any = None
         self.submit_locks: dict[str, asyncio.Lock] = {}
         self.context_locks: dict[str, asyncio.Lock] = {}
+        self.history_locks: dict[str, asyncio.Lock] = {}
         self.goals = Goals(self)
         self.deliver_group_reply: Callable[[str, str, str], Awaitable[None]] | None = None
         self.open_qq_stream: Callable[[Context], Awaitable[QQReplyStream | None]] | None = None
@@ -513,6 +514,17 @@ class AgentRuntime:
 
             actor.task.add_done_callback(cleanup)
         return self.actors[actor_session]
+
+    async def compact_context(self, ctx: Context) -> int:
+        context = ContextManager(self.store, self.llm)
+        async with self.history_locks.setdefault(ctx.session, asyncio.Lock()):
+            actor = self.actors.get(ctx.session)
+            active_turn = actor.context.turn if actor and actor.current and actor.context else ""
+            await context.prepare(
+                ctx.session, self.config.value.with_session_routes(ctx.session), None,
+                owner=ctx.owner, memory_profile=ctx.memory_profile, current_turn=active_turn,
+            )
+        return context.compacted_turns
 
     def busy(self, session: str) -> bool:
         actor = self.actors.get(session)
@@ -714,6 +726,11 @@ class AgentRuntime:
         ctx = replace(
             self.registry.permissions.context(ctx), turn=ctx.turn if actor is None else uid()
         )
+        if isinstance(actor, SessionActor):
+            # Publish the new turn before it can append history. A manual summary
+            # holding this lock can safely exclude the entire in-flight turn.
+            async with self.history_locks.setdefault(ctx.session, asyncio.Lock()):
+                actor.context = ctx
         execution_session = runtime_session(ctx)
         proactive = execution_session.startswith(PREPARE_SESSION)
         outstanding: dict[str, None] = {}
@@ -1192,11 +1209,12 @@ class AgentRuntime:
                         )
                     else:
                         try:
-                            previous = await execution.work(
-                                context.prepare, ctx.session, cfg, user,
-                                owner=ctx.owner, current_turn=ctx.turn, memory_profile=ctx.memory_profile,
-                                history_budget=work_window,
-                            )
+                            async with self.history_locks.setdefault(ctx.session, asyncio.Lock()):
+                                previous = await execution.work(
+                                    context.prepare, ctx.session, cfg, user,
+                                    owner=ctx.owner, current_turn=ctx.turn, memory_profile=ctx.memory_profile,
+                                    history_budget=work_window,
+                                )
                         except PublicError as exc:
                             if exc.args == ("agent.context.limit",):
                                 raise TurnLimit("context") from None
