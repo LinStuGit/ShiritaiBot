@@ -33,6 +33,7 @@ import {
 import { SegmentedControl } from "../../../ui/SegmentedControl";
 import { SettingsFields, SettingSection } from "../SettingsFields";
 import { ToolPermissions } from "./ToolPermissions";
+import { PolicyGrants } from "./PolicyGrants";
 import "./permissions.css";
 const scopes = {
   session: "scopeSession",
@@ -128,6 +129,7 @@ export function PermissionSettings(
           ))}
         </SettingSection>
         <ToolPermissions key={target + session} state={state} />
+        <PolicyGrants state={state} client={props.client} />
       </div>
     );
   return (

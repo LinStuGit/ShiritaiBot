@@ -7,6 +7,7 @@ import type {
   DiscoveredModel,
   FeishuQrAdapter,
   FeishuQrRegistration,
+  GrantsResponse,
   Health,
   HelpMenuSection,
   HistoryMessage,
@@ -115,6 +116,11 @@ export interface ApiClient {
   configDefaults(): Promise<{ default_work_prompt: string }>;
   configSnapshot(): Promise<ConfigSnapshot>;
   tools(session?: string): Promise<ToolCatalog>;
+  grants(): Promise<GrantsResponse>;
+  revokeGrant(
+    key: string,
+    session?: string,
+  ): Promise<{ ok: boolean; message: string }>;
   saveConfig(settings: Settings, revision?: string): Promise<ConfigSaveResult>;
   exportConfig(): Promise<Blob>;
   importConfig(file: File, revision?: string): Promise<ConfigSaveResult>;
@@ -400,6 +406,12 @@ export function createClient(getToken: () => string): ApiClient {
       );
       return { ...data, revision };
     },
+    grants: () => request<GrantsResponse>("/grants"),
+    revokeGrant: (key, session = "") =>
+      request<{ ok: boolean; message: string }>("/grants/revoke", "POST", {
+        key,
+        session,
+      }),
     saveConfig: (settings, revision) =>
       request<ConfigSaveResult>("/config", "PUT", settings, revision),
     exportConfig: () => requestBlob("/config/export"),

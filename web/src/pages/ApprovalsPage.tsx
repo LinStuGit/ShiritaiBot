@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, TimerReset, Trash2 } from "lucide-react";
 import { LoadingBar } from "../components/LoadingBar";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -20,8 +20,10 @@ import {
   inheritedSource,
   matchPreset,
   normalizeRisks,
+  ruleCondition,
   toolRisk,
 } from "../lib/permissions";
+import { useGrants } from "../hooks/useGrants";
 import type {
   ConfigSnapshot,
   PermissionPreset,
@@ -61,9 +63,11 @@ export function ApprovalsPage({
     updateTool,
     updateCategory,
     applyPreset,
+    removeRule,
     resolvedStatus,
     restoreSessionDefaults,
   } = usePolicyTarget({ client, config, setConfig, saved, initialSession });
+  const grants = useGrants(client, target === "session" ? session : undefined);
   const [search, setSearch] = useState("");
   const [riskFilter, setRiskFilter] = useState<ToolRisk | "all">("all");
   const [onlyCustom, setOnlyCustom] = useState(false);
@@ -699,6 +703,106 @@ export function ApprovalsPage({
                   <EmptyState text={i18n.t("approvals:noMatch")} />
                 )}
             </div>
+          </section>
+          <section className="panel">
+            <h2>{i18n.t("approvals:rules.title")}</h2>
+            <p className="muted">{i18n.t("approvals:rules.hint")}</p>
+            <h3 className="grant-subhead">
+              {i18n.t("approvals:rules.rulesTitle")}
+            </h3>
+            {(profile.rules ?? []).length ? (
+              <ul className="grant-list">
+                {(profile.rules ?? []).map((rule) => (
+                  <li key={rule.id}>
+                    <div className="grant-item">
+                      <strong>{rule.id}</strong>
+                      <p className="muted">
+                        <span
+                          className="tool-trace-pill"
+                          data-tone={
+                            rule.effect === "deny" ? "danger" : "accent"
+                          }
+                        >
+                          {i18n.t(`permissions:short.${rule.effect}`)}
+                        </span>{" "}
+                        {ruleCondition(rule)}
+                        {rule.note ? ` · ${rule.note}` : ""}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={i18n.t("approvals:rules.remove", {
+                        id: rule.id,
+                      })}
+                      onClick={() => removeRule(rule.id)}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
+                      {i18n.t("approvals:rules.removeShort")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">{i18n.t("approvals:rules.emptyRules")}</p>
+            )}
+            <h3 className="grant-subhead">
+              {i18n.t("approvals:rules.leasesTitle")}
+            </h3>
+            {grants.query.error && (
+              <QueryErrorNotice
+                message={i18n.t("approvals:rules.failed", {
+                  error: grants.query.error.message,
+                })}
+              />
+            )}
+            {grants.leases.length ? (
+              <ul className="grant-list">
+                {grants.leases.map((lease) => (
+                  <li key={lease.id}>
+                    <div className="grant-item">
+                      <strong>{lease.label}</strong>
+                      <p className="muted">
+                        <span className="tool-trace-pill" data-tone="accent">
+                          {i18n.t(`approvals:rules.scope.${lease.scope_kind}`)}
+                        </span>{" "}
+                        {lease.action_prefix || lease.tool || lease.category}
+                        {lease.scope ? ` · ${lease.scope}` : ""} ·{" "}
+                        {i18n.t("approvals:rules.remaining", {
+                          seconds: lease.remaining_seconds,
+                        })}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={i18n.t("approvals:rules.revoke", {
+                        label: lease.label,
+                      })}
+                      disabled={grants.revoke.isPending}
+                      onClick={() =>
+                        grants.revoke.mutate({
+                          key: lease.id,
+                          scope: lease.scope,
+                        })
+                      }
+                    >
+                      <TimerReset size={15} aria-hidden="true" />
+                      {i18n.t("approvals:rules.revokeShort")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              !grants.query.error && (
+                <p className="muted">{i18n.t("approvals:rules.emptyLeases")}</p>
+              )
+            )}
+            {grants.revoke.error && (
+              <QueryErrorNotice
+                message={i18n.t("approvals:rules.revokeFailed", {
+                  error: grants.revoke.error.message,
+                })}
+              />
+            )}
           </section>
           <section className="panel">
             <h2>{i18n.t("approvals:approvalSettings")}</h2>

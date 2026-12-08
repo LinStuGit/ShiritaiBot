@@ -457,16 +457,66 @@ export interface PermissionTrace {
   reason: string;
 }
 
+export interface PolicyRule {
+  id: string;
+  effect: ToolPermission;
+  /** 精确工具名或通配符（如 shell、qq_*）；空表示不限工具。 */
+  tool?: string;
+  /** 分组名，如 qq、mcp:<server>、plugin:<id>；空表示不限分组。 */
+  category?: string;
+  /** 参数评估出的 action_key 前缀，如 shell:pytest；空表示不限参数。 */
+  action_prefix?: string;
+  /** true 仅匹配只读工具，false 仅匹配非只读工具。 */
+  read_only?: boolean | null;
+  note?: string;
+}
+
 export interface ToolPolicy {
   risks: RiskPolicy;
   /** 按分组覆盖权限（支持内置分类、plugin:<id>、mcp:<server> 及 mcp/plugin 总分组）。 */
   categories?: Record<string, ToolPermission>;
   tools: Record<string, ToolPermission>;
+  /** 细粒度参数规则；deny 恒先于其他规则与工具覆写生效。 */
+  rules?: PolicyRule[];
 }
 
 export interface SessionPolicy extends ToolPolicy {
   mode: "agent" | "chat";
   shell_workspace_isolation?: boolean;
+}
+
+/** 记忆库中的长期免问授权（工具级或规则级）。 */
+export interface GrantRecord {
+  id: string;
+  scope: string;
+  tool: string;
+  risk?: string;
+  reason?: string;
+  created: number;
+  rule_id?: string;
+  action_prefix?: string;
+  label?: string;
+}
+
+export type LeaseScope = "session" | "turn" | "goal";
+
+/** 内存态临时租约，进程重启或作用域结束时自动失效。 */
+export interface GrantLeaseInfo {
+  id: string;
+  scope: string;
+  scope_kind: LeaseScope;
+  scope_id: string;
+  tool: string;
+  category: string;
+  action_prefix: string;
+  label: string;
+  remaining_seconds: number;
+  granted_by: string;
+}
+
+export interface GrantsResponse {
+  grants: GrantRecord[];
+  leases: GrantLeaseInfo[];
 }
 
 export interface ToolInfo {

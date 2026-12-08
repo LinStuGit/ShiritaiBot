@@ -7,7 +7,7 @@ import platform
 import re
 import tomllib
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -723,7 +723,7 @@ LEGACY_PERMISSION_PRESETS: dict[str, dict[ToolRisk, ToolPermission]] = {
 
 
 def preset_risks(name: str) -> dict[ToolRisk, ToolPermission] | None:
-    matrix = PERMISSION_PRESETS.get(name) or LEGACY_PERMISSION_PRESETS.get(name)
+    matrix = PERMISSION_PRESETS.get(cast(PermissionPreset, name)) or LEGACY_PERMISSION_PRESETS.get(name)
     return dict(matrix) if matrix is not None else None
 
 
@@ -1522,11 +1522,20 @@ class Settings(Model):
         return self
 
 
+def _toml_safe(value: Any) -> Any:
+    """递归去掉 None：TOML 无法表示 None（如未设置的 PolicyRule.read_only）。"""
+    if isinstance(value, dict):
+        return {key: _toml_safe(item) for key, item in value.items() if item is not None}
+    if isinstance(value, list):
+        return [_toml_safe(item) for item in value if item is not None]
+    return value
+
+
 def settings_toml_data(value: Settings) -> dict:
     data = value.model_dump()
     for model in data["models"]:
         model["extra_body"] = json.dumps(model["extra_body"], ensure_ascii=False)
-    return data
+    return _toml_safe(data)
 
 
 class ConfigRevisionConflict(Exception):

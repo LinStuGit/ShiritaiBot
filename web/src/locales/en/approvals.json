@@ -105,5 +105,31 @@
   "denied": "Denied.",
   "allowed": "Allowed.",
   "unavailable": "Unavailable",
-  "resetTool": "Restore inherited permission for {name}"
+  "resetTool": "Restore inherited permission for {name}",
+  "rules": {
+    "title": "Rules and active leases",
+    "hint": "A fine-grained rule allows only matching calls; a temporary lease ends on expiry or when its scope ends.",
+    "rulesTitle": "Rules in this policy",
+    "leasesTitle": "Active temporary leases",
+    "emptyRules": "No fine-grained rules in this policy.",
+    "emptyLeases": "No active temporary leases.",
+    "matchTool": "tool {name}",
+    "matchCategory": "group {name}",
+    "matchAction": "command prefix {prefix}",
+    "readOnlyOnly": "read-only tools only",
+    "writableOnly": "non-read-only tools only",
+    "matchAll": "all calls",
+    "remove": "Remove rule {id} from the draft",
+    "removeShort": "Remove",
+    "revoke": "Revoke the lease for {label} now",
+    "revokeShort": "Revoke",
+    "remaining": "{seconds}s left",
+    "scope": {
+      "session": "5-min session",
+      "turn": "This turn",
+      "goal": "Goal task"
+    },
+    "failed": "Couldn't load grants and leases: {error}",
+    "revokeFailed": "Couldn't revoke: {error}"
+  }
 }

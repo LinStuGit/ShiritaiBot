@@ -14,6 +14,7 @@ import {
   PERMISSIONS,
   inheritedPermission,
   isHardL1Deny,
+  matchingPolicyRule,
   normalizeCategories,
   presetRisks,
 } from "../lib/permissions";
@@ -156,13 +157,22 @@ export function usePolicyTarget({
     update({ ...profile, categories: next });
   }
 
-  /** 切换权限预设时同步重置分组覆写与单工具覆写，与 /tools preset 保持一致。 */
+  /** 切换权限预设时同步重置分组覆写、单工具覆写与细粒度规则，与 /tools preset 保持一致。 */
   function applyPreset(preset: PermissionPreset) {
     update({
       ...profile,
       risks: presetRisks(preset),
       categories: {},
       tools: {},
+      rules: [],
+    });
+  }
+
+  /** 从当前草稿中删除一条细粒度规则（保存后才写入配置）。 */
+  function removeRule(ruleId: string) {
+    update({
+      ...profile,
+      rules: (profile.rules ?? []).filter((rule) => rule.id !== ruleId),
     });
   }
 
@@ -177,7 +187,10 @@ export function usePolicyTarget({
     if (!tool || (mode === "chat" && !tool.chat)) {
       return i18n.t("approvals:unavailableInMode");
     }
-    const perm = profile.tools[name] ?? inheritedPermission(profile, tool);
+    const perm =
+      matchingPolicyRule(profile, name, tool)?.effect ??
+      profile.tools[name] ??
+      inheritedPermission(profile, tool);
     return PERMISSIONS[perm];
   }
 
@@ -207,6 +220,7 @@ export function usePolicyTarget({
     updateTool,
     updateCategory,
     applyPreset,
+    removeRule,
     resolvedStatus,
     restoreSessionDefaults,
   };
