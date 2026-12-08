@@ -79,7 +79,8 @@ function WatchList({ client }: { client: ApiClient }) {
               {row.last_ok_at ? new Date(row.last_ok_at).toLocaleString() : "—"}
               {row.needs_baseline && live
                 ? ` · ${t("waitingBaseline")}`
-                : row.last_result && ` · ${t(`checkResult.${row.last_result}`)}`}
+                : row.last_result &&
+                  ` · ${t(`checkResult.${row.last_result}`)}`}
               {" · "}
               {t("fires")} {row.fires}
               {row.last_fired_at &&
