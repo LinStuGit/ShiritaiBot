@@ -37,7 +37,7 @@ INT = {"type": "integer", "minimum": 1}
 BOOL = {"type": "boolean"}
 STRS = {"type": "array", "items": STR, "maxItems": 50}
 LIMIT = {"type": "integer", "minimum": 1, "maximum": 100, "description": "githubPlugin.param.limit"}
-REPO_ARG = {"type": "string", "description": "owner/name"}
+REPO_ARG = {"type": "string", "description": "githubPlugin.param.repo"}
 NUMBER = {"type": "integer", "minimum": 1, "description": "githubPlugin.param.number"}
 
 CO_AUTHOR = "Co-authored-by: ShiritaiBot <shiritaibot@shiritaibot.dev>"
@@ -618,8 +618,15 @@ class GitHubPlugin(Plugin):
 
     async def repo(self, args: dict) -> str:
         repo = args.get("repo", "")
+        owner = args.get("owner", "")
+        if repo and "/" not in repo and owner:
+            repo = f"{owner}/{repo}"
         if not REPO.fullmatch(repo):
-            raise PublicError("githubPlugin.repoRequired", action=args.get('action', 'github_push'))
+            raise PublicError(
+                "githubPlugin.repoRequired",
+                action=args.get("action", "github_push"),
+                received=f"repo={args.get('repo', '')!r}, owner={owner!r}",
+            )
         await self.check_owner(repo.split("/")[0])
         return repo
 

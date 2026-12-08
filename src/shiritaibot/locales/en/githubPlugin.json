@@ -12,6 +12,7 @@
     "path": "Repository folder, default .",
     "limit": "Number of results, default 20",
     "number": "Issue or PR number",
+    "repo": "owner/name, or name with the owner argument",
     "owner": "Organization name; omit to create under your own account",
     "ref": "Branch, tag, or commit",
     "workflow": "Workflow file name or ID",
@@ -44,6 +45,6 @@
   "proxyInvalid": "Invalid proxy URL: it must start with http(s):// or socks5(h)://",
   "httpError": "GitHub returned {status_code}: {message}",
   "gitFailed": "git {value} failed: {clip}",
-  "repoRequired": "{action} needs the repo argument (owner/name)",
+  "repoRequired": "{action} needs the repo argument (owner/name, or name with the owner argument). Received: {received}",
   "subagentNote": "[Commit credit] If this task needs you to create git commits, add this trailer to the end of every commit message: {trailer} (for example git commit --trailer \"{trailer2}\" ...). If the task explicitly says not to commit, ignore this note."
 }

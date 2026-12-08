@@ -12,6 +12,7 @@
     "path": "仓库目录，默认 .",
     "limit": "返回条数，默认 20",
     "number": "Issue 或 PR 编号",
+    "repo": "owner/name；也可只传 name 并配合 owner 参数",
     "owner": "组织名；省略则建在自己名下",
     "ref": "分支、tag 或 commit",
     "workflow": "workflow 文件名或 ID",
@@ -43,6 +44,6 @@
   "proxyInvalid": "代理地址无效：需为 http(s):// 或 socks5(h):// 开头的 URL",
   "httpError": "GitHub 返回 {status_code}：{message}",
   "gitFailed": "git {value} 失败：{clip}",
-  "repoRequired": "{action} 需要 repo 参数（owner/name）",
+  "repoRequired": "{action} 需要 repo 参数（owner/name，或 name 配合 owner 参数），实际收到：{received}",
   "subagentNote": "[提交署名] 如果本任务需要你创建 git 提交，请在每个提交信息末尾加上 trailer：{trailer}（例如 git commit --trailer \"{trailer2}\" ...）。如果任务明确要求不要提交，忽略本说明。"
 }
