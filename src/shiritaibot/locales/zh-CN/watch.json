@@ -9,7 +9,7 @@
   "toolResultLimit": "只读工具返回的数据超过 1 MiB，请缩小查询范围。",
   "tools": {
     "probes": "列出可用探针、参数、只读工具与最短采样间隔。",
-    "test": "创建前试跑采样和 check(data,state)，推送探针可提供 data 样本。",
+    "test": "试跑 check(data,state)。live 执行真实采样，replay 用 data 离线回放。将返回的 new_state 作为下一次的 state。",
     "create": "条件满足时回报到当前会话。先 watch_test，纯时间提醒用 routine_create。",
     "list": "列出当前会话的监听与最近一次成功检查。",
     "update": "修改监听定义、暂停或恢复。修改命令需要重新审批。",

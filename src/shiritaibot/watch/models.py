@@ -41,6 +41,9 @@ class WatchItem(Model):
     script: str = Field(default="", max_length=4000)
     semantic: WatchSemantic | None = None
     schedule: WatchSchedule | None = None
+    fire_on_initial: bool = Field(
+        default=False, description="Allow a snapshot to trigger while establishing a new baseline."
+    )
     repeat: Literal["once", "every"] = "once"
     cooldown: int = Field(default=0, ge=0)
     expires_at: AwareDatetime | None = Field(default=None, description="Null means no expiry.")

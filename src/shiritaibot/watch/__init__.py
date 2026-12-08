@@ -73,6 +73,19 @@ class WatchManager:
     def public(row):
         return {k: v for k, v in row.items() if k not in {"token_hash", "approval", "pending_hit"}}
 
+    @staticmethod
+    def upgrade_baseline(row):
+        if "definition_version" in row:
+            return
+        row["definition_version"] = 1
+        row["fire_on_initial"] = False
+        # Old stateless scripts cannot be distinguished from rules that never ran.
+        established = row.get("last_ok_at") if row.get("state") else None
+        row["baseline_at"] = established
+        row["needs_baseline"] = bool(row["min_interval"] and not established)
+        if row["needs_baseline"]:
+            row.update(cursor="", state={})
+
     async def list(self, session=None):
         return [self.public(r) for r in await self.store.list("watch", session, limit=-1)]
 
@@ -180,6 +193,7 @@ class WatchManager:
         return stamp.timestamp() + max(minimum, schedule.get("interval") or minimum)
 
     def initial(self, item, ctx, approval, workspace):
+        minimum = self.probes.minimum(item.probe.type, item.probe.params)
         return {
             **item.model_dump(mode="json"),
             "id": uid(),
@@ -187,8 +201,11 @@ class WatchManager:
             "actor": ctx.actor,
             "workspace": workspace,
             "memory_profile": ctx.memory_profile,
-            "min_interval": self.probes.minimum(item.probe.type, item.probe.params),
+            "min_interval": minimum,
             "status": "active",
+            "definition_version": 1,
+            "needs_baseline": bool(minimum),
+            "baseline_at": None,
             "state": {},
             "cursor": "",
             "last_checked_at": None,
@@ -224,7 +241,7 @@ class WatchManager:
         async with self.lock(row["id"]):
             async with self.quota_lock:
                 await self.capacity(ctx)
-                row["next_check"] = self.next_check(row)
+                row["next_check"] = now().timestamp() if row["needs_baseline"] else None
                 await self.save(row)
             # Subscribe (persist) first; push and snapshot then share the same lock and receipt.
             if row["next_check"] is not None:
@@ -292,25 +309,70 @@ class WatchManager:
     def clean(self, value):
         return excerpt(redact_secrets(excerpt(value), self.app.registry.secrets))
 
-    async def test(self, item, ctx, state=None, data=None):
+    async def test(self, item, ctx, state=None, data=None, mode=None, default_triggered=None):
         workspace = await self.validate(item, ctx)
-        row = self.initial(item, ctx, await self.authorize(item, ctx), workspace)
+        push = not self.probes.minimum(item.probe.type, item.probe.params)
+        if mode is None:
+            mode = "replay" if data is not None or push else "live"
+        if mode not in {"live", "replay"}:
+            raise ValueError("choose live or replay")
+        if mode == "live" and (data is not None or default_triggered is not None or push):
+            raise ValueError("live mode requires a snapshot probe and no supplied data")
+        if mode == "replay" and data is None and not push:
+            raise ValueError("replay requires sample data")
+        approval = await self.authorize(item, ctx) if mode == "live" else None
+        row = self.initial(item, ctx, approval, workspace)
         async with self.slots:
-            if item.probe.type in {"webhook", "event"}:
-                obs = Observation(data=data or {}, default_triggered=True)
+            if mode == "replay":
+                if (
+                    default_triggered is None
+                    and not item.script
+                    and (
+                        item.probe.type in {"file", "process"}
+                        or item.probe.type.startswith("plugin:")
+                    )
+                ):
+                    raise ValueError(
+                        "supply default_triggered to replay the probe's built-in match"
+                    )
+                obs = Observation(
+                    data=data or {},
+                    default_triggered=push if default_triggered is None else default_triggered,
+                )
             else:
                 obs = await self.probes.observe(row, ctx)
+            baseline = not push and state is None
+            if baseline:
+                self.validate_baseline(row, obs)
             hit, new, evidence = await sandbox.evaluate(
                 item.script, obs.data, state or {}, obs.default_triggered, self.cfg
             )
-            verdict = await self.semantic(row, evidence, False) if hit else None
+            eligible = hit and (not baseline or item.fire_on_initial)
+            verdict = (
+                await self.semantic(row, evidence, False) if eligible and mode == "live" else None
+            )
+            needs_semantic = bool(eligible and item.semantic and mode == "replay")
         return {
+            "mode": mode,
+            "baseline": baseline,
+            "previous_state": state or {},
+            "rule_matched": hit,
+            "needs_semantic": needs_semantic,
             "data": self.clean(obs.data),
-            "triggered": self.matched(row, hit, verdict),
+            "triggered": None if needs_semantic else self.matched(row, eligible, verdict),
             "new_state": new,
             "evidence": self.clean(evidence) if evidence is not None else None,
             "semantic": verdict.model_dump() if verdict else None,
         }
+
+    @staticmethod
+    def validate_baseline(row, obs):
+        if obs.unchanged:
+            raise ValueError("baseline needs a complete snapshot")
+        if row["probe"]["type"] == "http" and (
+            obs.data.get("error") or obs.data.get("status") == 304
+        ):
+            raise ValueError(obs.data.get("error") or "baseline HTTP response had no body")
 
     @staticmethod
     def matched(row, hit, verdict):
@@ -341,6 +403,7 @@ class WatchManager:
             await self.save(row)
 
     async def sample(self, row, ctx, obs=None, request_id=""):
+        self.upgrade_baseline(row)
         stamp = now()
         if row["expires_at"] is not None and datetime.fromisoformat(row["expires_at"]) <= stamp:
             row.update(status="expired", next_check=None)
@@ -364,16 +427,21 @@ class WatchManager:
                 for a in self.app.config.value.adapters
             ):
                 raise PublicError("watch.ownerOnly")
-            obs = obs or await self.probes.observe(row, ctx)
+            baseline = row["needs_baseline"]
+            if baseline:
+                obs = await self.probes.observe({**row, "cursor": ""}, ctx)
+            elif obs is None:
+                obs = await self.probes.observe(row, ctx)
+            if baseline:
+                self.validate_baseline(row, obs)
             identity = obs.event_id or (
                 obs.cursor if row["probe"]["type"].startswith("plugin:") else ""
             )
             sample_id = (
                 fingerprint([row["id"], row["probe"], "sample", identity]) if identity else ""
             )
-            unchanged = obs.unchanged or (
-                sample_id and await self.store.get("watch_seen", sample_id) is not None
-            )
+            seen = bool(sample_id and await self.store.get("watch_seen", sample_id) is not None)
+            unchanged = obs.unchanged or (seen and not baseline)
             state = row["state"]
             evidence = None
             hit = False
@@ -381,6 +449,8 @@ class WatchManager:
                 hit, state, evidence = await sandbox.evaluate(
                     row["script"], obs.data, state, obs.default_triggered, self.cfg
                 )
+                if baseline and (not row["fire_on_initial"] or seen):
+                    hit = False
             last = row["last_fired_at"]
             if (
                 hit
@@ -414,7 +484,16 @@ class WatchManager:
         )
         if not unchanged:
             row["last_observation"] = self.clean(obs.data)
+        row["last_result"] = "unchanged" if unchanged else "checked"
+        if baseline:
+            row.update(
+                needs_baseline=False,
+                baseline_at=stamp.isoformat(),
+                baseline_fingerprint=fingerprint(obs.data),
+                last_result="baseline",
+            )
         if self.matched(row, hit, verdict):
+            row["last_result"] = "triggered"
             row["fires"] += 1
             row.update(last_evidence=self.clean(evidence), last_fired_at=stamp.isoformat())
             if row["repeat"] == "once" or row["max_fires"] and row["fires"] >= row["max_fires"]:
@@ -430,7 +509,7 @@ class WatchManager:
                     "semantic": self.clean(verdict.reason) if verdict else "",
                 },
             )
-        await self.save(row, receipt, sample_id if not unchanged else "")
+        await self.save(row, receipt, sample_id if not unchanged and not seen else "")
         await self.deliver(row)
 
     async def update(self, key, changes, ctx, status=None):
@@ -444,6 +523,7 @@ class WatchManager:
             raise ValueError("invalid watch update")
         async with self.lock(key):
             row = await self.get(key, ctx.session)
+            self.upgrade_baseline(row)
             await self.deliver(row)
             url = None
             if not changes and (
@@ -460,29 +540,51 @@ class WatchManager:
                 )
                 await self.validate(item, ctx, row["workspace"])
                 changed_probe = item.probe.model_dump() != row["probe"]
+                definition = item.model_dump(mode="json")
+                rebuild = changed_probe or any(
+                    row[k] != definition[k] for k in ("script", "semantic")
+                )
                 if changed_probe or ("probe" in changes and item.probe.type in {"command", "tool"}):
-                    row.update(
-                        approval=await self.authorize(item, ctx),
-                        state={},
-                        cursor="",
-                        last_observation=None,
-                    )
+                    row["approval"] = await self.authorize(item, ctx)
+                if changed_probe:
                     row.pop("token_hash", None)
                     if item.probe.type == "webhook" or item.probe.type.startswith("plugin:"):
                         url = self.token(row)
                 if status == "active":
                     row.update(errors=0, last_error="", retry_at=0)
                 previous = row["status"]
-                row.update(item.model_dump(mode="json"))
+                row.update(definition)
                 row["min_interval"] = self.probes.minimum(item.probe.type, item.probe.params)
+                if rebuild:
+                    row.update(
+                        definition_version=row["definition_version"] + 1,
+                        needs_baseline=bool(row["min_interval"]),
+                        baseline_at=None,
+                        baseline_fingerprint=None,
+                        state={},
+                        cursor="",
+                        last_observation=None,
+                        last_result=None,
+                        last_ok_at=None,
+                        errors=0,
+                        retry_at=0,
+                        last_error="",
+                    )
                 row["status"] = status or previous
-                row["next_check"] = self.next_check(row) if row["status"] == "active" else None
-                if row["next_check"] is not None and (changed_probe or previous != "active"):
+                resample = rebuild or previous != "active"
+                if row["status"] != "active":
+                    row["next_check"] = None
+                elif row["min_interval"] and resample:
                     row["next_check"] = now().timestamp()
+                elif rebuild or "schedule" in changes:
+                    row["next_check"] = row.get("retry_at") or self.next_check(row)
                 async with self.quota_lock:
                     if previous == "error" and row["status"] in {"active", "paused"}:
                         await self.capacity(ctx)
                     await self.save(row)
+                if row["status"] == "active" and row["needs_baseline"] and resample:
+                    async with self.slots:
+                        await self.sample(row, ctx)
                 self.wake.set()
                 result = self.public(row)
                 if url:
@@ -506,7 +608,7 @@ class WatchManager:
             return {"webhook_url": url}
 
     async def check(
-        self, key, *, obs=None, request_id="", token=None, scheduled=False, expected=None
+        self, key, *, obs=None, request_id="", token=None, scheduled=False, expected_version=None
     ):
         async with self.lock(key):
             row = await self.get(key)
@@ -517,7 +619,10 @@ class WatchManager:
                     raise PermissionError("invalid webhook token")
                 if row["probe"]["type"] != "webhook":
                     obs = None  # Plugin hooks are hints; fetch authoritative data with plugin credentials.
-            if expected and row["probe"] != expected:
+            if (
+                expected_version is not None
+                and row.get("definition_version", 1) != expected_version
+            ):
                 return
             await self.deliver(row)
             stamp = now()
@@ -559,7 +664,7 @@ class WatchManager:
                 await self.check(
                     row["id"],
                     obs=Observation(data=data, default_triggered=True, event_id=data.get("id", "")),
-                    expected=probe,
+                    expected_version=row.get("definition_version", 1),
                 )
 
     def enqueue(self, data, scope):
@@ -604,7 +709,9 @@ class WatchManager:
         for row in await self.store.with_status("watch", ("active",), scope=session, limit=-1):
             if row["probe"] == probe:
                 await self.check(
-                    row["id"], obs=Observation.model_validate(observation), expected=probe
+                    row["id"],
+                    obs=Observation.model_validate(observation),
+                    expected_version=row.get("definition_version", 1),
                 )
 
     async def tick(self):
@@ -638,16 +745,24 @@ class WatchManager:
             try:
                 if recover_subscriptions and self.cfg.enabled:
                     for item in await self.store.with_status("watch", ("active",), limit=-1):
-                        if item["probe"]["type"].startswith("plugin:"):
+                        if (
+                            "definition_version" not in item
+                            or item.get("needs_baseline")
+                            or item["probe"]["type"].startswith("plugin:")
+                        ):
                             async with self.lock(item["id"]):
                                 current = await self.get(item["id"])
                                 if (
                                     current["status"] == "active"
                                     and current["probe"] == item["probe"]
                                 ):
-                                    current["next_check"] = max(
-                                        now().timestamp(), current.get("retry_at", 0)
-                                    )
+                                    self.upgrade_baseline(current)
+                                    if current["needs_baseline"] or current["probe"][
+                                        "type"
+                                    ].startswith("plugin:"):
+                                        current["next_check"] = max(
+                                            now().timestamp(), current.get("retry_at", 0)
+                                        )
                                     await self.save(current)
                     recover_subscriptions = False
                 await self.tick()

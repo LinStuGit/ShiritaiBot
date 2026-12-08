@@ -77,8 +77,13 @@ function WatchList({ client }: { client: ApiClient }) {
             <p>
               {t(`status.${row.status}`)} · {row.probe.type} · {t("lastOk")}{" "}
               {row.last_ok_at ? new Date(row.last_ok_at).toLocaleString() : "—"}
+              {row.needs_baseline && live
+                ? ` · ${t("waitingBaseline")}`
+                : row.last_result && ` · ${t(`checkResult.${row.last_result}`)}`}
               {" · "}
               {t("fires")} {row.fires}
+              {row.last_fired_at &&
+                ` · ${t("lastFired")} ${new Date(row.last_fired_at).toLocaleString()}`}
             </p>
             {live && (
               <fieldset disabled={action.isPending} className="actions">

@@ -31,6 +31,23 @@ from shiritaibot.tools.deferred import META_NAMES, ToolBundle, catalog, meta_spe
 log = get_logger("tools.log.source")
 
 
+def decode_watch_objects(args, schema):
+    """Accept JSON-encoded objects only in declared Watch object fields."""
+    decoded = dict(args)
+    for field, rule in schema.get("properties", {}).items():
+        if not any(s.get("type") == "object" for s in [rule, *rule.get("anyOf", [])]):
+            continue
+        value = args.get(field)
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                continue
+        if isinstance(value, dict):
+            decoded[field] = decode_watch_objects(value, rule) if "properties" in rule else value
+    return decoded
+
+
 class ToolRegistry:
     def __init__(self, permissions, store):
         self.permissions, self.store = permissions, store
@@ -125,6 +142,8 @@ class ToolRegistry:
             if not tool:
                 raise PublicError("tools.missing")
             args = json.loads(arguments) if isinstance(arguments, str) else arguments
+            if tool.plugin == "builtin" and tool.category == "watch" and isinstance(args, dict):
+                args = decode_watch_objects(args, tool.schema)
             errors = Draft202012Validator(tool.schema).iter_errors(args)
             details = []
             for error in islice(errors, 3):

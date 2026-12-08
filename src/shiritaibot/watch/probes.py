@@ -163,8 +163,11 @@ def http_params(params):
     return url, headers
 
 
-async def http(params, cursor, private):
+async def http(params, cursor, private, *, baseline=False):
     url, headers = http_params(params)
+    if baseline:
+        headers.pop("if-none-match", None)
+        headers.pop("if-modified-since", None)
     addresses = await asyncio.get_running_loop().getaddrinfo(
         url.raw_host.decode(),
         url.port or (443 if url.scheme == "https" else 80),
@@ -306,7 +309,9 @@ class ProbeRegistry:
         if kind == "event" and p.get("source") == "watch":
             raise ValueError("recursive watch event")
         if kind == "file":
-            p["path"] = str(await asyncio.to_thread(local_path, p["path"], workspace, self.app.home))
+            p["path"] = str(
+                await asyncio.to_thread(local_path, p["path"], workspace, self.app.home)
+            )
         if kind == "command":
             p["cwd"] = str(
                 await asyncio.to_thread(local_path, p.get("cwd", "."), workspace, self.app.home)
@@ -323,7 +328,12 @@ class ProbeRegistry:
         if kind == "http":
             try:
                 async with asyncio.timeout(20):
-                    return await http(p, cursor, self.app.config.value.watch.allow_private_http)
+                    return await http(
+                        p,
+                        cursor,
+                        self.app.config.value.watch.allow_private_http,
+                        baseline=row.get("needs_baseline", False),
+                    )
             except (TimeoutError, httpx.TimeoutException) as exc:
                 return Observation(
                     data={"error": str(exc) or "HTTP probe timed out", "kind": "timeout"}

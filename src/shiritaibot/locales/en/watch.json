@@ -9,7 +9,7 @@
   "toolResultLimit": "Tool output exceeds 1 MiB. Narrow the query.",
   "tools": {
     "probes": "List probe schemas, read-only tools and minimum polling intervals.",
-    "test": "Dry-run a probe and check(data,state); supply sample data for push probes.",
+    "test": "Test check(data,state). Use live for a real probe or replay with sample data for offline evaluation. Pass new_state into the next test as state.",
     "create": "Report to this session when an external condition matches. Run watch_test first. Use routine_create for time-only reminders.",
     "list": "List this session’s watches and their last successful checks.",
     "update": "Edit, pause or resume a watch. Command changes require fresh approval.",

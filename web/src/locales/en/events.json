@@ -7,6 +7,14 @@
   "watches": "Watches",
   "noWatches": "No watches yet.",
   "lastOk": "Last successful check",
+  "waitingBaseline": "Waiting for baseline",
+  "lastFired": "Last triggered",
+  "checkResult": {
+    "baseline": "Baseline established",
+    "unchanged": "No change",
+    "checked": "Checked without a match",
+    "triggered": "Triggered"
+  },
   "fires": "Fires",
   "pause": "Pause",
   "resume": "Resume",

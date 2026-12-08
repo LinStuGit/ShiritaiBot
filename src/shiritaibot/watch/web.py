@@ -49,7 +49,13 @@ def register_watch_routes(api, runtime, protected):
             "X-GitHub-Delivery", ""
         )
         try:
-            result = await manager.check(key, obs=obs, request_id=receipt, token=token)
+            result = await manager.check(
+                key,
+                obs=obs,
+                request_id=receipt,
+                token=token,
+                expected_version=row.get("definition_version", 1),
+            )
         except PermissionError:
             raise HTTPException(403) from None
         except ValueError as exc:

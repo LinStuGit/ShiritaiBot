@@ -87,6 +87,9 @@ export interface WatchRecord {
   probe: { type: string; params: Record<string, unknown> };
   status: "active" | "paused" | "error" | "expired" | "fired" | "cancelled";
   last_ok_at: string | null;
+  last_fired_at: string | null;
+  needs_baseline?: boolean;
+  last_result?: "baseline" | "unchanged" | "checked" | "triggered" | null;
   last_error: string;
   fires: number;
 }

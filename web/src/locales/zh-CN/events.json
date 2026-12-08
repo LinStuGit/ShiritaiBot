@@ -7,6 +7,14 @@
   "watches": "监听",
   "noWatches": "当前没有监听。",
   "lastOk": "最近成功检查",
+  "waitingBaseline": "等待基线",
+  "lastFired": "最近触发",
+  "checkResult": {
+    "baseline": "已建立基线",
+    "unchanged": "数据未变化",
+    "checked": "已检查，未触发",
+    "triggered": "已触发"
+  },
   "fires": "触发次数",
   "pause": "暂停",
   "resume": "恢复",

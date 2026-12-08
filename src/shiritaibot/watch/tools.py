@@ -12,6 +12,19 @@ SHORT_CMD_LIMIT = 140
 
 def watch_tools(app):
     definition = WatchItem.model_json_schema()
+    definitions = definition.pop("$defs")
+
+    def inline(node):
+        if isinstance(node, list):
+            return [inline(value) for value in node]
+        if not isinstance(node, dict):
+            return node
+        if "$ref" in node:
+            target = definitions[node["$ref"].removeprefix("#/$defs/")]
+            node = {**target, **{k: v for k, v in node.items() if k != "$ref"}}
+        return {k: inline(v) for k, v in node.items()}
+
+    definition = inline(definition)
     key = {"type": "string", "minLength": 1}
     sample = {
         **definition,
@@ -19,14 +32,17 @@ def watch_tools(app):
             **definition["properties"],
             "state": {"type": "object"},
             "data": {"type": "object"},
+            "mode": {"enum": ["live", "replay"]},
+            "default_triggered": {
+                "type": "boolean",
+                "description": "Replay only. Native match flag from a probe observation, used when no script is set.",
+            },
         },
     }
     changes = {**definition, "required": []}
     update_schema = schema(
         {"id": key, "changes": changes, "status": {"enum": ["active", "paused"]}}, ["id"]
     )
-    # JSON Schema references resolve against the document root.
-    update_schema["$defs"] = changes.pop("$defs")
 
     def assess_probe(probe, args) -> ActionAssessment:
         """将 watch 探针参数转换为统一的 ActionAssessment（替代旧的 permission_target）。"""
@@ -103,6 +119,11 @@ def watch_tools(app):
     def assess_definition(_ctx, args) -> ActionAssessment:
         return assess_probe(args.get("probe"), args)
 
+    def assess_test(ctx, args) -> ActionAssessment:
+        if args.get("mode") == "replay" or "data" in args:
+            return ActionAssessment(action_key="watch:replay", risk="safe")
+        return assess_definition(ctx, args)
+
     def assess_update(_ctx, args) -> ActionAssessment:
         raw_changes = args.get("changes")
         probe = raw_changes.get("probe") if isinstance(raw_changes, dict) else None
@@ -115,7 +136,14 @@ def watch_tools(app):
         item = WatchItem.model_validate(
             {k: v for k, v in args.items() if k in WatchItem.model_fields}
         )
-        return await app.watch.test(item, ctx, args.get("state"), args.get("data"))
+        return await app.watch.test(
+            item,
+            ctx,
+            args.get("state"),
+            args.get("data"),
+            args.get("mode"),
+            args.get("default_triggered"),
+        )
 
     async def create(ctx, args):
         return await app.watch.create(WatchItem.model_validate(args), ctx)
@@ -149,7 +177,7 @@ def watch_tools(app):
             # Watch 允许主人在 Agent 群聊中创建，由 owner_any 与运行态 available 协同控制。
             visibility="owner_any",
             assess={
-                "test": assess_definition,
+                "test": assess_test,
                 "create": assess_definition,
                 "update": assess_update,
             }.get(name),
