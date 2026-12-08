@@ -19,6 +19,7 @@ from shiritaibot.auth.guards import command_touches_sensitive
 UNSAFE_EXECUTABLES = frozenset(
     {
         ".",
+        "add-content",
         "awk",
         "bash",
         "bun",
@@ -26,7 +27,11 @@ UNSAFE_EXECUTABLES = frozenset(
         "chgrp",
         "chmod",
         "chown",
+        "clc",
+        "clear-content",
         "cmd",
+        "copy-item",
+        "cpi",
         "curl",
         "dash",
         "dd",
@@ -42,9 +47,13 @@ UNSAFE_EXECUTABLES = frozenset(
         "gawk",
         "gdb",
         "icacls",
-        "invoke-expression",
-        "invoke-webrequest",
+        "icm",
         "iex",
+        "invoke-command",
+        "invoke-expression",
+        "invoke-restmethod",
+        "invoke-webrequest",
+        "irm",
         "iwr",
         "kill",
         "ksh",
@@ -53,25 +62,39 @@ UNSAFE_EXECUTABLES = frozenset(
         "ltrace",
         "lua",
         "mawk",
+        "mi",
         "mkfs",
+        "move-item",
+        "new-item",
         "nice",
         "nohup",
         "npx",
+        "out-file",
         "perl",
         "php",
         "pkill",
         "powershell",
         "pwsh",
         "reboot",
+        "remove-item",
+        "rename-item",
+        "ri",
         "rm",
         "rmdir",
+        "rni",
         "ruby",
         "runas",
+        "saps",
         "sed",
+        "set-content",
         "sh",
         "shutdown",
         "source",
+        "spps",
+        "start",
+        "start-process",
         "stdbuf",
+        "stop-process",
         "strace",
         "su",
         "sudo",
@@ -103,6 +126,22 @@ SUBCOMMAND_TOOLS = frozenset(
     }
 )
 
+# `uv run` 中不带参数值的纯布尔开关；遇到带值选项（如 `--with`、`--project`）一律回退人工审批
+UV_RUN_BOOL_FLAGS = frozenset(
+    {
+        "--offline",
+        "--frozen",
+        "--locked",
+        "--no-sync",
+        "--no-dev",
+        "--isolated",
+        "-q",
+        "--quiet",
+        "-v",
+        "--verbose",
+    }
+)
+
 # 不允许通过 `-m` 或子命令规则放行的解释器，以及白名单允许的安全检查模块
 INTERPRETER_TOOLS = frozenset({"py", "python", "python3", "node"})
 SAFE_PYTHON_MODULES = frozenset({"mypy", "pyright", "pytest", "ruff", "unittest"})
@@ -111,6 +150,8 @@ DANGEROUS_FLAG_FRAGMENTS = (
     "--exec-path",
     "--upload-pack",
     "--receive-pack",
+    "--ext-diff",
+    "--textconv",
     "core.sshcommand",
     "core.fsmonitor",
 )
@@ -255,7 +296,19 @@ def scan_shell_command(command: str) -> ShellScanResult:
         if exe == "git" and sub in UNSAFE_GIT_SUBCOMMANDS:
             return ShellScanResult(f"shell:git:{sub}", False, "")
         if exe == "uv" and sub == "run":
-            target_tok = next((tok for tok in tokens[2:] if not tok.startswith("-")), "")
+            target_tok = ""
+            for idx in range(2, len(tokens)):
+                tok = tokens[idx]
+                if tok in UV_RUN_BOOL_FLAGS:
+                    continue
+                if tok == "--":
+                    target_tok = tokens[idx + 1] if idx + 1 < len(tokens) else ""
+                    break
+                if tok.startswith("-"):
+                    # 防止 `--with pytest bash ...` 类带值选项把参数值伪装成目标命令
+                    return ShellScanResult("shell:uv:run", False, "")
+                target_tok = tok
+                break
             target_exe = _extract_executable(target_tok)
             if not target_exe or target_exe in UNSAFE_EXECUTABLES or target_exe in INTERPRETER_TOOLS:
                 return ShellScanResult("shell:uv:run", False, "")

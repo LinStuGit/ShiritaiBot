@@ -1025,6 +1025,20 @@ class Permissions:
             updated = profile.model_copy(deep=True)
             if action_prefix:
                 updated.rules = [r for r in updated.rules if r.id != rule_id]
+                while len(updated.rules) >= 100:
+                    # 超出规则上限时仅淘汰最旧的非 deny 授权规则，绝不静默删掉用户设置的 deny 规则
+                    evict = next(
+                        (
+                            idx
+                            for idx in range(len(updated.rules) - 1, -1, -1)
+                            if updated.rules[idx].id.startswith("grant:")
+                            and updated.rules[idx].effect != "deny"
+                        ),
+                        None,
+                    )
+                    if evict is None:
+                        raise PublicError("approvals.policyDenied")
+                    updated.rules.pop(evict)
                 updated.rules.insert(
                     0,
                     PolicyRule(
@@ -1078,11 +1092,24 @@ class Permissions:
 
     async def grant_rows(self, approver: Context) -> list[dict]:
         scope = approver.session if not self.caps(approver.session).cross_session_review else None
-        return [
-            row
-            for row in await self.store.list("approval_grant", scope=scope)
-            if self.can_review(row["scope"], approver)
-        ]
+        rule_ids_by_scope: dict[str, set[str]] = {}
+        rows: list[dict] = []
+        for row in await self.store.list("approval_grant", scope=scope):
+            row_scope = row["scope"]
+            if not self.can_review(row_scope, approver):
+                continue
+            rule_id = str(row.get("rule_id") or "")
+            if rule_id:
+                rule_ids = rule_ids_by_scope.get(row_scope)
+                if rule_ids is None:
+                    policy = self.session_policy(Context(row_scope, "owner", "agent", owner=True))
+                    rule_ids = {r.id for r in policy.rules}
+                    rule_ids_by_scope[row_scope] = rule_ids
+                if rule_id not in rule_ids:
+                    # 规则已在 WebUI 或预设重置中删除，过滤陈旧授权记录
+                    continue
+            rows.append(row)
+        return rows
 
     async def revoke_grant(self, ctx: Context, tool: str, session: str = "") -> str:
         if tool.startswith("lease:") or tool in self.leases:
