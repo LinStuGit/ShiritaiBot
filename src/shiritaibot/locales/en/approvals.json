@@ -45,7 +45,8 @@
   "revoke": {
     "memoryTitle": "Approval revoked: {tool} needs approval again",
     "memoryBody": "The owner revoked {tool}'s standing approval ({now:%Y-%m-%d})",
-    "done": "Revoked {target}'s standing grant for {tool}; it needs manual approval from now on."
+    "done": "Revoked {target}'s standing grant for {tool}; it needs manual approval from now on.",
+    "leaseDone": "Revoked {target}'s temporary lease ({label})."
   },
   "scheduledManual": "This scheduled run needs manual approval, so the tool wasn't run",
   "autoFailed": "Auto-approval failed, timed out, or returned an invalid format; not run",
@@ -72,8 +73,11 @@
       "dangerous": " (⚠ high risk, be careful)",
       "perCall": "This subagent requires approval for every call",
       "quick": "3 Allow {name} for the next five minutes",
+      "quickRule": "3 Allow {label} for the next five minutes",
+      "quickRuleGoal": "3 Allow {label} for this goal",
       "limited": "(This command touches secret files or comes from a background session, so only 1/2 are offered)",
-      "always": "4 Always allow {name} without asking{warning}"
+      "always": "4 Always allow {name} without asking{warning}",
+      "alwaysRule": "4 Always allow {label} without asking{warning}"
     },
     "batch": {
       "details": "3 Show details",
@@ -94,6 +98,8 @@
     "needsConfirm": "Needs confirmation: {name}",
     "settledGroup": "{name}: {verb} all {count}",
     "quickGranted": "Approvals for {name} in the next five minutes will be allowed automatically",
+    "quickRuleGranted": "Calls matching {label} will be allowed for the next five minutes",
+    "quickRuleGoalGranted": "Calls matching {label} will be allowed until this goal finishes",
     "settled": "{verb}: {name} {key}",
     "args": "Arguments: {brief}",
     "todo": "To do: {summary}",

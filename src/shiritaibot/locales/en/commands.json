@@ -145,10 +145,17 @@
   },
   "grants": {
     "title": "Standing grants:\n",
-    "none": "There are no standing grants.",
-    "usage": "Usage: /grants revoke <tool> [session]",
-    "revokeHint": "\nRevoke: /grants revoke <tool> [session]",
-    "description": "Show standing grants; /grants revoke <tool> [session] (owner's private chat only)"
+    "leasesTitle": "Active temporary leases:\n",
+    "leaseKind": {
+      "session": "5-min session",
+      "turn": "Turn",
+      "goal": "Goal"
+    },
+    "leaseItem": "{id} · {scope} · {kind} · {label} ({seconds}s left)",
+    "none": "There are no standing grants or active leases.",
+    "usage": "Usage: /grants revoke <tool|rule_id|lease_id> [session]",
+    "revokeHint": "\nRevoke: /grants revoke <tool|rule_id|lease_id> [session]",
+    "description": "Show standing grants and active leases; /grants revoke <id> [session] (owner's private chat only)"
   },
   "personas": {
     "description": "List the IDs and names of available personas",

@@ -996,31 +996,68 @@ class Permissions:
                 continue
         return lease
 
+    @staticmethod
+    def _rule_id_for(tool: str, action_prefix: str) -> str:
+        raw = f"grant:{action_prefix or tool}"
+        cleaned = re.sub(r"[^A-Za-z0-9:_-]+", "_", raw)[:64]
+        return cleaned or f"grant:{uid()[:8]}"
+
     async def grant_permanent(
-        self, session: str, tool: str, risk: str, reason: str, *, menu_target: str
+        self,
+        session: str,
+        tool: str,
+        risk: str,
+        reason: str,
+        *,
+        menu_target: str,
+        action_prefix: str = "",
+        label: str = "",
     ) -> str:
         owner_id = self.config.value.approval_target_owner(menu_target)
         ctx = Context(session, "owner", "agent", owner=True)
         approver = Context(menu_target, owner_id, "agent", owner=True)
+        rule_id = self._rule_id_for(tool, action_prefix) if action_prefix else ""
+        display = label or action_prefix or tool
 
         def grant(profile: SessionPolicy) -> SessionPolicy:
             if not self.approval_target_current(menu_target):
                 raise PublicError("approvals.menuExpired")
             updated = profile.model_copy(deep=True)
-            updated.tools[tool] = "allow"
+            if action_prefix:
+                updated.rules = [r for r in updated.rules if r.id != rule_id]
+                updated.rules.insert(
+                    0,
+                    PolicyRule(
+                        id=rule_id,
+                        effect="allow",
+                        tool=tool,
+                        action_prefix=action_prefix,
+                        note=brief(display or reason, 120),
+                    ),
+                )
+            else:
+                updated.tools[tool] = "allow"
             return updated
 
         await self.set_session(ctx, grant, approver=approver)
+        grant_key = rule_id or tool
         await self.store.put(
             "approval_grant",
-            f"{session}|{tool}",
-            {"tool": tool, "risk": risk, "reason": reason, "created": now().timestamp()},
+            f"{session}|{grant_key}",
+            {
+                "tool": tool,
+                **({"rule_id": rule_id, "action_prefix": action_prefix} if action_prefix else {}),
+                **({"label": label} if label else {}),
+                "risk": risk,
+                "reason": reason,
+                "created": now().timestamp(),
+            },
             session,
         )
         saved = await self.remember(
             session,
-            t("approvals.grant.memoryTitle", tool=tool),
-            t("approvals.grant.memoryBody", session=session, tool=tool, now=now()),
+            t("approvals.grant.memoryTitle", tool=display),
+            t("approvals.grant.memoryBody", session=session, tool=display, now=now()),
         )
         for row in await self.store.list("approval", scope=session):
             if row.get("status") != "pending" or row.get("tool") != tool:
@@ -1030,12 +1067,14 @@ class Permissions:
             command = str((row.get("args") or {}).get("command", ""))
             if tool == "shell" and command_touches_sensitive(command):
                 continue
+            if action_prefix and not self._row_matches_action_prefix(row, tool, action_prefix):
+                continue
             try:
                 await self.resolve(row["id"], True)
             except PublicError:
                 continue
         tail = t("approvals.grant.remembered") if saved else t("approvals.grant.notRemembered")
-        return t("approvals.grant.done", tool=tool, tail=tail)
+        return t("approvals.grant.done", tool=display, tail=tail)
 
     async def grant_rows(self, approver: Context) -> list[dict]:
         scope = approver.session if not self.caps(approver.session).cross_session_review else None
@@ -1046,30 +1085,65 @@ class Permissions:
         ]
 
     async def revoke_grant(self, ctx: Context, tool: str, session: str = "") -> str:
+        if tool.startswith("lease:") or tool in self.leases:
+            lease = self.revoke_lease(ctx, tool)
+            if lease is None:
+                raise PublicError("approvals.noGrant", target=session or ctx.session, tool=tool)
+            display = lease.label or lease.action_prefix or lease.tool or lease.category
+            return t(
+                "approvals.revoke.leaseDone",
+                target=lease.session or lease.scope_id,
+                label=display,
+            )
         target = session or ctx.session
         if not re.fullmatch(r"[A-Za-z0-9_]+:[^|\s]+", target) or not self.can_review(target, ctx):
             raise PublicError("approvals.sessionInvalid")
         row = await self.store.get("approval_grant", f"{target}|{tool}")
+        grant_key = tool
+        if row is None:
+            for item in await self.store.list("approval_grant", scope=target):
+                if item.get("action_prefix") == tool or item.get("rule_id") == tool:
+                    row = item
+                    grant_key = item["id"].partition("|")[2]
+                    break
         if row is None:
             raise PublicError("approvals.noGrant", target=target, tool=tool)
         target_ctx = ctx if target == ctx.session else Context(target, "owner", "agent", owner=True)
+        rule_id = str(row.get("rule_id") or "")
+        action_prefix = str(row.get("action_prefix") or "")
+        tool_name = str(row.get("tool") or tool)
+        display = str(row.get("label") or action_prefix or tool_name)
 
         def revoke(profile: SessionPolicy) -> SessionPolicy:
             updated = profile.model_copy(deep=True)
-            if updated.tools.get(tool) == "allow":
-                updated.tools[tool] = "manual"
+            if rule_id:
+                updated.rules = [r for r in updated.rules if r.id != rule_id]
+            elif updated.tools.get(tool_name) == "allow":
+                updated.tools[tool_name] = "manual"
             return updated
 
-        if self.session_policy(target_ctx).tools.get(tool) == "allow":
+        policy_now = self.session_policy(target_ctx)
+        if rule_id and any(r.id == rule_id for r in policy_now.rules):
             await self.set_session(target_ctx, revoke, approver=ctx)
-        await self.store.delete("approval_grant", f"{target}|{tool}")
-        self.quick.pop((target, tool), None)
+        elif not rule_id and policy_now.tools.get(tool_name) == "allow":
+            await self.set_session(target_ctx, revoke, approver=ctx)
+        await self.store.delete("approval_grant", f"{target}|{grant_key}")
+        if not action_prefix:
+            self.quick.pop((target, tool_name), None)
+        for lease_id in [
+            lid
+            for lid, lease in list(self.leases.items())
+            if lease.session == target
+            and lease.tool == tool_name
+            and lease.action_prefix == action_prefix
+        ]:
+            self.leases.pop(lease_id, None)
         await self.remember(
             target,
-            t("approvals.revoke.memoryTitle", tool=tool),
-            t("approvals.revoke.memoryBody", tool=tool, now=now()),
+            t("approvals.revoke.memoryTitle", tool=display),
+            t("approvals.revoke.memoryBody", tool=display, now=now()),
         )
-        return t("approvals.revoke.done", target=target, tool=tool)
+        return t("approvals.revoke.done", target=target, tool=display)
 
     async def remember(self, session: str, note: str, content: str) -> bool:
         """Record a grant as a long-term fact; the note is the verbatim evidence."""

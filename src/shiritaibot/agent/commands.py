@@ -381,7 +381,7 @@ async def command(runtime, ctx, text):
                                 if target == "mode" and value in {"agent", "chat"}:
                                     data["mode"] = value
                                 elif target == "preset" and (mapped := preset_risks(value)) is not None:
-                                    data.update(risks=mapped, tools={}, categories={})
+                                    data.update(risks=mapped, tools={}, categories={}, rules=[])
                                 elif target in runtime.registry.tools and value in {
                                     "deny",
                                     "manual",
@@ -528,18 +528,39 @@ async def command(runtime, ctx, text):
                 answer = await permissions.revoke_grant(ctx, parts[0], parts[1] if len(parts) > 1 else "")
             else:
                 rows = await permissions.grant_rows(ctx)
-                answer = (
-                    t("commands.grants.none")
-                    if not rows
-                    else t("commands.grants.title")
-                    + "\n".join(
-                        f"{row.get('scope', '')} · {row['tool']} · "
-                        f"{t(RISK_LABELS.get(row.get('risk'), row.get('risk', '')))} · "
-                        f"{datetime.fromtimestamp(row['created']):%Y-%m-%d} — "
-                        f"{row.get('reason', '')}"
+                leases = permissions.active_leases(ctx)
+                sections: list[str] = []
+                if rows:
+                    row_lines = "\n".join(
+                        f"{row.get('scope', '')} · "
+                        + (
+                            f"{row['rule_id']} ({row.get('action_prefix')})"
+                            if row.get("rule_id")
+                            else row["tool"]
+                        )
+                        + f" · {t(RISK_LABELS.get(row.get('risk'), row.get('risk', '')))}"
+                        + f" · {datetime.fromtimestamp(row['created']):%Y-%m-%d}"
+                        + (f" — {row.get('reason', '')}" if row.get("reason") else "")
                         for row in rows
                     )
-                    + t("commands.grants.revokeHint")
+                    sections.append(t("commands.grants.title") + row_lines)
+                if leases:
+                    lease_lines = "\n".join(
+                        t(
+                            "commands.grants.leaseItem",
+                            id=lease["id"],
+                            scope=lease["scope"] or lease["scope_id"],
+                            kind=t(f"commands.grants.leaseKind.{lease['scope_kind']}"),
+                            label=lease["label"],
+                            seconds=lease["remaining_seconds"],
+                        )
+                        for lease in leases
+                    )
+                    sections.append(t("commands.grants.leasesTitle") + lease_lines)
+                answer = (
+                    t("commands.grants.none")
+                    if not sections
+                    else "\n\n".join(sections) + t("commands.grants.revokeHint")
                 )
         elif name in {"approve", "deny"}:
             parts = argument.strip().split(None, 1)
