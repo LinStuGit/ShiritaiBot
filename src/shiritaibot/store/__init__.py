@@ -209,6 +209,7 @@ class Store:
         *,
         memory_profile: str | None = None,
         require_turn: bool = False,
+        group_cursor: tuple[int, int] | None = None,
     ) -> int | None:
         if memory_profile is not None:
             message = {**message, "_memory_profile": memory_profile}
@@ -223,6 +224,15 @@ class Store:
         async with self.lock:
             try:
                 cur = await self.db.execute(sql, args)
+                if cur.rowcount and group_cursor:
+                    seq, epoch_seq = group_cursor
+                    key = memory_context_key(session, memory_profile or "default")
+                    cursor = {"id": key, "scope": session, "seq": seq, "epoch_seq": epoch_seq}
+                    await self.db.execute(
+                        "INSERT INTO records VALUES('group_context_cursor',?,?,?,?,?) "
+                        "ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data,updated=excluded.updated",
+                        (key, session, canonical(cursor), stamp, stamp),
+                    )
                 if cur.rowcount and isinstance(ids, (list, tuple)) and ids:
                     await self.db.execute(
                         FINISH_WEB_RECEIPTS + ACTIVE_WEB_RECEIPT + "AND id IN (SELECT value FROM json_each(?))",
@@ -531,18 +541,44 @@ class Store:
         triggered: bool,
         *,
         memory_profile: str = "default",
-    ) -> None:
+    ) -> int:
         session = memory_context_key(session, memory_profile)
-        await self.execute(
-            "INSERT OR IGNORE INTO group_messages"
-            "(session,message_id,sender,name,text,triggered,created) VALUES(?,?,?,?,?,?,?)",
-            (session, message_id, sender, name, text, int(triggered), now().timestamp()),
-        )
-        # Bounded per-group buffer; the full chat log is not an archive target.
-        await self.execute(
-            "DELETE FROM group_messages WHERE session=? AND seq<=(SELECT seq FROM group_messages "
-            "WHERE session=? ORDER BY seq DESC LIMIT 1 OFFSET ?)",
-            (session, session, GROUP_MESSAGES_KEPT),
+        async with self.lock:
+            try:
+                cur = await self.db.execute(
+                    "INSERT OR IGNORE INTO group_messages"
+                    "(session,message_id,sender,name,text,triggered,created) VALUES(?,?,?,?,?,?,?)",
+                    (session, message_id, sender, name, text, int(triggered), now().timestamp()),
+                )
+                if not cur.rowcount:
+                    async with self.db.execute(
+                        "SELECT seq FROM group_messages WHERE session=? AND message_id=?",
+                        (session, message_id),
+                    ) as existing:
+                        row = await existing.fetchone()
+                    seq = row[0] if row else 0
+                else:
+                    seq = cur.lastrowid
+                    assert seq is not None
+                await self.db.execute(
+                    "DELETE FROM group_messages WHERE session=? AND seq<=(SELECT seq FROM group_messages "
+                    "WHERE session=? ORDER BY seq DESC LIMIT 1 OFFSET ?)",
+                    (session, session, GROUP_MESSAGES_KEPT),
+                )
+                await self.db.commit()
+                return seq
+            except BaseException:
+                await self.db.rollback()
+                raise
+
+    async def group_messages_since(
+        self, session: str, after_seq: int, *, limit: int = GROUP_MESSAGES_KEPT,
+        through_seq: int = 0, memory_profile: str = "default",
+    ) -> list[dict]:
+        return await self.query(
+            "SELECT seq,message_id,sender,name,text,triggered,created FROM group_messages "
+            "WHERE session=? AND seq>? AND (?=0 OR seq<=?) ORDER BY seq LIMIT ?",
+            (memory_context_key(session, memory_profile), after_seq, through_seq, through_seq, limit),
         )
 
     async def group_sender_name(
@@ -566,7 +602,7 @@ class Store:
         memory_profile: str = "default",
     ) -> list[dict]:
         rows = await self.query(
-            "SELECT seq,sender,name,text,triggered,created FROM group_messages WHERE session=? "
+            "SELECT seq,message_id,sender,name,text,triggered,created FROM group_messages WHERE session=? "
             "AND (?=0 OR seq<?) AND message_id!=? AND instr(lower(text),lower(?))>0 "
             "ORDER BY seq DESC LIMIT ?",
             (

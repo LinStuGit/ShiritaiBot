@@ -613,6 +613,14 @@
       "label": "注入字符预算",
       "help": "注入记录的总字符上限，超出时优先保留最新消息；计入上下文字符上限。"
     },
+    "summarize_gap": {
+      "label": "自动总结较早的群聊",
+      "help": "两次唤醒之间的群消息超出条数或字符预算时，将较早的部分压成一段摘要。"
+    },
+    "summary_max_tokens": {
+      "label": "间隔摘要 token 上限",
+      "help": "每段群聊摘要最多保留的 token 数。"
+    },
     "query_tool": {
       "label": "提供 group_context_query 工具",
       "help": "允许 Bot 按关键词查询或向前翻阅本群记录，并在提示词中提醒其按需查询。仍受工具权限控制。"

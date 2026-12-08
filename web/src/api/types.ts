@@ -421,6 +421,8 @@ export interface GroupContextConfig {
   enabled: boolean;
   inject_messages: number;
   inject_chars: number;
+  summarize_gap: boolean;
+  summary_max_tokens: number;
   query_tool: boolean;
   interject_mode: "off" | "simple" | "heartflow";
   heartflow: {

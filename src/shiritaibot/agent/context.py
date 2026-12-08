@@ -73,12 +73,20 @@ def dialogue_message(message: dict) -> dict:
     return {"role": role, "content": content}
 
 
-def transcript(messages: list[dict], assistant_name: str, owner_name: str) -> list[dict]:
+def transcript(
+    messages: list[dict], assistant_name: str, owner_name: str, *, include_group_context: bool = False,
+) -> list[dict]:
     """Name speakers without changing provider roles or storing internal reasoning."""
+    def content(message):
+        original = message.get("_original_content", message.get("content", ""))
+        if include_group_context and message.get("_group_context"):
+            return f"{message['_group_context']}\n{original}"
+        return original
+
     return [
         {
             **{k: v for k, v in message.items() if not k.startswith("_")},
-            "content": message.get("_original_content", message.get("content", "")),
+            "content": content(message),
             "speaker": message.get("_speaker")
             or (
                 assistant_name
@@ -135,6 +143,39 @@ def trim_split(groups: list[list[dict]], size, max_turns: int, budget: int, extr
         else:
             end = mid
     return split
+
+
+async def summarize_text(llm, cfg, system, material, limit, *, cache=None, save_chunks=None):
+    settings = cfg.model_copy(deep=True)
+    candidates = dict.fromkeys([cfg.context.compression_model, *cfg.routes.get("light", [])])
+
+    async def summarize(content):
+        for model_id in filter(None, candidates):
+            settings.routes["light"] = [model_id]
+            for _ in range(2):
+                try:
+                    reply = await llm.complete(
+                        "light", system, [{"role": "user", "content": content}], [], settings=settings,
+                    )
+                except PublicError:
+                    break
+                if reply.text.strip() and not reply.calls:
+                    return truncate_to_tokens(reply.text.strip(), limit)
+        raise PublicError("agent.context.compressFailed")
+
+    if cache is None:
+        cache = {}
+    while count_text_tokens(material) > 6000:
+        chunks = []
+        for chunk in split_text_chunks(material, 6000):
+            digest = fingerprint([system, limit, chunk])
+            if digest not in cache:
+                cache[digest] = await summarize(chunk)
+                if save_chunks:
+                    await save_chunks()
+            chunks.append(cache[digest])
+        material = "\n".join(chunks)
+    return await summarize(material)
 
 
 class ContextManager:
@@ -263,56 +304,25 @@ class ContextManager:
                             [m for group in groups[:split] for m in group],
                             cfg.assistant_name,
                             cfg.owner_name if owner else prompt_text("CONTEXT_ROLE_USER"),
+                            include_group_context=True,
                         ),
                         cfg.context.compression_tool_chars,
                     )
                     material = canonical({"previous_summary": summary, "messages": records})
-                    settings = cfg.model_copy(deep=True)
-                    candidates = list(
-                        dict.fromkeys([cfg.context.compression_model, *cfg.routes.get("light", [])])
+                    system = prompt_text(
+                        "CONTEXT_COMPRESS", assistant_name=cfg.assistant_name,
+                        value=cfg.owner_name if owner else prompt_text("CONTEXT_ROLE_USER"),
                     )
-                    system = (
-                        prompt_text("CONTEXT_COMPRESS", assistant_name=cfg.assistant_name, value=cfg.owner_name if owner else prompt_text("CONTEXT_ROLE_USER"))
-                    )
-
-                    async def summarize(content):
-                        for model_id in filter(None, candidates):
-                            settings.routes["light"] = [model_id]
-                            for _ in range(2):
-                                try:
-                                    reply = await self.llm.complete(
-                                        "light",
-                                        system,
-                                        [{"role": "user", "content": content}],
-                                        [],
-                                        settings=settings,
-                                    )
-                                except PublicError:
-                                    # Transport retries have already run inside the provider.
-                                    break
-                                if reply.text.strip() and not reply.calls:
-                                    return truncate_to_tokens(reply.text.strip(), summary_limit)
-                        raise PublicError("agent.context.compressFailed")
-
                     cache = state.setdefault("chunks", {})
+
+                    async def save_chunks():
+                        await self.store.put("context_state", key, {**state, "epoch_seq": epoch_seq})
+
                     try:
-                        while count_text_tokens(material) > 6000:
-                            chunks = []
-                            for chunk in split_text_chunks(material, 6000):
-                                digest = fingerprint([system, summary_limit, chunk])
-                                if digest not in cache:
-                                    cache[digest] = await summarize(chunk)
-                                    await self.store.put(
-                                        "context_state",
-                                        key,
-                                        {
-                                            **state,
-                                            "epoch_seq": epoch_seq,
-                                        },
-                                    )
-                                chunks.append(cache[digest])
-                            material = "\n".join(chunks)
-                        summary = await summarize(material)
+                        summary = await summarize_text(
+                            self.llm, cfg, system, material, summary_limit,
+                            cache=cache, save_chunks=save_chunks,
+                        )
                     except PublicError:
                         if cfg.context.compression_failure == "error":
                             raise

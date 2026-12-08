@@ -1110,6 +1110,20 @@ export const GROUP_CONTEXT_FIELDS: FieldSpec[] = [
     help: "fields:groupContext.inject_chars.help",
   },
   {
+    key: "summarize_gap",
+    label: "fields:groupContext.summarize_gap.label",
+    kind: "boolean",
+    help: "fields:groupContext.summarize_gap.help",
+  },
+  {
+    key: "summary_max_tokens",
+    label: "fields:groupContext.summary_max_tokens.label",
+    kind: "number",
+    min: 100,
+    max: 2000,
+    help: "fields:groupContext.summary_max_tokens.help",
+  },
+  {
     key: "query_tool",
     label: "fields:groupContext.query_tool.label",
     kind: "boolean",

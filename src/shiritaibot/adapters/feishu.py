@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 
 from shiritaibot.adapters.feishu_transport import FeishuInbound, FeishuSendError, FeishuTransport
 from shiritaibot.agent.commands import builtin_slash
@@ -214,7 +215,7 @@ class Feishu:
                 if self.transport else t("markers.forward", id=message.message_id)
             )
         if group and cfg.feishu_group_context:
-            await self.store.record_group(
+            seq = await self.store.record_group(
                 session,
                 event_id,
                 message.sender_id,
@@ -223,6 +224,7 @@ class Feishu:
                 bool(prefix or mentioned_command),
                 memory_profile=ctx.memory_profile,
             )
+            ctx = replace(ctx, group_input_seqs=(seq,))
         if prefix:
             text = text[len(prefix) :].lstrip(" ，,：:！!、\t\n") or prefix  # i18n: ok (separators in either language)
         settings = self.settings.value

@@ -75,6 +75,7 @@
   "context": {
     "log": {
       "source": "Context",
+      "groupSummaryFailed": "Could not summarize earlier group messages. Continuing with recent messages.",
       "compressFailed": "Context compression failed; dropping old turns according to the policy",
       "compressed_one": "Context compressed: {count} old turn merged into a {chars}-character summary",
       "compressed_other": "Context compressed: {count} old turns merged into a {chars}-character summary"

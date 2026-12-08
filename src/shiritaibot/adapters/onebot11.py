@@ -614,8 +614,9 @@ class AdapterHub:
                 attachments.append(t("markers.attachment"))
         summary = "\n".join(filter(None, [text, *attachments]))
         speaker = incoming.name or user
+        group_seq = 0
         if group and settings.group_context.enabled and summary:
-            await self.store.record_group(
+            group_seq = await self.store.record_group(
                 session, dedup, user, speaker, summary, wake, memory_profile=profile
             )
         if not summary:
@@ -626,6 +627,7 @@ class AdapterHub:
             session, user, "agent" if owner else "chat", owner=owner, group=group,
             memory_profile=profile, reply_anchor=anchor, actor_name=incoming.name,
             group_wake=flow.wake(session) if flow and wake else "",
+            group_input_seqs=(group_seq,) if group_seq else (),
         )
         if rest != text and (
             rest.startswith("/")
@@ -852,12 +854,13 @@ class AdapterHub:
                 references[index] = t("markers.imageRef", ref=ref)
             return references[index]
 
+        group_seq = 0
         if group and settings.group_context.enabled:
             references.update(await expand_forwards(bot, parts))
             for index, part in enumerate(parts):
                 if part.get("type") == "image":
                     await image_reference(index, part.get("data", {}))
-            await self.store.record_group(
+            group_seq = await self.store.record_group(
                 session,
                 message_id,
                 user,
@@ -996,6 +999,7 @@ class AdapterHub:
                     owner,
                     group,
                     group_wake=wake,
+                    group_input_seqs=(group_seq,) if group_seq else (),
                     actor_name=str(sender.get("card") or sender.get("nickname") or ""),
                 ),
                 text,

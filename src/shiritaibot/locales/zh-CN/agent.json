@@ -70,6 +70,7 @@
   "context": {
     "log": {
       "source": "上下文",
+      "groupSummaryFailed": "群聊间隔摘要生成失败，本轮继续使用最近的群消息。",
       "compressFailed": "上下文压缩失败，按丢弃策略推进旧轮次",
       "compressed_other": "上下文已压缩：{count} 轮旧对话合并为 {chars} 字摘要"
     },

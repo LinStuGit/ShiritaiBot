@@ -22,6 +22,7 @@ from shiritaibot.agent.context import (
 )
 from shiritaibot.agent.execution import TurnExecution, TurnLimit, TurnState
 from shiritaibot.agent.goals import GOAL_USAGE, Goals, remaining
+from shiritaibot.agent.group_context import GroupContextBlock, build_group_context
 from shiritaibot.agent.plan import attach_notes, plan_anchor, read_plan
 from shiritaibot.api.event import AgentResult, LLMRequest, LLMResponse, Turn
 from shiritaibot.config import is_feishu_session
@@ -40,7 +41,6 @@ from shiritaibot.core import (
 )
 from shiritaibot.core.errors import describe_error
 from shiritaibot.core.logs import Logger, brief, describe_session, get_logger
-from shiritaibot.core.text import clip_image_text
 from shiritaibot.i18n import Locale, Text, normalize, t, use_locale
 from shiritaibot.meme.inject import meme_prompt
 from shiritaibot.memory.judge import recall_question
@@ -316,7 +316,10 @@ class SessionActor:
 
     @staticmethod
     def _merge_batch(batch: list[tuple[Context, str]]) -> tuple[Context, str]:
-        return batch[-1][0], "\n".join(text for _, text in batch)
+        ctx = batch[-1][0]
+        if len(batch) > 1 and ctx.group:
+            ctx = replace(ctx, group_input_seqs=tuple(seq for item, _ in batch for seq in item.group_input_seqs))
+        return ctx, "\n".join(text for _, text in batch)
 
     def _discard_buffered(self, ctx: Context) -> None:
         if ctx.owner:
@@ -378,12 +381,15 @@ class SessionActor:
                 finally:
                     self.current = None
                 if self.steering:
-                    followup = "\n".join(item for _, item in self.steering)
+                    origin, followup = self._merge_batch(list(self.steering))
                     ids = tuple(
                         key for origin, _ in self.steering for key in origin.web_message_ids
                     )
                     self.steering.clear()
-                    self.ready.appendleft([(replace(ctx, web_message_ids=ids, goal_id=""), followup)])
+                    self.ready.appendleft([(
+                        replace(ctx, web_message_ids=ids, group_input_seqs=origin.group_input_seqs, goal_id=""),
+                        followup,
+                    )])
                     self.wake.set()
                 self._wake_web_queue()
         finally:
@@ -537,50 +543,11 @@ class AgentRuntime:
             await self.emotion.close()
 
     async def group_context(self, ctx: Context, cfg, tools: list[dict]) -> str:
-        settings = cfg.group_context
-        if (
-            not cfg.group_context_enabled(ctx.session)
-            or not ctx.session.startswith("group:")
-            or ctx.background
-        ):
-            return ""
-        rows = []
-        if settings.inject_messages:
-            rows = await self.store.group_messages(
-                ctx.session, settings.inject_messages + 1, memory_profile=ctx.memory_profile
-            )
-            # The triggering message is the user turn itself.
-            if not ctx.interject:
-                for index in range(len(rows) - 1, -1, -1):
-                    if rows[index]["sender"] == ctx.actor and rows[index]["triggered"]:
-                        rows.pop(index)
-                        break
-            rows = rows[-settings.inject_messages :]
-        zone = ZoneInfo(cfg.proactive.timezone)
-        # One long message must not crowd out the rest of the recent conversation.
-        cap = min(500, settings.inject_chars // 2)
-        lines, used = [], 0
-        for row in reversed(rows):
-            stamp = datetime.fromtimestamp(row["created"], zone).strftime("%m-%d %H:%M")
-            text = clip_image_text(row["text"], cap)
-            line = f"[{stamp}] {row['name']}({row['sender']}): {text}"
-            if used + len(line) > settings.inject_chars:
-                break
-            lines.append(line)
-            used += len(line) + 1
-        lines.reverse()
-        can_query = any(t["function"]["name"] == "group_context_query" for t in tools)
-        if not lines and not can_query:
-            return ""
-        block = (
-            prompt_text("GROUP_CONTEXT_HEAD")
+        block = await build_group_context(
+            self.store, self.llm, ctx, cfg, snapshot=True,
+            can_query=any(t["function"]["name"] == "group_context_query" for t in tools),
         )
-        block += "\n".join(lines) if lines else prompt_text("GROUP_CONTEXT_EMPTY")
-        if can_query:
-            block += (
-                prompt_text("GROUP_CONTEXT_QUERY_HINT")
-            )
-        return block + "\n</group_context>\n"
+        return block.rendered
 
     async def history_hint(
         self, ctx: Context, cfg, text: str, recall: float | None, shown: dict[str, str],
@@ -746,9 +713,9 @@ class AgentRuntime:
         proactive = execution_session.startswith(PREPARE_SESSION)
         outstanding: dict[str, None] = {}
 
-        async def archive_message(message):
+        async def archive_message(message, **kwargs):
             seq = await self.store.append(
-                execution_session, ctx.turn, message, memory_profile=ctx.memory_profile
+                execution_session, ctx.turn, message, memory_profile=ctx.memory_profile, **kwargs
             )
             if isinstance(seq, int):
                 message["_seq"] = seq
@@ -762,10 +729,10 @@ class AgentRuntime:
                 })
                 outstanding.pop(call_id, None)
 
-        async def append(message):
+        async def append(message, **kwargs):
             if message["role"] != "tool":
                 await repair_checkpoint()
-            await archive_message(message)
+            await archive_message(message, **kwargs)
             if message["role"] == "tool":
                 outstanding.pop(message["tool_call_id"], None)
             else:
@@ -822,10 +789,12 @@ class AgentRuntime:
         if ctx.group and not proactive and cfg.group_context.identify_sender:
             if ctx.owner:
                 name = cfg.owner_name
-            else:
+            elif cfg.group_context_enabled(ctx.session):
                 name = await self.store.group_sender_name(
                     ctx.session, ctx.actor, memory_profile=ctx.memory_profile
                 )
+            else:
+                name = ctx.actor_name
             prefix = prompt_text("SPEAKER_TAG", value=name or ctx.actor, actor=ctx.actor)
             text = prefix + text
         body = {
@@ -1002,6 +971,19 @@ class AgentRuntime:
                 prepare_error = None
                 mood = emotion_block
                 clock = local_clock(zone)
+                group_block = GroupContextBlock()
+                group_bundle = None
+                if ctx.group and not ctx.background and cfg.group_context_enabled(ctx.session):
+                    can_query = False
+                    if not ctx.interject:
+                        group_bundle = ToolBundle.for_turn(self.registry, ctx, cfg.context)
+                        can_query = cfg.group_context.query_tool and (
+                            "group_context_query" in group_bundle.deferred_names
+                            or any(s["function"]["name"] == "group_context_query" for s in group_bundle.specs)
+                        )
+                    group_block = await build_group_context(
+                        self.store, self.llm, ctx, cfg, can_query=can_query, snapshot=ctx.interject,
+                    )
                 while True:
                     summaries = recent
                     emotion_block = mood
@@ -1060,7 +1042,8 @@ class AgentRuntime:
                         **({"_goal_continuation": True} if attempt and attempt.synthetic else {}),
                         "_speaker": cfg.owner_name if ctx.owner else name or ctx.actor_name or ctx.actor,
                         "_original_content": text,
-                        "content": text
+                        **({"_group_context": group_block.compact_text} if group_block.compact_text else {}),
+                        "content": group_block.rendered + text
                         + f"\n<context local_time='{clock}' timezone='{cfg.proactive.timezone}'>\n"
                         + "\n".join(block for block in blocks if block)
                         + "\n</context>",
@@ -1085,7 +1068,10 @@ class AgentRuntime:
                     user["_client_ids"] = list(ctx.web_message_ids)
                 # Interject turns carry a synthetic observation, not something anyone said.
                 if not ctx.interject:
-                    await append(user)
+                    if group_block.cursor_seq:
+                        await append(user, group_cursor=(group_block.cursor_seq, group_block.epoch_seq))
+                    else:
+                        await append(user)
                 if prepare_error is not None:
                     raise prepare_error
                 if delivery is not None and recall is not None and not ctx.interject:
@@ -1175,7 +1161,7 @@ class AgentRuntime:
                         system += cfg.work_prompt_block(locale=locale)
                     system += session_hints
                     if not ctx.interject:
-                        bundle = ToolBundle.for_turn(self.registry, ctx, cfg.context)
+                        bundle = group_bundle or ToolBundle.for_turn(self.registry, ctx, cfg.context)
                     tools = bundle.specs
                     # Proactive turns report their conclusion through an internal tool.
                     if proactive:
@@ -1186,9 +1172,6 @@ class AgentRuntime:
                         execution.skill_prompt = skill_prompt
                     if actor is not None:
                         system += bundle.catalog_prompt
-                    # Group chat is supplied per turn and never archived into the session history.
-                    ambient = await self.group_context(ctx, cfg, tools)
-                    current = {**user, "content": ambient + user["content"]} if ambient else user
                     offered_tools = [] if actor is None else tools
                     work_window = await execution.history_budget(route, system, offered_tools)
                     if actor is None or ctx.routine_event:
@@ -1205,7 +1188,7 @@ class AgentRuntime:
                     else:
                         try:
                             previous = await execution.work(
-                                context.prepare, ctx.session, cfg, current,
+                                context.prepare, ctx.session, cfg, user,
                                 owner=ctx.owner, current_turn=ctx.turn, memory_profile=ctx.memory_profile,
                                 history_budget=work_window,
                             )
@@ -1215,7 +1198,7 @@ class AgentRuntime:
                             raise
                         history = repair_history(previous, None)
                     current_start = len(history)
-                    history.extend([current, *steering])
+                    history.extend([user, *steering])
                 nudged = False
                 last_plan = None
                 last_plan_step = 0

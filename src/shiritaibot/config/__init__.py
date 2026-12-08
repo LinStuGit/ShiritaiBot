@@ -641,9 +641,11 @@ class HeartflowConfig(Model):
 
 class GroupContextConfig(Model):
     enabled: bool = False
-    # 0 disables injection; the Bot can still query when the tool is enabled.
+    # 0 disables verbatim messages; gap summaries and queries are independent.
     inject_messages: int = Field(default=20, ge=0, le=200)
     inject_chars: int = Field(default=4000, ge=200, le=100000)
+    summarize_gap: bool = True
+    summary_max_tokens: int = Field(default=400, ge=100, le=2000)
     query_tool: bool = True
     # Prepend the speaker's identity to the triggering group message even when history
     # injection is off; without it the model cannot tell which member is talking now.

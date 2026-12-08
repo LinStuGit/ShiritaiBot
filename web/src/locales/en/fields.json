@@ -613,6 +613,14 @@
       "label": "Character budget",
       "help": "The most characters of group history added. The newest messages are kept first, and this counts toward the context character limit."
     },
+    "summarize_gap": {
+      "label": "Summarize earlier group messages",
+      "help": "Summarize the older messages between wake-ups when the message count or character budget is exceeded."
+    },
+    "summary_max_tokens": {
+      "label": "Group summary token limit",
+      "help": "Maximum number of tokens to keep in each group summary."
+    },
     "query_tool": {
       "label": "Provide the group_context_query tool",
       "help": "Let the bot search the group's history by keyword or page back through it, and remind it in the prompt to do so when needed. Tool permissions still apply."
