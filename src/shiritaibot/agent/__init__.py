@@ -233,6 +233,11 @@ class SessionActor:
         if text.strip().casefold() in {"/stop", "/cancel", "停", "取消", "stop", "cancel"}:  # i18n: ok
             if self.current and self.context and (ctx.owner or ctx.actor == self.context.actor):
                 loop_logger(ctx).log(Text("agent.log.cancelled", actor=ctx.actor))
+                perms = self.runtime.registry.permissions
+                if self.context.turn:
+                    perms.revoke_scope_leases("turn", self.context.turn)
+                if self.context.goal_id:
+                    perms.revoke_scope_leases("goal", self.context.goal_id)
                 self.current.cancel()
                 self.steering.clear()
             self._discard_buffered(ctx)

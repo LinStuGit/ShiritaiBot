@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 WINDOW = 2.0
 REASON_BUDGET = 2.0
 QUICK_SECONDS = 300
+GOAL_LEASE_SECONDS = 900
 PAGE_SIZE = 5
 RISK_LABELS = {level: f"approvals.risk.{level}" for level in ("safe", "normal", "sensitive", "dangerous")}
 RISK_ORDER = {"dangerous": 0, "sensitive": 1, "normal": 2, "safe": 3}
@@ -361,10 +362,17 @@ class _ChatMenu:
     ) -> bool:
         if number in {3, 4} and not self._can_grant(req):
             return False
+        prefix, label = self._rule_grant_target(req)
         if number == 4:
             try:
                 text = await self.permissions.grant_permanent(
-                    req.ctx.session, req.tool.name, req.tool.risk, req.reason, menu_target=self.target
+                    req.ctx.session,
+                    req.tool.name,
+                    req.tool.risk,
+                    req.reason,
+                    menu_target=self.target,
+                    action_prefix=prefix,
+                    label=label,
                 )
             except PublicError:
                 return False
@@ -372,13 +380,30 @@ class _ChatMenu:
             await self._refresh_locked()
             return True
         if number == 3:
+            is_goal = bool(prefix and req.ctx.goal_id)
+            scope_kind = "goal" if is_goal else "session"
+            scope_id = req.ctx.goal_id if is_goal else req.ctx.session
+            ttl = GOAL_LEASE_SECONDS if is_goal else QUICK_SECONDS
             try:
                 await self.permissions.grant_quick(
-                    req.ctx.session, req.tool.name, menu_target=self.target
+                    req.ctx.session,
+                    req.tool.name,
+                    menu_target=self.target,
+                    action_prefix=prefix,
+                    scope_kind=scope_kind,
+                    scope_id=scope_id,
+                    ttl=ttl,
+                    label=label,
                 )
             except PublicError:
                 return False
-            await self._send(t("approvals.menu.quickGranted", name=req.tool.name))
+            if is_goal:
+                msg = t("approvals.menu.quickRuleGoalGranted", label=label)
+            elif prefix:
+                msg = t("approvals.menu.quickRuleGranted", label=label)
+            else:
+                msg = t("approvals.menu.quickGranted", name=req.tool.name)
+            await self._send(msg)
             await self._refresh_locked()
             return True
         if number not in {1, 2}:
@@ -654,6 +679,19 @@ class _ChatMenu:
             and command_touches_sensitive(str(req.args.get("command", "")))
         )
 
+    @staticmethod
+    def _rule_grant_target(req: Request) -> tuple[str, str]:
+        """当调用具备安全规则授权资格时，返回 (action_prefix, 展示名称)。"""
+        info = req.assessment
+        if info is None or not info.safe_for_rule_grant or not info.action_key:
+            return "", ""
+        key = info.action_key
+        if key.startswith("shell:"):
+            label = key.removeprefix("shell:").replace(":", " ").strip()
+        else:
+            label = key
+        return key, label or req.tool.name
+
     def _single_text(self, req: Request) -> str:
         lines = [
             t("approvals.menu.needsConfirm", name=req.tool.name),
@@ -664,9 +702,19 @@ class _ChatMenu:
             t("approvals.menu.option.deny"),
         ]
         if self._can_grant(req):
-            lines.append(t("approvals.menu.option.quick", name=req.tool.name))
+            prefix, label = self._rule_grant_target(req)
             warning = t("approvals.menu.option.dangerous") if req.tool.risk in {"sensitive", "dangerous"} else ""
-            lines.append(t("approvals.menu.option.always", name=req.tool.name, warning=warning))
+            if prefix:
+                opt_quick = (
+                    t("approvals.menu.option.quickRuleGoal", label=label)
+                    if req.ctx.goal_id
+                    else t("approvals.menu.option.quickRule", label=label)
+                )
+                lines.append(opt_quick)
+                lines.append(t("approvals.menu.option.alwaysRule", label=label, warning=warning))
+            else:
+                lines.append(t("approvals.menu.option.quick", name=req.tool.name))
+                lines.append(t("approvals.menu.option.always", name=req.tool.name, warning=warning))
         elif req.ctx.require_manual_approval:
             lines.append(t("approvals.menu.option.perCall"))
         elif self.permissions.caps(req.ctx.session).can_grant_permanent:

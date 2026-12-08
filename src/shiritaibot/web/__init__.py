@@ -123,6 +123,11 @@ class ApprovalInput(Model):
     feedback: str = Field(default="", max_length=500)
 
 
+class GrantRevokeInput(Model):
+    key: str = Field(min_length=1, max_length=120)
+    session: str = Field(default="", max_length=200)
+
+
 class ModelTestInput(Model):
     provider: ProviderConfig
     model: ModelConfig
@@ -955,6 +960,23 @@ def create_app(
     async def approval(key: str, body: ApprovalInput):
         await runtime.permissions.resolve(key, body.allow, feedback=body.feedback)
         return {"ok": True}
+
+    def web_owner_context() -> Context:
+        """已鉴权的 WebUI 请求按主人私聊身份审阅授权与租约。"""
+        return Context("web:owner", "owner", "agent", owner=True)
+
+    @api.get("/api/grants", dependencies=protected)
+    async def grants():
+        ctx = web_owner_context()
+        return {
+            "grants": await runtime.permissions.grant_rows(ctx),
+            "leases": runtime.permissions.active_leases(ctx),
+        }
+
+    @api.post("/api/grants/revoke", dependencies=protected)
+    async def grant_revoke(body: GrantRevokeInput):
+        message = await runtime.permissions.revoke_grant(web_owner_context(), body.key, body.session)
+        return {"ok": True, "message": message}
 
     # Read-only: the Agent maintains memory through tools (DESIGN.md §1.1).
     @api.get("/api/memory/profiles", dependencies=protected)

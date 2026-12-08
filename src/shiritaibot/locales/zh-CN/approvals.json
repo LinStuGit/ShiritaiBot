@@ -45,7 +45,8 @@
   "revoke": {
     "memoryTitle": "审批撤销：{tool} 不再免问",
     "memoryBody": "主人撤销了 {tool} 的长期免问（{now:%Y-%m-%d}）",
-    "done": "已撤销 {target} 的 {tool} 免问授权，之后需要人工确认。"
+    "done": "已撤销 {target} 的 {tool} 免问授权，之后需要人工确认。",
+    "leaseDone": "已提前收回 {target} 的临时租约（{label}）。"
   },
   "scheduledManual": "本次定时执行需要人工审批，工具未执行",
   "autoFailed": "自动审批失败、超时或返回格式无效，未执行",
@@ -72,8 +73,11 @@
       "dangerous": "（⚠ 高危，慎重）",
       "perCall": "此子代理要求逐次审批",
       "quick": "3 五分钟内 {name} 都同意",
+      "quickRule": "3 五分钟内同类操作（{label}）都同意",
+      "quickRuleGoal": "3 本次目标内同类操作（{label}）都同意",
       "limited": "（本次命令涉及密钥文件或来自后台会话，只提供 1/2）",
-      "always": "4 以后 {name} 都同意，不再问{warning}"
+      "always": "4 以后 {name} 都同意，不再问{warning}",
+      "alwaysRule": "4 以后同类操作（{label}）都同意，不再问{warning}"
     },
     "batch": {
       "details": "3 看详情",
@@ -93,6 +97,8 @@
     "needsConfirm": "需要确认：{name}",
     "settledGroup": "{name}：已全部{verb} {count} 条",
     "quickGranted": "五分钟内 {name} 的审批将自动同意",
+    "quickRuleGranted": "五分钟内同类操作（{label}）将自动同意",
+    "quickRuleGoalGranted": "本次目标运行期间，同类操作（{label}）将自动同意（目标结束即收回）",
     "settled": "已{verb}：{name} {key}",
     "args": "参数：{brief}",
     "todo": "要做：{summary}",

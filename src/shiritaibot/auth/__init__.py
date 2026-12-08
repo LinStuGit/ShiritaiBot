@@ -15,8 +15,10 @@ from pydantic import Field, StrictBool
 
 from shiritaibot.auth.guards import command_touches_sensitive
 from shiritaibot.auth.menu import QUICK_SECONDS, ApprovalMenu
+from shiritaibot.auth.shell_safety import action_prefix_matches, scan_shell_command
 from shiritaibot.config import (
     ConfigRevisionConflict,
+    PolicyRule,
     SessionPolicy,
     ToolPolicy,
 )
@@ -25,6 +27,8 @@ from shiritaibot.core import (
     ApprovalDenied,
     ChannelApprovalCaps,
     Context,
+    GrantLease,
+    LeaseScope,
     Model,
     PermissionDecision,
     PermissionTrace,
@@ -56,6 +60,12 @@ DECISION_RANK: dict[PermissionDecision, int] = {
     "approve": 2,
     "deny": 3,
 }
+# Goal 级任务租约默认最长有效期（15 分钟）；Goal 结束/取消时提前回收。
+GOAL_LEASE_SECONDS = 900
+
+
+async def _noop_handler(_ctx: Context, _args: dict[str, Any]) -> None:
+    return None
 
 
 def _to_decision(perm: str) -> PermissionDecision:
@@ -182,6 +192,7 @@ class Permissions:
         self.tool_lookup: Callable[[str], Tool | None] | None = None
         self.menu = ApprovalMenu(self)
         self.quick: dict[tuple[str, str], float] = {}
+        self.leases: dict[str, GrantLease] = {}
         self.policy_lock = asyncio.Lock()
         # Identical auto-approved calls within a minute reuse the verdict instead of
         # paying for a second full review round-trip.
@@ -287,18 +298,78 @@ class Permissions:
         return tool.risk
 
     def assess_call(self, ctx: Context, tool: Tool, args: dict[str, Any]) -> ActionAssessment:
-        """执行工具的参数级纯函数评估，并对 shell 叠加兜底敏感命令守卫。"""
+        """执行工具的参数级纯函数评估，并对 shell 叠加兜底敏感命令守卫与词法扫描。"""
         assessment = tool.assess(ctx, args) if tool.assess else ActionAssessment()
-        if tool.name == "shell" and not assessment.sensitive_guard:
-            guard = command_touches_sensitive(str(args.get("command", "")))
-            if guard:
-                assessment = replace(assessment, sensitive_guard=guard)
+        if tool.name == "shell":
+            cmd = str(args.get("command", ""))
+            guard = assessment.sensitive_guard or command_touches_sensitive(cmd)
+            if tool.assess is None:
+                scan = scan_shell_command(cmd)
+                assessment = replace(
+                    assessment,
+                    action_key=assessment.action_key or scan.action_key,
+                    sensitive_guard=guard,
+                    safe_for_rule_grant=scan.safe_for_rule_grant and not guard,
+                )
+            elif guard != assessment.sensitive_guard or (guard and assessment.safe_for_rule_grant):
+                assessment = replace(
+                    assessment,
+                    sensitive_guard=guard,
+                    safe_for_rule_grant=assessment.safe_for_rule_grant and not guard,
+                )
         return assessment
 
+    def _rule_matches(
+        self, rule: PolicyRule, tool: Tool, assessment: ActionAssessment | None
+    ) -> bool:
+        """判断单条声明式规则是否命中当前工具及参数评估结果。"""
+        if rule.tool and not fnmatch.fnmatchcase(tool.name, rule.tool):
+            return False
+        if rule.category:
+            cat = tool.category
+            if cat != rule.category and not (
+                rule.category in {"mcp", "plugin"} and cat.startswith(rule.category + ":")
+            ):
+                return False
+        if rule.read_only is not None and tool.read_only != rule.read_only:
+            return False
+        if rule.action_prefix:
+            if assessment is None or not action_prefix_matches(
+                assessment.action_key, rule.action_prefix
+            ):
+                return False
+            # 对 shell 的放行/自动规则，必须已通过词法安全扫描（防 && / $() 绕过前缀规则）。
+            if rule.effect != "deny" and (
+                tool.name == "shell" or assessment.delegate_tool == "shell"
+            ):
+                if not assessment.safe_for_rule_grant:
+                    return False
+        return True
+
+    def _match_policy_rule(
+        self, profile: ToolPolicy, tool: Tool, assessment: ActionAssessment | None
+    ) -> PolicyRule | None:
+        """按“deny 规则恒优先，其余按声明顺序首条命中”匹配细粒度规则。"""
+        rules = getattr(profile, "rules", ())
+        for rule in rules:
+            if rule.effect == "deny" and self._rule_matches(rule, tool, assessment):
+                return rule
+        for rule in rules:
+            if rule.effect != "deny" and self._rule_matches(rule, tool, assessment):
+                return rule
+        return None
+
     def configured(
-        self, ctx: Context, tool: Tool, *, effective_risk: str | None = None
+        self,
+        ctx: Context,
+        tool: Tool,
+        *,
+        effective_risk: str | None = None,
+        assessment: ActionAssessment | None = None,
     ) -> str:
         profile = self.tool_policy(ctx)
+        if (matched_rule := self._match_policy_rule(profile, tool, assessment)) is not None:
+            return matched_rule.effect
         if tool.name in profile.tools:
             return profile.tools[tool.name]
         matched = self.category_override(profile, tool.category)
@@ -370,9 +441,17 @@ class Permissions:
         action_key = assessment.action_key if assessment else ""
         guard = assessment.sensitive_guard if assessment else ""
 
-        # L3：分层静态策略（单工具 > 分组 > 风险默认）
+        # L3：分层静态策略（rule > tool > category > risk）
         profile = self.tool_policy(ctx)
-        if tool.name in profile.tools:
+        rule_id = ""
+        if (matched_rule := self._match_policy_rule(profile, tool, assessment)) is not None:
+            perm, layer, rule_id, reason = (
+                matched_rule.effect,
+                "rule",
+                matched_rule.id,
+                f"rule:{matched_rule.id}",
+            )
+        elif tool.name in profile.tools:
             perm, layer, reason = profile.tools[tool.name], "tool", f"tool:{tool.name}"
         elif (cat := self.category_override(profile, tool.category)) is not None:
             perm, layer, reason = cat[1], "category", f"category:{cat[0]}"
@@ -392,11 +471,17 @@ class Permissions:
                 if RISK_RANK.get(d_trace.effective_risk, -1) > RISK_RANK.get(eff_risk, -1):
                     eff_risk = d_trace.effective_risk
                 if DECISION_RANK[d_decision] > DECISION_RANK[decision]:
-                    decision, layer, reason = d_decision, "delegate", f"delegate:{target.name}"
+                    decision, layer, rule_id, reason = (
+                        d_decision,
+                        "delegate",
+                        "",
+                        f"delegate:{target.name}",
+                    )
             elif self.tool_lookup is not None and not assessment.delegate_checked_by_handler:
-                decision, layer, reason = (
+                decision, layer, rule_id, reason = (
                     "deny",
                     "delegate",
+                    "",
                     f"delegate_missing:{assessment.delegate_tool}",
                 )
 
@@ -406,15 +491,21 @@ class Permissions:
                 assessment is not None and assessment.delegate_tool == "shell"
             ):
                 if decision in {"allow", "auto"}:
-                    decision, layer, reason = "approve", "guard", guard
+                    decision, layer, rule_id, reason = "approve", "guard", "", guard
             else:
-                decision, layer, reason = "deny", "guard", guard
+                decision, layer, rule_id, reason = "deny", "guard", "", guard
         if args is not None and ctx.require_manual_approval and decision in {"allow", "auto"}:
-            decision, layer, reason = "approve", "guard", "require_manual_approval"
+            decision, layer, rule_id, reason = (
+                "approve",
+                "guard",
+                "",
+                "require_manual_approval",
+            )
 
         return decision, PermissionTrace(
             decision=decision,
             layer=layer,
+            rule_id=rule_id,
             effective_risk=eff_risk,
             action_key=action_key,
             sensitive_guard=guard,
@@ -463,9 +554,35 @@ class Permissions:
                     for m in history
                 ],
             }
+            assessment = self.assess_call(ctx, tool, args)
             signature = fingerprint([body["hash"], ctx.turn, cfg.routes["approval"], request])
+            # 同一 turn 内对同一 action_key 的只读调用（且未命中敏感守卫），允许复用已有通过结论。
+            ro_signature = (
+                fingerprint(
+                    [
+                        "ro_turn",
+                        ctx.session,
+                        ctx.memory_profile,
+                        ctx.subagent_run,
+                        ctx.turn,
+                        tool.name,
+                        assessment.action_key,
+                        cfg.routes["approval"],
+                    ]
+                )
+                if tool.read_only
+                and ctx.turn
+                and assessment.action_key
+                and not assessment.sensitive_guard
+                else ""
+            )
+            now_mono = time.monotonic()
             cached = self.review_cache.get(signature)
-            if cached is not None and cached[0] > time.monotonic():
+            if (cached is None or cached[0] <= now_mono) and ro_signature:
+                ro_cached = self.review_cache.get(ro_signature)
+                if ro_cached is not None and ro_cached[0] > now_mono:
+                    cached = ro_cached
+            if cached is not None and cached[0] > now_mono:
                 body.update(
                     status="approved", reason=t("approvals.reuse", value=cached[1])
                 )
@@ -483,10 +600,11 @@ class Permissions:
                 # Only memoize while the call still falls under auto review; a policy
                 # change during the round-trip invalidates this verdict.
                 if review.allow and self.evaluate(ctx, tool, args)[0] == "auto":
-                    self.review_cache[signature] = (
-                        time.monotonic() + 60,
-                        brief(review.reason, 120),
-                    )
+                    ttl = time.monotonic() + 60
+                    memo = brief(review.reason, 120)
+                    self.review_cache[signature] = (ttl, memo)
+                    if ro_signature:
+                        self.review_cache[ro_signature] = (ttl, memo)
                     if len(self.review_cache) > 200:
                         self.review_cache = {
                             k: v for k, v in self.review_cache.items() if v[0] > time.monotonic()
@@ -578,13 +696,13 @@ class Permissions:
             log.log("approvals.log.secretFile", describe_session(ctx.session))
         if decision == "allow":
             return
+        if not trace.sensitive_guard and self.lease_granted(ctx, tool, args, assessment=assessment):
+            log.log(Text("approvals.log.quickGrant", name=tool.name), describe_session(ctx.session))
+            return
         if decision == "auto":
             await self.auto_review(ctx, tool, args)
             if self.evaluate(ctx, tool, args)[0] not in {"auto", "allow"}:
                 raise PublicError("approvals.changedDuring")
-            return
-        if not trace.sensitive_guard and self.quick_granted(ctx, tool, args):
-            log.log(Text("approvals.log.quickGrant", name=tool.name), describe_session(ctx.session))
             return
         if ctx.routine_event and not ctx.owner:
             raise PublicError("approvals.scheduledManual")
@@ -604,6 +722,7 @@ class Permissions:
             "reason": "",
             "batch": "",
             **({"subagent_run": ctx.subagent_run} if ctx.subagent_run else {}),
+            **({"goal_id": ctx.goal_id} if ctx.goal_id else {}),
             **({"require_manual_approval": True} if ctx.require_manual_approval else {}),
             **({"sensitive_guard": trace.sensitive_guard} if trace.sensitive_guard else {}),
         }
@@ -632,60 +751,327 @@ class Permissions:
             self.pending.pop(key, None)
             self._pending_scope.pop(key, None)
 
-    def quick_granted(self, ctx: Context, tool: Tool, args: dict) -> bool:
-        if ctx.background or ctx.require_manual_approval:
+    def _prune_leases(self) -> None:
+        now_mono = time.monotonic()
+        expired = [k for k, lease in self.leases.items() if lease.expires_at <= now_mono]
+        for k in expired:
+            self.leases.pop(k, None)
+
+    def _lease_matches_call(
+        self, lease: GrantLease, ctx: Context, tool: Tool, assessment: ActionAssessment
+    ) -> bool:
+        if lease.scope_kind == "session":
+            if lease.scope_id != ctx.session:
+                return False
+        elif lease.scope_kind == "turn":
+            if not ctx.turn or lease.scope_id != ctx.turn:
+                return False
+        elif lease.scope_kind == "goal":
+            if not ctx.goal_id or lease.scope_id != ctx.goal_id:
+                return False
+        else:
             return False
-        if tool.name == "shell" and command_touches_sensitive(str(args.get("command", ""))):
+        if not (lease.tool or lease.category or lease.action_prefix):
             return False
-        key = (ctx.session, tool.name)
-        if self.quick.get(key, 0) <= time.monotonic():
-            self.quick.pop(key, None)
+        if lease.tool and tool.name != lease.tool:
             return False
+        if lease.category:
+            cat = tool.category
+            if cat != lease.category and not (
+                lease.category in {"mcp", "plugin"} and cat.startswith(lease.category + ":")
+            ):
+                return False
+        if lease.action_prefix:
+            if not action_prefix_matches(assessment.action_key, lease.action_prefix):
+                return False
+            if tool.name == "shell" or assessment.delegate_tool == "shell":
+                if not assessment.safe_for_rule_grant:
+                    return False
         return True
 
-    async def grant_quick(self, session: str, tool: str, *, menu_target: str) -> None:
+    def lease_granted(
+        self,
+        ctx: Context,
+        tool: Tool,
+        args: dict,
+        *,
+        assessment: ActionAssessment | None = None,
+    ) -> GrantLease | None:
+        """检查当前调用是否命中未过期且安全的活跃租约（会话 / Turn / Goal 级）。"""
+        if ctx.background or ctx.require_manual_approval:
+            return None
+        info = assessment or self.assess_call(ctx, tool, args)
+        if info.sensitive_guard or (
+            tool.name == "shell" and command_touches_sensitive(str(args.get("command", "")))
+        ):
+            return None
+        self._prune_leases()
+        for lease in self.leases.values():
+            if self._lease_matches_call(lease, ctx, tool, info):
+                return lease
+        # 兼容直接写入 self.quick 的既有单测调用。
+        key = (ctx.session, tool.name)
+        expires = self.quick.get(key, 0)
+        if expires > time.monotonic():
+            return GrantLease(
+                id=f"quick:{tool.name}",
+                scope_kind="session",
+                scope_id=ctx.session,
+                session=ctx.session,
+                tool=tool.name,
+                expires_at=expires,
+            )
+        self.quick.pop(key, None)
+        return None
+
+    def quick_granted(self, ctx: Context, tool: Tool, args: dict) -> bool:
+        return self.lease_granted(ctx, tool, args) is not None
+
+    def grant_lease(
+        self,
+        *,
+        scope_kind: LeaseScope,
+        scope_id: str,
+        session: str,
+        tool: str = "",
+        category: str = "",
+        action_prefix: str = "",
+        ttl: float = QUICK_SECONDS,
+        granted_by: str = "",
+        label: str = "",
+    ) -> GrantLease:
+        """创建或刷新一条内存态临时权限租约（同类范围自动去重续期）。"""
+        self._prune_leases()
+        expires_at = time.monotonic() + ttl
+        for existing in self.leases.values():
+            if (
+                existing.scope_kind == scope_kind
+                and existing.scope_id == scope_id
+                and existing.tool == tool
+                and existing.category == category
+                and existing.action_prefix == action_prefix
+            ):
+                updated = GrantLease(
+                    id=existing.id,
+                    scope_kind=scope_kind,
+                    scope_id=scope_id,
+                    session=session,
+                    tool=tool,
+                    category=category,
+                    action_prefix=action_prefix,
+                    expires_at=expires_at,
+                    granted_by=granted_by or existing.granted_by,
+                    label=label or existing.label,
+                )
+                self.leases[existing.id] = updated
+                return updated
+        lease_id = f"lease:{uid()[:8]}"
+        lease = GrantLease(
+            id=lease_id,
+            scope_kind=scope_kind,
+            scope_id=scope_id,
+            session=session,
+            tool=tool,
+            category=category,
+            action_prefix=action_prefix,
+            expires_at=expires_at,
+            granted_by=granted_by,
+            label=label,
+        )
+        self.leases[lease_id] = lease
+        return lease
+
+    def active_leases(self, approver: Context | None = None) -> list[dict]:
+        """返回当前未过期的活跃租约列表（供 /grants 与 WebUI 展示和撤销）。"""
+        self._prune_leases()
+        now_mono = time.monotonic()
+        items: list[dict] = []
+        for lease in self.leases.values():
+            if approver is not None and lease.session and not self.can_review(lease.session, approver):
+                continue
+            items.append(
+                {
+                    "id": lease.id,
+                    "scope": lease.session,
+                    "scope_kind": lease.scope_kind,
+                    "scope_id": lease.scope_id,
+                    "tool": lease.tool,
+                    "category": lease.category,
+                    "action_prefix": lease.action_prefix,
+                    "label": lease.label or lease.action_prefix or lease.tool or lease.category,
+                    "remaining_seconds": max(1, round(lease.expires_at - now_mono)),
+                    "granted_by": lease.granted_by,
+                }
+            )
+        return items
+
+    def revoke_lease(self, ctx: Context, lease_id: str) -> GrantLease | None:
+        """按 ID 撤销活跃租约并校验审阅权限。"""
+        self._prune_leases()
+        lease = self.leases.get(lease_id)
+        if lease is None:
+            return None
+        if lease.session and not self.can_review(lease.session, ctx):
+            raise PublicError("approvals.sessionInvalid")
+        self.leases.pop(lease_id, None)
+        if lease.scope_kind == "session" and lease.tool and not lease.action_prefix:
+            self.quick.pop((lease.session or lease.scope_id, lease.tool), None)
+        return lease
+
+    def revoke_scope_leases(self, scope_kind: LeaseScope, scope_id: str) -> int:
+        """撤销指定作用域（如结束的 Goal 或取消的 Turn）的全部临时租约。"""
+        if not scope_id:
+            return 0
+        matched = [
+            lease_id
+            for lease_id, lease in self.leases.items()
+            if lease.scope_kind == scope_kind and lease.scope_id == scope_id
+        ]
+        for lease_id in matched:
+            lease = self.leases.pop(lease_id, None)
+            if (
+                lease is not None
+                and lease.scope_kind == "session"
+                and lease.tool
+                and not lease.action_prefix
+            ):
+                self.quick.pop((lease.session or lease.scope_id, lease.tool), None)
+        return len(matched)
+
+    def _row_matches_action_prefix(self, row: dict, tool_name: str, action_prefix: str) -> bool:
+        """校验待审批记录是否匹配细粒度前缀且通过安全扫描。"""
+        args = row.get("args") or {}
+        tool_obj = self.tool_lookup(tool_name) if self.tool_lookup else None
+        probe_tool = tool_obj or Tool(tool_name, tool_name, {}, _noop_handler, risk="dangerous")
+        info = self.assess_call(Context(row.get("scope", ""), "owner", "agent", owner=True), probe_tool, args)
+        if info.sensitive_guard:
+            return False
+        if tool_name == "shell" and not info.safe_for_rule_grant:
+            return False
+        return action_prefix_matches(info.action_key, action_prefix)
+
+    async def grant_quick(
+        self,
+        session: str,
+        tool: str,
+        *,
+        menu_target: str,
+        action_prefix: str = "",
+        scope_kind: LeaseScope = "session",
+        scope_id: str = "",
+        ttl: float = QUICK_SECONDS,
+        label: str = "",
+    ) -> GrantLease:
         async with self.config.lock:
             if not self.approval_target_current(menu_target):
                 raise PublicError("approvals.menuExpired")
-            self.quick[(session, tool)] = time.monotonic() + QUICK_SECONDS
+            target_scope_id = scope_id or session
+            lease = self.grant_lease(
+                scope_kind=scope_kind,
+                scope_id=target_scope_id,
+                session=session,
+                tool=tool,
+                action_prefix=action_prefix,
+                ttl=ttl,
+                granted_by=menu_target,
+                label=label,
+            )
+            if scope_kind == "session" and not action_prefix:
+                self.quick[(session, tool)] = lease.expires_at
         for row in await self.store.list("approval", scope=session):
             if row.get("status") != "pending" or row.get("tool") != tool:
                 continue
             if row.get("require_manual_approval") or row.get("sensitive_guard"):
                 continue
+            if scope_kind == "goal" and row.get("goal_id") != target_scope_id:
+                continue
             command = str((row.get("args") or {}).get("command", ""))
             if tool == "shell" and command_touches_sensitive(command):
+                continue
+            if action_prefix and not self._row_matches_action_prefix(row, tool, action_prefix):
                 continue
             try:
                 await self.resolve(row["id"], True)
             except PublicError:
                 continue
+        return lease
+
+    @staticmethod
+    def _rule_id_for(tool: str, action_prefix: str) -> str:
+        raw = f"grant:{action_prefix or tool}"
+        cleaned = re.sub(r"[^A-Za-z0-9:_-]+", "_", raw)[:64]
+        return cleaned or f"grant:{uid()[:8]}"
 
     async def grant_permanent(
-        self, session: str, tool: str, risk: str, reason: str, *, menu_target: str
+        self,
+        session: str,
+        tool: str,
+        risk: str,
+        reason: str,
+        *,
+        menu_target: str,
+        action_prefix: str = "",
+        label: str = "",
     ) -> str:
         owner_id = self.config.value.approval_target_owner(menu_target)
         ctx = Context(session, "owner", "agent", owner=True)
         approver = Context(menu_target, owner_id, "agent", owner=True)
+        rule_id = self._rule_id_for(tool, action_prefix) if action_prefix else ""
+        display = label or action_prefix or tool
 
         def grant(profile: SessionPolicy) -> SessionPolicy:
             if not self.approval_target_current(menu_target):
                 raise PublicError("approvals.menuExpired")
             updated = profile.model_copy(deep=True)
-            updated.tools[tool] = "allow"
+            if action_prefix:
+                updated.rules = [r for r in updated.rules if r.id != rule_id]
+                while len(updated.rules) >= 100:
+                    # 超出规则上限时仅淘汰最旧的非 deny 授权规则，绝不静默删掉用户设置的 deny 规则
+                    evict = next(
+                        (
+                            idx
+                            for idx in range(len(updated.rules) - 1, -1, -1)
+                            if updated.rules[idx].id.startswith("grant:")
+                            and updated.rules[idx].effect != "deny"
+                        ),
+                        None,
+                    )
+                    if evict is None:
+                        raise PublicError("approvals.policyDenied")
+                    updated.rules.pop(evict)
+                updated.rules.insert(
+                    0,
+                    PolicyRule(
+                        id=rule_id,
+                        effect="allow",
+                        tool=tool,
+                        action_prefix=action_prefix,
+                        note=brief(display or reason, 120),
+                    ),
+                )
+            else:
+                updated.tools[tool] = "allow"
             return updated
 
         await self.set_session(ctx, grant, approver=approver)
+        grant_key = rule_id or tool
         await self.store.put(
             "approval_grant",
-            f"{session}|{tool}",
-            {"tool": tool, "risk": risk, "reason": reason, "created": now().timestamp()},
+            f"{session}|{grant_key}",
+            {
+                "tool": tool,
+                **({"rule_id": rule_id, "action_prefix": action_prefix} if action_prefix else {}),
+                **({"label": label} if label else {}),
+                "risk": risk,
+                "reason": reason,
+                "created": now().timestamp(),
+            },
             session,
         )
         saved = await self.remember(
             session,
-            t("approvals.grant.memoryTitle", tool=tool),
-            t("approvals.grant.memoryBody", session=session, tool=tool, now=now()),
+            t("approvals.grant.memoryTitle", tool=display),
+            t("approvals.grant.memoryBody", session=session, tool=display, now=now()),
         )
         for row in await self.store.list("approval", scope=session):
             if row.get("status") != "pending" or row.get("tool") != tool:
@@ -694,47 +1080,97 @@ class Permissions:
                 continue
             command = str((row.get("args") or {}).get("command", ""))
             if tool == "shell" and command_touches_sensitive(command):
+                continue
+            if action_prefix and not self._row_matches_action_prefix(row, tool, action_prefix):
                 continue
             try:
                 await self.resolve(row["id"], True)
             except PublicError:
                 continue
         tail = t("approvals.grant.remembered") if saved else t("approvals.grant.notRemembered")
-        return t("approvals.grant.done", tool=tool, tail=tail)
+        return t("approvals.grant.done", tool=display, tail=tail)
 
     async def grant_rows(self, approver: Context) -> list[dict]:
         scope = approver.session if not self.caps(approver.session).cross_session_review else None
-        return [
-            row
-            for row in await self.store.list("approval_grant", scope=scope)
-            if self.can_review(row["scope"], approver)
-        ]
+        rule_ids_by_scope: dict[str, set[str]] = {}
+        rows: list[dict] = []
+        for row in await self.store.list("approval_grant", scope=scope):
+            row_scope = row["scope"]
+            if not self.can_review(row_scope, approver):
+                continue
+            rule_id = str(row.get("rule_id") or "")
+            if rule_id:
+                rule_ids = rule_ids_by_scope.get(row_scope)
+                if rule_ids is None:
+                    policy = self.session_policy(Context(row_scope, "owner", "agent", owner=True))
+                    rule_ids = {r.id for r in policy.rules}
+                    rule_ids_by_scope[row_scope] = rule_ids
+                if rule_id not in rule_ids:
+                    # 规则已在 WebUI 或预设重置中删除，过滤陈旧授权记录
+                    continue
+            rows.append(row)
+        return rows
 
     async def revoke_grant(self, ctx: Context, tool: str, session: str = "") -> str:
+        if tool.startswith("lease:") or tool in self.leases:
+            lease = self.revoke_lease(ctx, tool)
+            if lease is None:
+                raise PublicError("approvals.noGrant", target=session or ctx.session, tool=tool)
+            display = lease.label or lease.action_prefix or lease.tool or lease.category
+            return t(
+                "approvals.revoke.leaseDone",
+                target=lease.session or lease.scope_id,
+                label=display,
+            )
         target = session or ctx.session
         if not re.fullmatch(r"[A-Za-z0-9_]+:[^|\s]+", target) or not self.can_review(target, ctx):
             raise PublicError("approvals.sessionInvalid")
         row = await self.store.get("approval_grant", f"{target}|{tool}")
+        grant_key = tool
+        if row is None:
+            for item in await self.store.list("approval_grant", scope=target):
+                if item.get("action_prefix") == tool or item.get("rule_id") == tool:
+                    row = item
+                    grant_key = item["id"].partition("|")[2]
+                    break
         if row is None:
             raise PublicError("approvals.noGrant", target=target, tool=tool)
         target_ctx = ctx if target == ctx.session else Context(target, "owner", "agent", owner=True)
+        rule_id = str(row.get("rule_id") or "")
+        action_prefix = str(row.get("action_prefix") or "")
+        tool_name = str(row.get("tool") or tool)
+        display = str(row.get("label") or action_prefix or tool_name)
 
         def revoke(profile: SessionPolicy) -> SessionPolicy:
             updated = profile.model_copy(deep=True)
-            if updated.tools.get(tool) == "allow":
-                updated.tools[tool] = "manual"
+            if rule_id:
+                updated.rules = [r for r in updated.rules if r.id != rule_id]
+            elif updated.tools.get(tool_name) == "allow":
+                updated.tools[tool_name] = "manual"
             return updated
 
-        if self.session_policy(target_ctx).tools.get(tool) == "allow":
+        policy_now = self.session_policy(target_ctx)
+        if rule_id and any(r.id == rule_id for r in policy_now.rules):
             await self.set_session(target_ctx, revoke, approver=ctx)
-        await self.store.delete("approval_grant", f"{target}|{tool}")
-        self.quick.pop((target, tool), None)
+        elif not rule_id and policy_now.tools.get(tool_name) == "allow":
+            await self.set_session(target_ctx, revoke, approver=ctx)
+        await self.store.delete("approval_grant", f"{target}|{grant_key}")
+        if not action_prefix:
+            self.quick.pop((target, tool_name), None)
+        for lease_id in [
+            lid
+            for lid, lease in list(self.leases.items())
+            if lease.session == target
+            and lease.tool == tool_name
+            and lease.action_prefix == action_prefix
+        ]:
+            self.leases.pop(lease_id, None)
         await self.remember(
             target,
-            t("approvals.revoke.memoryTitle", tool=tool),
-            t("approvals.revoke.memoryBody", tool=tool, now=now()),
+            t("approvals.revoke.memoryTitle", tool=display),
+            t("approvals.revoke.memoryBody", tool=display, now=now()),
         )
-        return t("approvals.revoke.done", target=target, tool=tool)
+        return t("approvals.revoke.done", target=target, tool=display)
 
     async def remember(self, session: str, note: str, content: str) -> bool:
         """Record a grant as a long-term fact; the note is the verbatim evidence."""

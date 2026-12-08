@@ -165,6 +165,23 @@ def compact_schema(schema: dict) -> dict:
 ToolRisk = Literal["safe", "normal", "sensitive", "dangerous"]
 Visibility = Literal["any", "owner_any", "owner_private", "foreground_owner"]
 PermissionDecision = Literal["deny", "approve", "auto", "allow"]
+LeaseScope = Literal["session", "turn", "goal"]
+
+
+@dataclass(frozen=True, slots=True)
+class GrantLease:
+    """内存态临时权限租约（会话 / Turn / Goal 级），重启或作用域结束即失效。"""
+
+    id: str
+    scope_kind: LeaseScope
+    scope_id: str
+    session: str = ""
+    tool: str = ""
+    category: str = ""
+    action_prefix: str = ""
+    expires_at: float = 0.0
+    granted_by: str = ""
+    label: str = ""
 
 
 @dataclass(frozen=True, slots=True)

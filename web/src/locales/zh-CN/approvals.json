@@ -103,5 +103,31 @@
   "denied": "已拒绝",
   "allowed": "已允许",
   "unavailable": "不可用",
-  "resetTool": "恢复 {name} 的继承权限"
+  "resetTool": "恢复 {name} 的继承权限",
+  "rules": {
+    "title": "规则与活跃租约",
+    "hint": "细粒度规则只放行匹配的单条操作，临时租约在到期或作用域结束后自动收回。",
+    "rulesTitle": "当前配置的规则",
+    "leasesTitle": "活跃临时租约",
+    "emptyRules": "当前配置没有细粒度规则。",
+    "emptyLeases": "当前没有活跃的临时租约。",
+    "matchTool": "工具 {name}",
+    "matchCategory": "分组 {name}",
+    "matchAction": "命令前缀 {prefix}",
+    "readOnlyOnly": "仅只读工具",
+    "writableOnly": "仅非只读工具",
+    "matchAll": "所有调用",
+    "remove": "从草稿中删除规则 {id}",
+    "removeShort": "删除",
+    "revoke": "立即收回租约 {label}",
+    "revokeShort": "收回",
+    "remaining": "剩余 {seconds}s",
+    "scope": {
+      "session": "5 分钟会话",
+      "turn": "本轮 Turn",
+      "goal": "Goal 任务"
+    },
+    "failed": "读取授权与租约失败：{error}",
+    "revokeFailed": "收回失败：{error}"
+  }
 }

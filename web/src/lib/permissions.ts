@@ -1,6 +1,7 @@
 import type {
   PermissionPreset,
   PermissionTrace,
+  PolicyRule,
   RiskPolicy,
   ToolInfo,
   ToolPermission,
@@ -336,6 +337,63 @@ export function inheritedPermission(
   return inheritedSource(policy, tool).permission;
 }
 
+/** 按后端的 fnmatch 语义匹配工具名通配符（支持 * 与 ?）。 */
+function wildcardMatch(value: string, pattern: string): boolean {
+  if (!pattern.includes("*") && !pattern.includes("?"))
+    return value === pattern;
+  const escaped = pattern
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*/g, ".*")
+    .replace(/\?/g, ".");
+  return new RegExp(`^${escaped}$`).test(value);
+}
+
+/**
+ * 判断一条规则是否可能覆盖该工具，用于草稿态的「参数规则」标签。
+ * action_prefix 规则依赖具体调用参数，草稿态无从判断，因此不计入。
+ */
+export function ruleCoversTool(
+  rule: PolicyRule,
+  name: string,
+  tool?: ToolInfo,
+): boolean {
+  if (rule.action_prefix) return false;
+  if (rule.tool && !wildcardMatch(name, rule.tool)) return false;
+  if (rule.category) {
+    const category = toolCategory(tool);
+    const matches =
+      category === rule.category ||
+      ((rule.category === "mcp" || rule.category === "plugin") &&
+        category.startsWith(`${rule.category}:`));
+    if (!matches) return false;
+  }
+  if (rule.read_only != null && Boolean(tool?.read_only) !== rule.read_only)
+    return false;
+  return true;
+}
+
+/** 把规则的匹配条件整理成一行展示文本。 */
+export function ruleCondition(rule: PolicyRule): string {
+  const parts: string[] = [];
+  if (rule.tool)
+    parts.push(i18n.t("approvals:rules.matchTool", { name: rule.tool }));
+  if (rule.category)
+    parts.push(
+      i18n.t("approvals:rules.matchCategory", { name: rule.category }),
+    );
+  if (rule.action_prefix)
+    parts.push(
+      i18n.t("approvals:rules.matchAction", { prefix: rule.action_prefix }),
+    );
+  if (rule.read_only === true)
+    parts.push(i18n.t("approvals:rules.readOnlyOnly"));
+  if (rule.read_only === false)
+    parts.push(i18n.t("approvals:rules.writableOnly"));
+  return (parts.length ? parts : [i18n.t("approvals:rules.matchAll")]).join(
+    i18n.t("common:listSeparator"),
+  );
+}
+
 const KNOWN_CATEGORY_TITLES: Record<string, () => string> = {
   core: () => i18n.t("permissions:category.core"),
   files: () => i18n.t("permissions:category.files"),
@@ -648,9 +706,26 @@ export function isHardL1Deny(trace?: PermissionTrace): boolean {
   );
 }
 
+/** 按后端 deny 优先顺序在本地策略草稿中查找命中指定工具的第一条规则。 */
+export function matchingPolicyRule(
+  profile: ToolPolicy,
+  name: string,
+  tool?: ToolInfo,
+): PolicyRule | undefined {
+  const rules = profile.rules ?? [];
+  return (
+    rules.find(
+      (rule) => rule.effect === "deny" && ruleCoversTool(rule, name, tool),
+    ) ??
+    rules.find(
+      (rule) => rule.effect !== "deny" && ruleCoversTool(rule, name, tool),
+    )
+  );
+}
+
 /**
  * 查看指定会话且无未保存草稿时直接展示后端返回的 trace；
- * 存在本地草稿时仍保留会话级 L1 硬拒绝，其余层级（mode/tool/category/risk）按本地草稿即时推导。
+ * 存在本地草稿时仍保留会话级 L1 硬拒绝，其余层级（mode/rule/tool/category/risk）按本地草稿即时推导。
  */
 export function deriveTraceBadge({
   name,
@@ -689,6 +764,15 @@ export function deriveTraceBadge({
       layer: "mode",
       label: i18n.t("permissions:trace.layer.mode"),
       tone: "warn",
+    };
+  }
+  const matchedRule = matchingPolicyRule(profile, name, tool);
+  if (matchedRule) {
+    return {
+      layer: "rule",
+      label: i18n.t("permissions:trace.layer.rule"),
+      tone: matchedRule.effect === "deny" ? "danger" : "accent",
+      reason: matchedRule.note || matchedRule.id,
     };
   }
   if (Object.hasOwn(profile.tools, name)) {

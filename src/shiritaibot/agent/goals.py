@@ -173,6 +173,7 @@ class Goals:
                     self.store, session, goal["origin"]["memory_profile"], archive=goal["goal_id"]
                 )
                 await self.store.put("goal_archive", goal["goal_id"], current, session)
+                self.runtime.registry.permissions.revoke_scope_leases("goal", goal["goal_id"])
 
     def wake(self, goal, session):
         if self.stopping:
@@ -359,8 +360,13 @@ class Goals:
             else:
                 report = t("agent.goal.budget")
             await self.save(session, goal)
-        if goal["status"] == "completed":
-            await self.archive(session, goal)
+        if goal["status"] in TERMINAL:
+            if goal["status"] == "completed":
+                await self.archive(session, goal)
+            else:
+                self.runtime.registry.permissions.revoke_scope_leases("goal", goal["goal_id"])
+        elif goal["status"] == "budget_limited":
+            self.runtime.registry.permissions.revoke_scope_leases("goal", goal["goal_id"])
         return report
 
     @staticmethod

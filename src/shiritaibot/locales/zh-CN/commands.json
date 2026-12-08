@@ -142,11 +142,18 @@
     "description": "查看长期记忆；/memory 关键词 搜索（仅主人私聊）"
   },
   "grants": {
-    "title": "免问授权：\n",
-    "none": "当前没有免问授权。",
-    "usage": "用法：/grants 撤销 工具名 [会话]",
-    "revokeHint": "\n撤销：/grants 撤销 工具名 [会话]",
-    "description": "查看免问授权；/grants 撤销 工具名 [会话]（仅主人私聊）"
+    "title": "永久免问授权：\n",
+    "leasesTitle": "活跃临时租约：\n",
+    "leaseKind": {
+      "session": "5 分钟会话",
+      "turn": "本轮 Turn",
+      "goal": "Goal 任务"
+    },
+    "leaseItem": "{id} · {scope} · {kind} · {label}（剩余 {seconds}s）",
+    "none": "当前没有免问授权或活跃租约。",
+    "usage": "用法：/grants 撤销 工具名|规则ID|租约ID [会话]",
+    "revokeHint": "\n撤销：/grants 撤销 工具名|规则ID|租约ID [会话]",
+    "description": "查看免问授权与活跃租约；/grants 撤销 标识 [会话]（仅主人私聊）"
   },
   "personas": {
     "description": "列出可用人格的标识和名称",

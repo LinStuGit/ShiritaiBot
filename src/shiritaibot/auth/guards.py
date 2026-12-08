@@ -80,13 +80,13 @@ def is_sensitive_relative(relative: Path) -> str:
 def is_sensitive_path(
     path: Path,
     *,
-    home: Path | None = None,
+    home: Path | None,
     workspace: Path | None = None,
 ) -> str:
     """检查路径是否触及通用敏感资源或数据目录边界。
 
-    若提供 ``home``，其下除当前 ``workspace`` 之外的任何路径都会被拒绝，
-    避免框架配置、密钥、日志、记忆配置或其他会话 workspace 被跨界读取。
+    调用方必须显式传入 ``home=app.home``；仅当调用方自身已先校验完数据目录隔离
+    时才可显式传 ``home=None``，避免遗漏 ``data_home`` 保护而退化为纯文件名匹配。
     """
     # 先对绝对路径做词法归约，防止未 resolve 的 `..` 绕过 workspace/home 边界判定
     normalized = Path(os.path.normpath(path)) if path.is_absolute() else path

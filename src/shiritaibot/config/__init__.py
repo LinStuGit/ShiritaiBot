@@ -7,7 +7,7 @@ import platform
 import re
 import tomllib
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -22,7 +22,13 @@ from pydantic import (
     model_validator,
 )
 
-from shiritaibot.core import ChannelApprovalCaps, Context, Model, PublicError, ToolRisk
+from shiritaibot.core import (
+    ChannelApprovalCaps,
+    Context,
+    Model,
+    PublicError,
+    ToolRisk,
+)
 from shiritaibot.i18n import DEFAULT_LOCALE, Locale, join_list, set_instance_locale, t
 from shiritaibot.prompts import prompt as prompt_text
 from shiritaibot.prompts import zh as zh_prompts
@@ -719,7 +725,7 @@ LEGACY_PERMISSION_PRESETS: dict[str, dict[ToolRisk, ToolPermission]] = {
 
 
 def preset_risks(name: str) -> dict[ToolRisk, ToolPermission] | None:
-    matrix = PERMISSION_PRESETS.get(name) or LEGACY_PERMISSION_PRESETS.get(name)
+    matrix = PERMISSION_PRESETS.get(cast(PermissionPreset, name)) or LEGACY_PERMISSION_PRESETS.get(name)
     return dict(matrix) if matrix is not None else None
 
 
@@ -735,11 +741,31 @@ class RiskPolicy(Model):
         return self.dangerous
 
 
+class PolicyRule(Model):
+    """声明式细粒度权限规则（支持按工具、分组、动作前缀或只读属性匹配）。"""
+
+    id: str = Field(min_length=1, max_length=64)
+    effect: ToolPermission
+    tool: str = Field(default="", max_length=100)
+    category: str = Field(default="", max_length=100)
+    action_prefix: str = Field(default="", max_length=120)
+    read_only: bool | None = None
+    note: str = Field(default="", max_length=200)
+
+    @model_validator(mode="after")
+    def has_matcher(self) -> PolicyRule:
+        if not (self.tool or self.category or self.action_prefix or self.read_only is not None):
+            raise ValueError("policy rule requires at least one matcher")
+        return self
+
+
 class ToolPolicy(Model):
     risks: RiskPolicy = Field(default_factory=RiskPolicy)
     # 按工具分组（如 qq、watch、plugin:github、mcp:notion 或 mcp）覆写策略。
     categories: dict[str, ToolPermission] = Field(default_factory=dict)
     tools: dict[str, ToolPermission] = Field(default_factory=dict)
+    # 细粒度规则（优先级高于 tools/categories/risks，且 deny 规则恒优先）。
+    rules: list[PolicyRule] = Field(default_factory=list, max_length=100)
 
     @model_validator(mode="before")
     @classmethod
@@ -1498,11 +1524,20 @@ class Settings(Model):
         return self
 
 
+def _toml_safe(value: Any) -> Any:
+    """递归去掉 None：TOML 无法表示 None（如未设置的 PolicyRule.read_only）。"""
+    if isinstance(value, dict):
+        return {key: _toml_safe(item) for key, item in value.items() if item is not None}
+    if isinstance(value, list):
+        return [_toml_safe(item) for item in value if item is not None]
+    return value
+
+
 def settings_toml_data(value: Settings) -> dict:
     data = value.model_dump()
     for model in data["models"]:
         model["extra_body"] = json.dumps(model["extra_body"], ensure_ascii=False)
-    return data
+    return _toml_safe(data)
 
 
 class ConfigRevisionConflict(Exception):

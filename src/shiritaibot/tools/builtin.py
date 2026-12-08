@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from shiritaibot.agent.plan import PLAN_SCHEMA, update_plan
 from shiritaibot.auth.guards import command_touches_sensitive
+from shiritaibot.auth.shell_safety import scan_shell_command
 from shiritaibot.core import (
     ActionAssessment,
     PublicError,
@@ -384,12 +385,18 @@ async def register_builtin(app) -> None:
     def assess_shell(_ctx, args) -> ActionAssessment:
         cmd = str(args.get("command", "")).strip()
         guard = command_touches_sensitive(cmd)
+        scan = scan_shell_command(cmd)
         summary = (
             t("approvals.menu.summary.shell", command=brief(cmd, 120))
             if cmd and "\n" not in cmd and "\r" not in cmd and len(cmd) <= 140
             else ""
         )
-        return ActionAssessment(summary=summary, sensitive_guard=guard)
+        return ActionAssessment(
+            action_key=scan.action_key,
+            summary=summary,
+            sensitive_guard=guard,
+            safe_for_rule_grant=scan.safe_for_rule_grant and not guard,
+        )
 
     def assess_routine(_ctx, args) -> ActionAssessment:
         detail = str(args.get("title") or args.get("id") or "").strip()
