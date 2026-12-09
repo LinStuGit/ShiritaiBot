@@ -28,7 +28,7 @@ async function loadPreferences(userData, { useInstallerFolder = true } = {}) {
   const installed = useInstallerFolder && !saved.dataDirectory ? await installerFolder() : "";
   return {
     closeBehavior: closeBehaviors.has(saved.closeBehavior) ? saved.closeBehavior : "ask",
-    notifications: saved.notifications === true,
+    notifications: saved.notifications !== false,
     webUi: ["modern", "legacy"].includes(saved.webUi) ? saved.webUi : "welcome",
     theme: ["dark", "light"].includes(saved.theme) ? saved.theme : "system",
     dataDirectory: saved.dataDirectory || installed || join(userData, "data"),

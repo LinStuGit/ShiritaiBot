@@ -9,7 +9,7 @@ import tomllib
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
 from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import tomli_w
 from pydantic import (
@@ -133,6 +133,93 @@ def check_proxy(value: str) -> str:
     return value
 
 
+_WINDOWS_TIMEZONE_MAP: dict[str, str] = {
+    "China Standard Time": "Asia/Shanghai",
+    "Taipei Standard Time": "Asia/Taipei",
+    "Singapore Standard Time": "Asia/Singapore",
+    "Tokyo Standard Time": "Asia/Tokyo",
+    "Korea Standard Time": "Asia/Seoul",
+    "India Standard Time": "Asia/Kolkata",
+    "AUS Eastern Standard Time": "Australia/Sydney",
+    "UTC": "UTC",
+    "GMT Standard Time": "Europe/London",
+    "W. Europe Standard Time": "Europe/Berlin",
+    "Romance Standard Time": "Europe/Paris",
+    "Central Europe Standard Time": "Europe/Budapest",
+    "Russian Standard Time": "Europe/Moscow",
+    "Eastern Standard Time": "America/New_York",
+    "Central Standard Time": "America/Chicago",
+    "Mountain Standard Time": "America/Denver",
+    "Pacific Standard Time": "America/Los_Angeles",
+}
+
+
+def _valid_timezone(name: str) -> str | None:
+    name = name.strip()
+    if not name:
+        return None
+    try:
+        ZoneInfo(name)
+        return name
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+
+
+def _detect_local_timezone() -> str:
+    if tz := _valid_timezone(os.environ.get("TZ", "")):
+        return tz
+    if os.name == "nt":
+        try:
+            import winreg
+
+            with winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE,
+                r"SYSTEM\CurrentControlSet\Control\TimeZoneInformation",
+            ) as key:
+                win_name, _ = winreg.QueryValueEx(key, "TimeZoneKeyName")
+            if isinstance(win_name, str):
+                mapped = _WINDOWS_TIMEZONE_MAP.get(win_name.strip(), "")
+                if tz := _valid_timezone(mapped):
+                    return tz
+        except OSError:
+            pass
+    else:
+        try:
+            resolved = os.path.realpath("/etc/localtime")
+            if "zoneinfo/" in resolved:
+                if tz := _valid_timezone(resolved.split("zoneinfo/", 1)[1]):
+                    return tz
+        except OSError:
+            pass
+        try:
+            if tz := _valid_timezone(Path("/etc/timezone").read_text(encoding="utf-8")):
+                return tz
+        except OSError:
+            pass
+    return "Asia/Shanghai"
+
+
+def _default_shell_command() -> list[str]:
+    if os.name == "nt":
+        return ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command"]
+    return ["bash", "--noprofile", "--norc", "-c"]
+
+
+_SUBAGENT_DEFAULT_COMMANDS: dict[str, list[str]] = {
+    "shiritaibot": [],
+    "codex": ["codex"],
+    "claude_code": ["claude"],
+    "deepseek_harness": ["dsh"],
+    "antigravity": ["agy"],
+    "generic": [],
+}
+
+
+def _default_subagent_command(data: dict[str, Any]) -> list[str]:
+    kind = data.get("kind", "codex")
+    return list(_SUBAGENT_DEFAULT_COMMANDS.get(kind, []))
+
+
 class ProviderConfig(Instance):
     id: str = Field(pattern=r"^[a-zA-Z0-9_.-]{1,128}$")
     # systemone: TypeSafe decision models (e.g. Jev); they classify and never generate text.
@@ -141,7 +228,7 @@ class ProviderConfig(Instance):
     ] = "chat_completions"
     base_url: str = "https://api.openai.com/v1"
     api_key: str = "env:OPENAI_API_KEY"
-    timeout: int = Field(default=120, ge=5, le=600)
+    timeout: int = Field(default=300, ge=5, le=1200)
     max_retries: int = Field(default=2, ge=0, le=10)
     proxy: str = ""
 
@@ -162,18 +249,21 @@ class ModelConfig(Instance):
     id: str = Field(pattern=r"^[a-zA-Z0-9_.-]{1,128}$")
     provider: str
     model: str
-    max_output: int = Field(default=4096, ge=64, le=128000)
+    max_output: int = Field(default=16384, ge=64, le=512000)
     reasoning_effort: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
     max_context: int = Field(default=0, ge=0, le=10000000)
     # Anthropic prompt-cache lifetime; empty keeps the provider default (5 minutes).
-    cache_ttl: Literal["", "5m", "1h"] = ""
-    modalities: list[Literal["text", "image", "audio", "video"]] = Field(
-        default_factory=lambda: ["text"], min_length=1
-    )
-    extra_body: dict[str, JsonValue] = Field(default_factory=dict)
+    cache_ttl: Literal["", "5m", "1h"] = "1h"
     # embedding models only serve the embedding route; dims 0 keeps the model default.
     kind: Literal["text", "embedding"] = "text"
     dims: int = Field(default=0, ge=0, le=16384)
+    modalities: list[Literal["text", "image", "audio", "video"]] = Field(
+        default_factory=lambda data: (
+            ["text"] if data.get("kind") == "embedding" else ["text", "image"]
+        ),
+        min_length=1,
+    )
+    extra_body: dict[str, JsonValue] = Field(default_factory=dict)
     # Unit prices per million tokens, for dashboard cost estimates. All 0 means unpriced;
     # price_cached 0 bills cache hits at price_input.
     currency: Literal["USD", "CNY"] = "USD"
@@ -244,7 +334,7 @@ class AdapterConfig(Instance):
     qq_stream: bool = False
     app_secret: str = Field(default="", max_length=10000, repr=False)
     domain: Literal["feishu", "lark"] = "feishu"
-    wake_keywords: list[str] = Field(default_factory=lambda: ["小知"])  # i18n: ok
+    wake_keywords: list[str] = Field(default_factory=lambda: ["ShiritaiBot"])  # i18n: ok
     feishu_group_context: bool = False
     memory_profile: ProfileId = "feishu"
 
@@ -321,13 +411,7 @@ class SubagentConfig(Instance):
     native_skills: list[str] = Field(default_factory=list)
     native_manual_approval: bool = False
     instructions: str = Field(default="", max_length=16000)
-    command: list[str] = Field(
-        default_factory=lambda data: (
-            []
-            if data.get("kind") == "shiritaibot"
-            else ["agy" if data.get("kind") == "antigravity" else "codex"]
-        )
-    )
+    command: list[str] = Field(default_factory=_default_subagent_command)
     model: str = ""
     proxy: str = ""
     antigravity_mode: Literal["", "accept-edits", "auto", "plan"] = ""
@@ -485,7 +569,7 @@ class PersonaConfig(Instance):
 class ContextConfig(Model):
     deferred_tools: bool = True
     deferred_tools_threshold: int = Field(default=16, ge=0)
-    strategy: Literal["compress", "discard"] = "discard"
+    strategy: Literal["compress", "discard"] = "compress"
     max_turns: int = Field(default=0, ge=0, le=10000)
     compression_model: str = ""
     compression_tool_chars: int = Field(default=4000, ge=0, le=1000000)
@@ -535,7 +619,7 @@ class VisionConfig(Model):
     # Models without image input read captions from the vision route; off means placeholders.
     caption: bool = True
     # Image-capable models receive only the most recent images; older ones fall back to text.
-    max_images: int = Field(default=4, ge=0, le=20)
+    max_images: int = Field(default=8, ge=0, le=20)
 
 
 MEME_CATEGORY = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
@@ -613,7 +697,7 @@ class KnowledgeConfig(Model):
     # Applied when a document is imported; existing documents keep their chunks.
     chunk_chars: int = Field(default=600, ge=200, le=2000)
     chunk_overlap: int = Field(default=80, ge=0, le=500)
-    max_file_mb: int = Field(default=50, ge=1, le=50)
+    max_file_mb: int = Field(default=20, ge=1, le=100)
 
     @model_validator(mode="after")
     def valid_configuration(self):
@@ -646,7 +730,7 @@ class HeartflowConfig(Model):
 
 
 class GroupContextConfig(Model):
-    enabled: bool = False
+    enabled: bool = True
     # 0 disables verbatim messages; gap summaries and queries are independent.
     inject_messages: int = Field(default=20, ge=0, le=200)
     inject_chars: int = Field(default=4000, ge=200, le=100000)
@@ -813,12 +897,10 @@ class Policy(Model):
     approval_on_unsure: Literal["deny", "fallback"] = "fallback"
     # Accepted for old configuration files; Shell now follows per-tool permissions.
     shell_enabled: bool = Field(default=False, exclude=True)
-    shell_command: list[str] = Field(
-        default_factory=lambda: ["bash", "--noprofile", "--norc", "-c"]
-    )
-    max_steps: int = Field(default=25, ge=1, le=100)
+    shell_command: list[str] = Field(default_factory=_default_shell_command)
+    max_steps: int = Field(default=50, ge=1, le=200)
     max_turn_seconds: int = Field(default=1200, ge=10, le=7200)
-    max_context_tokens: int = Field(default=128000, ge=2000, le=1000000)
+    max_context_tokens: int = Field(default=128000, ge=2000, le=2000000)
     # Accepted for old configuration files; migrated into max_context_tokens on load.
     max_context_chars: int | None = Field(default=None, exclude=True)
     dynamic_subagent: bool = True
@@ -829,7 +911,7 @@ class Policy(Model):
     debounce_max_seconds: float = Field(default=6.0, ge=0, le=60)
     # A message ending with any of these flushes the window immediately.
     debounce_suffixes: list[str] = Field(
-        default_factory=lambda: ["?", "？", "。", ".", "!", "！"], max_length=50  # i18n: ok
+        default_factory=lambda: ["?", "？", "。", "!", "！"], max_length=50  # i18n: ok
     )
 
     @model_validator(mode="before")
@@ -840,7 +922,7 @@ class Policy(Model):
             if isinstance(raw, (int, float)) and raw > 0:
                 value = {
                     **value,
-                    "max_context_tokens": max(2000, min(1000000, round(raw / 3))),
+                    "max_context_tokens": max(2000, min(2000000, round(raw / 3))),
                 }
         return value
 
@@ -873,9 +955,9 @@ class WatchConfig(Model):
     concurrency: int = Field(default=8, ge=1, le=100)
     max_errors: int = Field(default=5, ge=1)
     max_l2_calls_per_day: int = Field(default=24, ge=0)
-    script_timeout_ms: int = Field(default=1000, ge=1, le=1000)
-    script_max_steps: int = Field(default=10000, ge=1, le=10000)
-    max_state_bytes: int = Field(default=32768, ge=2, le=32768)
+    script_timeout_ms: int = Field(default=1000, ge=1, le=5000)
+    script_max_steps: int = Field(default=10000, ge=1, le=100000)
+    max_state_bytes: int = Field(default=32768, ge=2, le=131072)
     tool_min_intervals: dict[str, int] = Field(default_factory=lambda: {"web_search": 900})
     allow_private_http: bool = False
 
@@ -889,7 +971,7 @@ class WatchConfig(Model):
 
 class ProactiveConfig(Model):
     enabled: bool = False
-    timezone: str = "Asia/Shanghai"
+    timezone: str = Field(default_factory=_detect_local_timezone)
     quiet_start: str = "23:30"
     quiet_end: str = "08:00"
     throttle_seconds: int = Field(default=600, ge=0, le=86400)
@@ -949,8 +1031,8 @@ class TavilyConfig(Model):
 
 class SerpAPIConfig(Model):
     api_key: str = "env:SERPAPI_API_KEY"
-    hl: str = Field(default="zh-cn", max_length=20)
-    gl: str = Field(default="cn", max_length=10)
+    hl: str = Field(default="", max_length=20)
+    gl: str = Field(default="", max_length=10)
 
 
 class DeepSeekSearchConfig(Model):

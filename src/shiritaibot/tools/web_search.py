@@ -10,6 +10,7 @@ import httpx
 
 from shiritaibot.config import WebSearchConfig
 from shiritaibot.core import PublicError
+from shiritaibot.i18n import active_locale
 
 LABELS = {"tavily": "Tavily", "serpapi": "SerpAPI", "deepseek": "DeepSeek"}
 
@@ -46,14 +47,17 @@ async def search_web(config: WebSearchConfig, vault, args: dict) -> dict:
                     },
                 )
             elif provider == "serpapi":
+                is_zh = active_locale() == "zh-CN"
+                hl = config.serpapi.hl or ("zh-cn" if is_zh else "en")
+                gl = config.serpapi.gl or ("cn" if is_zh else "us")
                 response = await client.get(
                     "https://serpapi.com/search.json",
                     params={
                         "engine": "google",
                         "q": query,
                         "api_key": token,
-                        "hl": config.serpapi.hl,
-                        "gl": config.serpapi.gl,
+                        "hl": hl,
+                        "gl": gl,
                     },
                 )
             else:

@@ -775,7 +775,7 @@ class ProviderManager:
                     {
                         "id": row["slug"],
                         "name": row.get("display_name") or row["slug"],
-                        "max_output": 4096,
+                        "max_output": 16384,
                     }
                     for row in rows
                     if isinstance(row, dict)
@@ -803,7 +803,7 @@ class ProviderManager:
                 if host == "openrouter.ai" or host.endswith(".openrouter.ai")
                 else ("jev-latest", "jev-preview")
             )
-            return [{"id": key, "name": key, "max_output": 4096} for key in keys]
+            return [{"id": key, "name": key, "max_output": 16384} for key in keys]
         base = provider.base_url.rstrip("/")
         params, found, cursors = {}, {}, set()
         try:
@@ -832,7 +832,7 @@ class ProviderManager:
                     found[key] = {
                         "id": key,
                         "name": row.get("displayName", row.get("display_name", key)),
-                        "max_output": row.get("outputTokenLimit", 4096),
+                        "max_output": row.get("outputTokenLimit", 16384),
                         "pricing": listed_pricing(row.get("pricing")),
                     }
                 cursor = (

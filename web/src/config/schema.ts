@@ -76,7 +76,7 @@ export const PROVIDER_FIELDS: FieldSpec[] = [
     label: "fields:provider.timeout.label",
     kind: "number",
     min: 5,
-    max: 600,
+    max: 1200,
   },
   {
     key: "max_retries",
@@ -144,7 +144,7 @@ export const MODEL_FIELDS: FieldSpec[] = [
     label: "fields:model.max_output.label",
     kind: "number",
     min: 64,
-    max: 128000,
+    max: 512000,
     help: "fields:model.max_output.help",
   },
   {
@@ -756,7 +756,7 @@ export const POLICY_FIELDS: FieldSpec[] = [
     label: "fields:policy.max_steps.label",
     kind: "number",
     min: 1,
-    max: 100,
+    max: 200,
   },
   {
     key: "max_turn_seconds",
@@ -770,7 +770,7 @@ export const POLICY_FIELDS: FieldSpec[] = [
     label: "fields:policy.max_context_tokens.label",
     kind: "number",
     min: 2000,
-    max: 1000000,
+    max: 2000000,
   },
   {
     key: "dynamic_subagent",
@@ -1297,7 +1297,7 @@ export const KNOWLEDGE_FIELDS: FieldSpec[] = [
     label: "fields:knowledge.max_file_mb.label",
     kind: "number",
     min: 1,
-    max: 50,
+    max: 100,
     help: "fields:knowledge.max_file_mb.help",
   },
 ];
@@ -1474,7 +1474,7 @@ export function createProvider(
     protocol: preset.protocol,
     base_url: preset.base_url,
     api_key: "",
-    timeout: 120,
+    timeout: 300,
     max_retries: 2,
     proxy: "",
   };
@@ -1503,7 +1503,7 @@ export function createAdapter(
     auto_start: [],
     auto_start_after: 60,
     domain: "feishu",
-    wake_keywords: ["小知"], // i18n: ok
+    wake_keywords: ["ShiritaiBot"], // i18n: ok
     feishu_group_context: false,
     memory_profile: "feishu",
   };
