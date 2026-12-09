@@ -375,8 +375,10 @@
   },
   "policy": {
     "shell_command": {
-      "label": "Shell 启动参数",
-      "help": "每行一个参数，默认 bash --noprofile --norc -c。"
+      "label": "Shell",
+      "help": "根据当前系统显示已安装的 Shell。切换时会自动设置运行命令所需的启动参数。",
+      "arguments": "附加参数",
+      "unavailable": "没有检测到可用的 Shell"
     },
     "approval_timeout": {
       "label": "审批有效期（秒）"

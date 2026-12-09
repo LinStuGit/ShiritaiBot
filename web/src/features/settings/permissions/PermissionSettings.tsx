@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
@@ -32,6 +33,7 @@ import {
 } from "../../../ui/workspace";
 import { SegmentedControl } from "../../../ui/SegmentedControl";
 import { SettingsFields, SettingSection } from "../SettingsFields";
+import { TextFieldList } from "../../../components/TextFieldList";
 import { ToolPermissions } from "./ToolPermissions";
 import { PolicyGrants } from "./PolicyGrants";
 import "./permissions.css";
@@ -53,6 +55,10 @@ export function PermissionSettings(
 ) {
   const { t } = useTranslation(["approvals", "permissions", "shell"]);
   const [detail, setDetail] = useState(false);
+  const shellOptions = useQuery({
+    queryKey: ["available-shells"],
+    queryFn: () => props.client.shells(),
+  });
   const state = usePolicyTarget(props);
   const {
     target,
@@ -266,14 +272,117 @@ export function PermissionSettings(
         title={t("approvalSettings")}
         help={t("approvalSettingsHint")}
       >
+        <ShellCommandSetting
+          value={props.config.policy.shell_command}
+          options={shellOptions.data ?? []}
+          onChange={(shell_command) =>
+            props.setConfig({
+              ...props.config,
+              policy: { ...props.config.policy, shell_command },
+            })
+          }
+        />
         <SettingsFields
           value={policy}
-          fields={POLICY_FIELDS}
+          fields={POLICY_FIELDS.filter(
+            (field) => field.key !== "shell_command",
+          )}
           onChange={(next) =>
             props.setConfig({ ...props.config, policy: next })
           }
         />
       </SettingSection>
+    </div>
+  );
+}
+
+type ShellOption = {
+  name: string;
+  path: string;
+  prefix_args: string[];
+  command_arg: string;
+};
+
+function ShellCommandSetting({
+  value,
+  options,
+  onChange,
+}: {
+  value: string[];
+  options: ShellOption[];
+  onChange: (value: string[]) => void;
+}) {
+  const { t } = useTranslation("fields");
+  const executable = value[0] ?? "";
+  const executableName = executable.split(/[\\/]/).pop()?.toLowerCase();
+  const selected = options.find(
+    (option) =>
+      option.path.toLowerCase() === executable.toLowerCase() ||
+      option.path.split(/[\\/]/).pop()?.toLowerCase() === executableName,
+  );
+  const fallback: ShellOption = {
+    name: executable.split(/[\\/]/).pop() || executable,
+    path: executable,
+    prefix_args: [],
+    command_arg: "",
+  };
+  const current = selected ?? fallback;
+  const storedArgs = value.slice(1);
+  const hasRequiredArgs =
+    current.prefix_args.every(
+      (argument, index) => storedArgs[index] === argument,
+    ) && storedArgs.at(-1) === current.command_arg;
+  const extraArgs = hasRequiredArgs
+    ? storedArgs.slice(current.prefix_args.length, -1)
+    : storedArgs;
+  const choices = selected || !executable ? options : [fallback, ...options];
+
+  return (
+    <div className="command-fields">
+      <SettingRow
+        label={t("policy.shell_command.label")}
+        help={t("policy.shell_command.help")}
+      >
+        <select
+          aria-label={t("policy.shell_command.label")}
+          value={current.path}
+          onChange={(event) => {
+            const next = options.find(
+              (option) => option.path === event.target.value,
+            );
+            if (next)
+              onChange([
+                next.path,
+                ...next.prefix_args,
+                ...extraArgs,
+                next.command_arg,
+              ]);
+          }}
+        >
+          {choices.map((option) => (
+            <option key={option.path} value={option.path}>
+              {option.name}
+            </option>
+          ))}
+          {!choices.length && (
+            <option value="">{t("policy.shell_command.unavailable")}</option>
+          )}
+        </select>
+      </SettingRow>
+      <SettingRow label={t("policy.shell_command.arguments")} wide>
+        <TextFieldList
+          label={t("policy.shell_command.arguments")}
+          value={extraArgs}
+          onChange={(args) =>
+            onChange([
+              current.path,
+              ...current.prefix_args,
+              ...args,
+              ...(current.command_arg ? [current.command_arg] : []),
+            ])
+          }
+        />
+      </SettingRow>
     </div>
   );
 }

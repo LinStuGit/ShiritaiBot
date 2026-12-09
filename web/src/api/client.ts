@@ -116,6 +116,14 @@ export interface ApiClient {
   ): Promise<UpdateInspect>;
   applyUpdate(kind: "release" | "commit", ref: string): Promise<UpdateStatus>;
   config(): Promise<Settings>;
+  shells(): Promise<
+    {
+      name: string;
+      path: string;
+      prefix_args: string[];
+      command_arg: string;
+    }[]
+  >;
   configDefaults(): Promise<{ default_work_prompt: string }>;
   configSnapshot(): Promise<ConfigSnapshot>;
   tools(session?: string): Promise<ToolCatalog>;
@@ -389,6 +397,15 @@ export function createClient(getToken: () => string): ApiClient {
     applyUpdate: (kind, ref) =>
       request<UpdateStatus>("/update/apply", "POST", { kind, ref }),
     config: () => request<Settings>("/config"),
+    shells: () =>
+      request<
+        {
+          name: string;
+          path: string;
+          prefix_args: string[];
+          command_arg: string;
+        }[]
+      >("/config/shells"),
     configDefaults: () =>
       request<{ default_work_prompt: string }>("/config/defaults"),
     sessionLocales: () => request<SessionLocale[]>("/session-locales"),

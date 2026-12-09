@@ -7,6 +7,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -539,6 +540,52 @@ def create_app(
     @api.get("/api/config/schema", dependencies=protected)
     async def config_schema():
         return Settings.model_json_schema()
+
+    @api.get("/api/config/shells", dependencies=protected)
+    async def config_shells():
+        if os.name == "nt":
+            candidates = [
+                (
+                    "PowerShell 7",
+                    "pwsh.exe",
+                    ["-NoProfile", "-NonInteractive"],
+                    "-Command",
+                ),
+                (
+                    "PowerShell",
+                    "powershell.exe",
+                    ["-NoProfile", "-NonInteractive"],
+                    "-Command",
+                ),
+                ("Command Prompt", "cmd.exe", ["/d", "/s"], "/c"),
+                ("Git Bash", "bash.exe", ["--noprofile", "--norc"], "-c"),
+                ("WSL", "wsl.exe", ["-e", "bash"], "-c"),
+            ]
+        else:
+            candidates = [
+                ("Bash", "bash", ["--noprofile", "--norc"], "-c"),
+                ("Zsh", "zsh", ["-f"], "-c"),
+                ("Fish", "fish", [], "-c"),
+                ("POSIX shell", "sh", [], "-c"),
+                ("Dash", "dash", [], "-c"),
+                ("KornShell", "ksh", [], "-c"),
+                (
+                    "PowerShell 7",
+                    "pwsh",
+                    ["-NoProfile", "-NonInteractive"],
+                    "-Command",
+                ),
+            ]
+        return [
+            {
+                "name": label,
+                "path": path,
+                "prefix_args": prefix_args,
+                "command_arg": command_arg,
+            }
+            for label, executable, prefix_args, command_arg in candidates
+            if (path := shutil.which(executable)) is not None
+        ]
 
     @api.get("/api/config/defaults", dependencies=protected)
     async def config_defaults():

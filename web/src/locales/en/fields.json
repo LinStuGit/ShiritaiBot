@@ -375,8 +375,10 @@
   },
   "policy": {
     "shell_command": {
-      "label": "Shell start arguments",
-      "help": "One argument per line. Default: bash --noprofile --norc -c."
+      "label": "Shell",
+      "help": "Installed shells on this system are listed. Required command mode arguments are set when you switch shells.",
+      "arguments": "Additional arguments",
+      "unavailable": "No available shell detected"
     },
     "approval_timeout": {
       "label": "Approval validity (seconds)"
