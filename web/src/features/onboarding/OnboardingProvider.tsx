@@ -37,6 +37,7 @@ export function OpenOnboardingButton() {
   return (
     <button
       type="button"
+      className="settings-wizard-action"
       disabled={!open || dirty}
       title={dirty ? t("dirty") : undefined}
       onClick={open}

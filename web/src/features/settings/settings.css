@@ -140,6 +140,13 @@
 .studio-page .setting-value > input[type="number"] {
   width: min(100%, 128px);
 }
+.studio-page .settings-wizard-action {
+  display: flex;
+  width: min(100%, 128px);
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
 .studio-page .setting-value textarea {
   width: 100%;
   min-height: 4.75em;

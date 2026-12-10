@@ -8,11 +8,7 @@ import type { ConfigPageProps } from "../../pages/common";
 import { EnumControl } from "../../ui/SegmentedControl";
 import { OpenOnboardingButton } from "../onboarding/OnboardingProvider";
 import { SettingRow } from "../../ui/workspace";
-import {
-  AdvancedSettings,
-  SettingSection,
-  SettingsFields,
-} from "./SettingsFields";
+import { SettingSection, SettingsFields } from "./SettingsFields";
 
 export function GeneralSettings({
   config,
@@ -46,17 +42,15 @@ export function GeneralSettings({
       </SettingSection>
       <SessionLocaleList client={client} act={act} />
       <DesktopSettings act={act} />
-      <AdvancedSettings>
-        <SettingSection title={t("sections.runtime")}>
-          <SettingsFields
-            value={config}
-            fields={BASIC_SETTINGS_FIELDS.filter((f) => f.key !== "persona")}
-            onChange={setConfig}
-          />
-        </SettingSection>
-      </AdvancedSettings>
-      <SettingSection title={t("onboarding:name")}>
-        <OpenOnboardingButton />
+      <SettingSection title={t("sections.runtime")}>
+        <SettingsFields
+          value={config}
+          fields={BASIC_SETTINGS_FIELDS.filter((f) => f.key !== "persona")}
+          onChange={setConfig}
+        />
+        <SettingRow label={t("onboarding:name")}>
+          <OpenOnboardingButton />
+        </SettingRow>
       </SettingSection>
     </div>
   );
