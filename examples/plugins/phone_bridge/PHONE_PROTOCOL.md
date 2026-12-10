@@ -74,6 +74,20 @@
 - 保活能力需要 Shizuku 或系统设置权限；危险操作默认拒绝，不能 fail-open。
 - 本机无 Android SDK，手机端 APK 只能由 CI 验证。
 
+## 输入法与设置页
+
+手机 APK 注册了一个轻量输入法 `PhoneBridgeIme`，它不替代日常键盘，只提供「Phone Bridge 设置」入口；`res/xml/method.xml` 的 `settingsActivity` 指向 `SettingsActivity`。系统设置 → 输入法列表中启用后，即可在输入法栏或系统设置里进入该页面。
+
+设置页提供：
+
+- Broker 地址、端口、主题前缀、设备 ID、客户端 ID、Keep Alive 的配置与持久化；
+- 启动 / 停止守护进程；
+- Shizuku 授权状态检查与授权请求；
+- 忽略电池优化白名单申请；
+- 启用本输入法与切换输入法。
+
+守护进程的启动状态和链路状态写入 `SharedPreferences`，设置页可直接显示当前运行状态。
+
 ## 与 Kami LinkService 的关系
 
 命名沿用 Kami 的 `X-Token` / `ping` / `exec` / `nudge` 思路。Kami 实际的 AES-256-GCM + ECDH P-256 信封源码（`link_crypto.py` / `LinkCrypto.kt`）不在本地 sparse checkout 中，因此本插件**不声明**与其线兼容。后续拿到源码后可在传输层替换，不影响事件、工具和 hook 层。

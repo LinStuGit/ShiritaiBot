@@ -255,6 +255,11 @@ class PhoneBridgeService : Service() {
         }
         stopLink()
         registerEvents()
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("daemon_started", true)
+            .putString("link_state", "connecting")
+            .apply()
         mqtt = MqttClient(
             host = host,
             port = config.optInt("port", 1883),
@@ -310,6 +315,11 @@ class PhoneBridgeService : Service() {
     }
 
     private fun handleState(state: String) {
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString("link_state", state)
+            .putString("last_state_at", Instant.now().toString())
+            .apply()
         publishEvent(
             kind = "phone.link_state",
             title = if (state == "connected") "手机桥接已连接" else "手机桥接断开",
@@ -546,6 +556,11 @@ class PhoneBridgeService : Service() {
 
     override fun onDestroy() {
         stopLink()
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("daemon_started", false)
+            .putString("link_state", "stopped")
+            .apply()
         runCatching { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIF_ID) }
         super.onDestroy()
     }
