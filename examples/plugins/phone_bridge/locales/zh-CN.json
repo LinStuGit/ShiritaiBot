@@ -1,0 +1,19 @@
+{
+  "phonePlugin.configInvalid": "手机桥接配置无效：{fields}",
+  "phonePlugin.notReady": "手机桥接尚未连接 Broker。",
+  "phonePlugin.requestFailed": "手机服务请求失败：{error}",
+  "phonePlugin.badResponse": "手机服务返回了无法解析的响应。",
+  "phonePlugin.commandFailed": "手机命令执行失败：{error}",
+  "phonePlugin.commandTimeout": "手机命令 {action} 超时。",
+  "phonePlugin.pathRejected": "该路径不在允许范围内。",
+  "phonePlugin.httpNotConfigured": "尚未配置手机文件服务地址。",
+  "phonePlugin.fileTooLarge": "文件超过上传上限。",
+  "phonePlugin.log.brokerConnected": "手机桥接已连接 MQTT Broker",
+  "phonePlugin.log.brokerLost": "手机桥接与 Broker 断开：{error}",
+  "phonePlugin.log.badEvent": "收到无法解析的手机事件",
+  "phonePlugin.log.batch": "本批收到 {count} 条手机事件",
+  "phonePlugin.event.failed": "手机链路断开",
+  "phonePlugin.dropped": "手机事件 {kind} 被配置丢弃",
+  "phonePlugin.importanceRaised": "（手机事件重要性提升至 {minimum}）",
+  "phonePlugin.screenshotSaved": "截图已保存到 {path}"
+}

@@ -1,0 +1,19 @@
+{
+  "phonePlugin.configInvalid": "Phone bridge configuration is invalid: {fields}",
+  "phonePlugin.notReady": "Phone bridge is not connected to the broker.",
+  "phonePlugin.requestFailed": "Phone service request failed: {error}",
+  "phonePlugin.badResponse": "The phone service returned an unreadable response.",
+  "phonePlugin.commandFailed": "Phone command failed: {error}",
+  "phonePlugin.commandTimeout": "Phone command {action} timed out.",
+  "phonePlugin.pathRejected": "That path is outside the allowed roots.",
+  "phonePlugin.httpNotConfigured": "No phone file service URL is configured.",
+  "phonePlugin.fileTooLarge": "The file exceeds the upload limit.",
+  "phonePlugin.log.brokerConnected": "Phone bridge connected to MQTT broker",
+  "phonePlugin.log.brokerLost": "Phone bridge lost the broker: {error}",
+  "phonePlugin.log.badEvent": "Received an unreadable phone event",
+  "phonePlugin.log.batch": "Received {count} phone events in this batch",
+  "phonePlugin.event.failed": "Phone link disconnected",
+  "phonePlugin.dropped": "Phone event {kind} dropped by configuration",
+  "phonePlugin.importanceRaised": " (phone event importance raised to {minimum})",
+  "phonePlugin.screenshotSaved": "Screenshot saved to {path}"
+}

@@ -1,0 +1,13 @@
+name: phone_bridge
+display_name: Phone Bridge
+desc:
+  zh-CN: 将手机轻量后台服务接入 ShiritaiBot：状态、屏幕交互、个人数据与文件，并把手机作为主动性事件源
+  en: "Connect an Android background service to ShiritaiBot: status, screen control, personal data, files, and phone events"
+short_desc:
+  zh-CN: 手机事件源与工具桥接
+  en: Phone event source and tool bridge
+version: 0.1.0
+author: ShiritaiBot
+repo: https://github.com/ShiritaiBot-Devs/ShiritaiBot
+support_platforms: [qq, web]
+shiritaibot_version: ">=0.2"

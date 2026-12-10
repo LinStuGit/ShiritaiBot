@@ -1,0 +1,121 @@
+{
+  "broker_host": {
+    "type": "string",
+    "description": { "zh-CN": "MQTT Broker 地址", "en": "MQTT broker host" },
+    "hint": {
+      "zh-CN": "手机与本机共同连接的 Broker；手机只在事件发生时上行，插件不轮询手机。",
+      "en": "Broker reachable by both the phone and this host; the phone publishes on change and is never polled."
+    },
+    "default": ""
+  },
+  "broker_port": {
+    "type": "int",
+    "description": { "zh-CN": "Broker 端口", "en": "Broker port" },
+    "minimum": 1,
+    "maximum": 65535,
+    "default": 1883
+  },
+  "topic_prefix": {
+    "type": "string",
+    "description": { "zh-CN": "主题前缀", "en": "Topic prefix" },
+    "hint": {
+      "zh-CN": "事件主题为 <前缀>/<设备>/events。",
+      "en": "Events are published to <prefix>/<device>/events."
+    },
+    "default": "shiritaibot/phone"
+  },
+  "device_id": {
+    "type": "string",
+    "description": { "zh-CN": "目标设备 ID", "en": "Target device ID" },
+    "default": "phone"
+  },
+  "client_id": {
+    "type": "string",
+    "description": { "zh-CN": "插件 MQTT 客户端 ID", "en": "Plugin MQTT client ID" },
+    "default": "shiritaibot-pc"
+  },
+  "username": {
+    "type": "string",
+    "description": { "zh-CN": "Broker 用户名", "en": "Broker username" },
+    "default": ""
+  },
+  "password": {
+    "type": "string",
+    "secret": true,
+    "description": { "zh-CN": "Broker 密码", "en": "Broker password" },
+    "default": ""
+  },
+  "tls": {
+    "type": "bool",
+    "description": { "zh-CN": "使用 TLS", "en": "Use TLS" },
+    "default": false
+  },
+  "keepalive": {
+    "type": "int",
+    "description": { "zh-CN": "MQTT Keep Alive（秒）", "en": "MQTT keep alive (seconds)" },
+    "hint": {
+      "zh-CN": "手机端用长连接加遗嘱消息；心跳间隔越大越省电。",
+      "en": "The phone keeps one connection with an LWT; a longer interval saves power."
+    },
+    "minimum": 10,
+    "maximum": 1200,
+    "default": 60
+  },
+  "qos": {
+    "type": "int",
+    "description": { "zh-CN": "事件与命令 QoS", "en": "Event and command QoS" },
+    "slider": { "min": 0, "max": 1, "step": 1 },
+    "default": 1
+  },
+  "command_timeout": {
+    "type": "int",
+    "description": { "zh-CN": "命令超时（秒）", "en": "Command timeout (seconds)" },
+    "minimum": 5,
+    "maximum": 300,
+    "default": 30
+  },
+  "http_base_url": {
+    "type": "string",
+    "description": { "zh-CN": "文件服务地址（可选）", "en": "File service URL (optional)" },
+    "hint": {
+      "zh-CN": "仅在推送/拉取文件时按需连接；留空则文件工具不可用。",
+      "en": "Used only on demand for file push/pull; leave empty to disable file tools."
+    },
+    "default": ""
+  },
+  "allowed_roots": {
+    "type": "list",
+    "description": { "zh-CN": "文件访问目录白名单", "en": "File access root allowlist" },
+    "default": []
+  },
+  "upload_max_mb": {
+    "type": "int",
+    "description": { "zh-CN": "单文件上传上限（MB）", "en": "Max upload size (MB)" },
+    "minimum": 1,
+    "maximum": 200,
+    "default": 20
+  },
+  "ignored_kinds": {
+    "type": "list",
+    "description": { "zh-CN": "忽略的事件类型", "en": "Ignored event kinds" },
+    "default": []
+  },
+  "min_importance_battery": {
+    "type": "int",
+    "description": { "zh-CN": "电量事件最低重要性", "en": "Minimum importance for battery events" },
+    "slider": { "min": 0, "max": 4, "step": 1 },
+    "default": 2
+  },
+  "min_importance_notification": {
+    "type": "int",
+    "description": { "zh-CN": "通知事件最低重要性", "en": "Minimum importance for notification events" },
+    "slider": { "min": 0, "max": 4, "step": 1 },
+    "default": 1
+  },
+  "min_importance_foreground": {
+    "type": "int",
+    "description": { "zh-CN": "前台应用事件最低重要性", "en": "Minimum importance for foreground events" },
+    "slider": { "min": 0, "max": 4, "step": 1 },
+    "default": 0
+  }
+}
