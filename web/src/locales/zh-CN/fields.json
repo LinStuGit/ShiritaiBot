@@ -376,8 +376,7 @@
   "policy": {
     "shell_command": {
       "label": "Shell",
-      "help": "根据当前系统显示已安装的 Shell。切换时会自动设置运行命令所需的启动参数。",
-      "arguments": "附加参数",
+      "help": "选择用于执行命令的本机 Shell。",
       "unavailable": "没有检测到可用的 Shell"
     },
     "approval_timeout": {

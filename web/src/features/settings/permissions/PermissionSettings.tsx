@@ -33,7 +33,6 @@ import {
 } from "../../../ui/workspace";
 import { SegmentedControl } from "../../../ui/SegmentedControl";
 import { SettingsFields, SettingSection } from "../SettingsFields";
-import { TextFieldList } from "../../../components/TextFieldList";
 import { ToolPermissions } from "./ToolPermissions";
 import { PolicyGrants } from "./PolicyGrants";
 import "./permissions.css";
@@ -357,62 +356,33 @@ function ShellCommandSetting({
     command_arg: "",
   };
   const current = selected ?? fallback;
-  const storedArgs = value.slice(1);
-  const hasRequiredArgs =
-    current.prefix_args.every(
-      (argument, index) => storedArgs[index] === argument,
-    ) && storedArgs.at(-1) === current.command_arg;
-  const extraArgs = hasRequiredArgs
-    ? storedArgs.slice(current.prefix_args.length, -1)
-    : storedArgs;
   const choices = selected || !executable ? options : [fallback, ...options];
 
   return (
-    <div className="command-fields">
-      <SettingRow
-        label={t("policy.shell_command.label")}
-        help={t("policy.shell_command.help")}
+    <SettingRow
+      label={t("policy.shell_command.label")}
+      help={t("policy.shell_command.help")}
+    >
+      <select
+        aria-label={t("policy.shell_command.label")}
+        value={current.path}
+        onChange={(event) => {
+          const next = options.find(
+            (option) => option.path === event.target.value,
+          );
+          if (next)
+            onChange([next.path, ...next.prefix_args, next.command_arg]);
+        }}
       >
-        <select
-          aria-label={t("policy.shell_command.label")}
-          value={current.path}
-          onChange={(event) => {
-            const next = options.find(
-              (option) => option.path === event.target.value,
-            );
-            if (next)
-              onChange([
-                next.path,
-                ...next.prefix_args,
-                ...extraArgs,
-                next.command_arg,
-              ]);
-          }}
-        >
-          {choices.map((option) => (
-            <option key={option.path} value={option.path}>
-              {option.name}
-            </option>
-          ))}
-          {!choices.length && (
-            <option value="">{t("policy.shell_command.unavailable")}</option>
-          )}
-        </select>
-      </SettingRow>
-      <SettingRow label={t("policy.shell_command.arguments")} wide>
-        <TextFieldList
-          label={t("policy.shell_command.arguments")}
-          value={extraArgs}
-          onChange={(args) =>
-            onChange([
-              current.path,
-              ...current.prefix_args,
-              ...args,
-              ...(current.command_arg ? [current.command_arg] : []),
-            ])
-          }
-        />
-      </SettingRow>
-    </div>
+        {choices.map((option) => (
+          <option key={option.path} value={option.path}>
+            {option.name}
+          </option>
+        ))}
+        {!choices.length && (
+          <option value="">{t("policy.shell_command.unavailable")}</option>
+        )}
+      </select>
+    </SettingRow>
   );
 }

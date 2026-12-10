@@ -6,7 +6,7 @@ import os
 import platform
 import re
 import tomllib
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Annotated, Any, Literal, cast
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -199,10 +199,21 @@ def _detect_local_timezone() -> str:
     return "Asia/Shanghai"
 
 
+def shell_command_for(executable: str) -> list[str]:
+    name = PureWindowsPath(executable).name.lower().removesuffix(".exe")
+    args = {
+        "powershell": ("-NoProfile", "-NonInteractive", "-Command"),
+        "pwsh": ("-NoProfile", "-NonInteractive", "-Command"),
+        "cmd": ("/d", "/s", "/c"),
+        "bash": ("--noprofile", "--norc", "-c"),
+        "wsl": ("-e", "bash", "-c"),
+        "zsh": ("-f", "-c"),
+    }
+    return [executable, *args.get(name, ("-c",))]
+
+
 def _default_shell_command() -> list[str]:
-    if os.name == "nt":
-        return ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command"]
-    return ["bash", "--noprofile", "--norc", "-c"]
+    return shell_command_for("powershell.exe" if os.name == "nt" else "bash")
 
 
 _SUBAGENT_DEFAULT_COMMANDS: dict[str, list[str]] = {
@@ -915,6 +926,13 @@ class Policy(Model):
     debounce_suffixes: list[str] = Field(
         default_factory=lambda: ["?", "？", "。", "!", "！"], max_length=50  # i18n: ok
     )
+
+    @field_validator("shell_command")
+    @classmethod
+    def use_default_shell_arguments(cls, value: list[str]) -> list[str]:
+        if not value or not value[0].strip():
+            return _default_shell_command()
+        return shell_command_for(value[0])
 
     @model_validator(mode="before")
     @classmethod

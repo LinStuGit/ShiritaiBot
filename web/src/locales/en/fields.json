@@ -376,8 +376,7 @@
   "policy": {
     "shell_command": {
       "label": "Shell",
-      "help": "Installed shells on this system are listed. Required command mode arguments are set when you switch shells.",
-      "arguments": "Additional arguments",
+      "help": "Choose an installed shell for running commands.",
       "unavailable": "No available shell detected"
     },
     "approval_timeout": {

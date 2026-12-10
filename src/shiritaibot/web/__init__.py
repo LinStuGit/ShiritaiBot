@@ -38,6 +38,7 @@ from shiritaibot.config import (
     Settings,
     is_feishu_session,
     is_qq_official_session,
+    shell_command_for,
 )
 from shiritaibot.config.transfer import CONFIG_FILENAME, MAX_CONFIG_BYTES
 from shiritaibot.core import (
@@ -546,47 +547,33 @@ def create_app(
     async def config_shells():
         if os.name == "nt":
             candidates = [
-                (
-                    "PowerShell 7",
-                    "pwsh.exe",
-                    ["-NoProfile", "-NonInteractive"],
-                    "-Command",
-                ),
-                (
-                    "PowerShell",
-                    "powershell.exe",
-                    ["-NoProfile", "-NonInteractive"],
-                    "-Command",
-                ),
-                ("Command Prompt", "cmd.exe", ["/d", "/s"], "/c"),
-                ("Git Bash", "bash.exe", ["--noprofile", "--norc"], "-c"),
-                ("WSL", "wsl.exe", ["-e", "bash"], "-c"),
+                ("PowerShell 7", "pwsh.exe"),
+                ("PowerShell", "powershell.exe"),
+                ("Command Prompt", "cmd.exe"),
+                ("Git Bash", "bash.exe"),
+                ("WSL", "wsl.exe"),
             ]
         else:
             candidates = [
-                ("Bash", "bash", ["--noprofile", "--norc"], "-c"),
-                ("Zsh", "zsh", ["-f"], "-c"),
-                ("Fish", "fish", [], "-c"),
-                ("POSIX shell", "sh", [], "-c"),
-                ("Dash", "dash", [], "-c"),
-                ("KornShell", "ksh", [], "-c"),
-                (
-                    "PowerShell 7",
-                    "pwsh",
-                    ["-NoProfile", "-NonInteractive"],
-                    "-Command",
-                ),
+                ("Bash", "bash"),
+                ("Zsh", "zsh"),
+                ("Fish", "fish"),
+                ("POSIX shell", "sh"),
+                ("Dash", "dash"),
+                ("KornShell", "ksh"),
+                ("PowerShell 7", "pwsh"),
             ]
-        return [
-            {
-                "name": label,
-                "path": path,
-                "prefix_args": prefix_args,
-                "command_arg": command_arg,
-            }
-            for label, executable, prefix_args, command_arg in candidates
-            if (path := shutil.which(executable)) is not None
-        ]
+        options = []
+        for label, executable in candidates:
+            if path := shutil.which(executable):
+                command = shell_command_for(executable)
+                options.append({
+                    "name": label,
+                    "path": path,
+                    "prefix_args": command[1:-1],
+                    "command_arg": command[-1],
+                })
+        return options
 
     @api.get("/api/config/defaults", dependencies=protected)
     async def config_defaults():
