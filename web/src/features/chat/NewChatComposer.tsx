@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChatAttachment } from "../../api/types";
-import { ChatComposer } from "../../components/ChatComposer";
 import { useChatOutbox } from "../../hooks/useChatOutbox";
 import type { PageProps } from "../../pages/common";
-import { useModernWorkspace } from "../../ui/workspace";
 import { Composer } from "./Composer";
 
 export function NewChatComposer({
@@ -24,7 +22,6 @@ export function NewChatComposer({
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const { send } = useChatOutbox(client, act, session);
-  const Editor = useModernWorkspace() ? Composer : ChatComposer;
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -50,7 +47,7 @@ export function NewChatComposer({
   }
 
   return (
-    <Editor
+    <Composer
       client={client}
       act={act}
       session={session}

@@ -59,7 +59,7 @@ ShiritaiBot践行“一切皆工具（与 Skill）”的理念，希望能够尽
 - 📚 **技能系统**：安装 `.skill` 技能包（WebUI 上传或直接在聊天里发给 Bot），内置 `skill-creator` 与 `shiritai-plugin-dev`，助手可自己编写和改进技能或开发插件（详见 [技能系统](docs/SKILLS.md)）
 - 🔌 **MCP 接入**：连接 stdio / Streamable HTTP MCP 服务器，工具统一纳入权限与审批（详见 [MCP 接入](docs/MCP.md)）
 - 🌐 **多模型路由与订阅登录**：支持 OpenAI Chat Completions / Responses、OpenAI 订阅 OAuth、Anthropic、Gemini 协议，可设置主备模型和按任务路由，也可接入 Jev 等决策模型
-- 🖥️ **WebUI 工作台与桌面端**：提供全新工作台（支持切换旧版界面）、首次引导向导、多会话 Web Chat（支持文件与工作区）、权限/Shell 隔离管理、配置导入导出、日志与数据看板，并提供 Windows / macOS Electron 桌面客户端
+- 🖥️ **WebUI 工作台与桌面端**：提供全新工作台、首次引导向导、多会话 Web Chat（支持文件与工作区）、权限/Shell 隔离管理、配置导入导出、日志与数据看板，并提供 Windows / macOS Electron 桌面客户端
 - 🌏 **多语言**：支持简体中文（默认）和英文。WebUI、机器人回复、内置工具与 Skill 均已完成双语支持；可在 WebUI「设置 → 通用」切换界面语言与全局机器人语言（登录页和引导向导也提供界面语言切换），或用 `/lang` 单独切换某个会话
 
 ## 快速部署

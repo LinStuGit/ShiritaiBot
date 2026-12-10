@@ -146,14 +146,10 @@ function trusted(url) {
   return url === startupUrl.href || Boolean(origin && new URL(url).origin === origin);
 }
 
-function windowTheme() {
-  return preferences.webUi === "legacy" ? "light" : preferences.theme;
-}
-
 function captionOverlay() {
-  const theme = windowTheme();
+  const theme = preferences.theme;
   const dark = theme === "dark" || (theme === "system" && nativeTheme.shouldUseDarkColors);
-  return { height: preferences.webUi === "legacy" ? 38 : 44, color: dark ? "#121214" : "#ffffff",
+  return { height: 44, color: dark ? "#121214" : "#ffffff",
     symbolColor: dark ? "#ececef" : "#242426" };
 }
 
@@ -164,7 +160,7 @@ function updateWindowColors() {
 }
 
 function createWindow() {
-  startupUrl.searchParams.set("theme", windowTheme());
+  startupUrl.searchParams.set("theme", preferences.theme);
   const colors = captionOverlay();
   window = new BrowserWindow({
     width: 1340,
@@ -457,7 +453,6 @@ if (!app.requestSingleInstanceLock()) {
       }
       if ((key === "closeBehavior" && closeBehaviors.has(value)) ||
         (key === "notifications" && typeof value === "boolean") ||
-        (key === "webUi" && ["modern", "legacy"].includes(value)) ||
         (key === "theme" && ["system", "light", "dark"].includes(value))) {
         await savePreferences({ [key]: value });
       }

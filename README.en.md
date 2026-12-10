@@ -22,7 +22,7 @@
 
 </div>
 
-> **Language note:** ShiritaiBot uses Simplified Chinese by default. To switch the bot to English, set **Settings → General → Language** [设置 → 通用 → 语言] in the WebUI, or send `/lang en` in a chat. The WebUI has its own language switch under **Settings → General**, on the sign-in page, and in the onboarding wizard (as well as in the top bar of the legacy interface). The WebUI, the bot's replies, built-in tools and Skills, and the user guides are all available in English: [plugins](docs/PLUGINS.en.md), [Skills](docs/SKILLS.en.md), [MCP](docs/MCP.en.md), [knowledge base](docs/KNOWLEDGE.en.md), [stickers](docs/MEMES.en.md), [official QQ bot](docs/QQ-OFFICIAL.en.md), and [Feishu / Lark](docs/FEISHU.en.md). The internal design documents (`DESIGN.md`, `MEMORY.md`, `IMPLEMENTATION.md`) are still in Chinese. Menu names in this README match the English WebUI, with the Chinese label in brackets.
+> **Language note:** ShiritaiBot uses Simplified Chinese by default. To switch the bot to English, set **Settings → General → Language** [设置 → 通用 → 语言] in the WebUI, or send `/lang en` in a chat. The WebUI has its own language switch under **Settings → General**, on the sign-in page, and in the onboarding wizard. The WebUI, the bot's replies, built-in tools and Skills, and the user guides are all available in English: [plugins](docs/PLUGINS.en.md), [Skills](docs/SKILLS.en.md), [MCP](docs/MCP.en.md), [knowledge base](docs/KNOWLEDGE.en.md), [stickers](docs/MEMES.en.md), [official QQ bot](docs/QQ-OFFICIAL.en.md), and [Feishu / Lark](docs/FEISHU.en.md). The internal design documents (`DESIGN.md`, `MEMORY.md`, `IMPLEMENTATION.md`) are still in Chinese. Menu names in this README match the English WebUI, with the Chinese label in brackets.
 
 ## Why ShiritaiBot?
 
@@ -90,7 +90,7 @@ The goal is simple: by the time you think to ask, ShiritaiBot has already done t
 
 **Management**
 
-- 🖥️ **WebUI workspace & Desktop app**: modern workspace UI (with a toggle back to the legacy UI), onboarding wizard, multi-session Web Chat with file attachments and workspaces, permission & Shell workspace isolation settings, config export/import, logs, and usage dashboards — plus Electron desktop installers for Windows and macOS.
+- 🖥️ **WebUI workspace & Desktop app**: modern workspace UI, onboarding wizard, multi-session Web Chat with file attachments and workspaces, permission & Shell workspace isolation settings, config export/import, logs, and usage dashboards — plus Electron desktop installers for Windows and macOS.
 - 🌏 **Languages**: Simplified Chinese (the default) and English. The WebUI, bot replies, built-in tools, and Skills are all translated. Set the bot's global language and WebUI language under **Settings → General** [设置 → 通用] (or on the sign-in page / onboarding wizard), and switch a single chat with `/lang`.
 
 ## Quick start

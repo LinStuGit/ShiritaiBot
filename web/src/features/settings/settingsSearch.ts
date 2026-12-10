@@ -36,7 +36,7 @@ const extraFields: Record<string, string[]> = {
     "settings:desktop.launchAtLogin",
     "settings:desktop.dataDirectory",
   ],
-  appearance: ["shell:workspace.colorMode", "shell:workspace.edition"],
+  appearance: ["shell:workspace.colorMode"],
   persona: [
     "fields:basicSettings.persona.label",
     "fields:workPrompt.body.label",

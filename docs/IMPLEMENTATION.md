@@ -19,7 +19,7 @@
 | 插件系统 | API v2（`shiritaibot.api`：`metadata.yaml`、`_conf_schema.json`、指令/指令组、监听器、LLM 工具、Agent/发送/主动性 hook、`on_loaded`）与 v1 兼容；ZIP / GitHub 安装、`<home>/runtime/` 独立运行环境依赖管理、热重载与失败回退；内置 `email`、`feishu`（只读 CLI）、`github`、`thu_learn` 等插件（[PLUGINS.md](PLUGINS.md)） | 自动文件监视热重载（`--dev`）、插件市场 |
 | Routine | SQLite 待办/日程/课程/提醒/cron；增改删查工具与自动清理（30 天）；heapq 调度、UTC 持久化、时区 cron、重启补发；WebUI 月历视图与点击浮窗 | ICS 导入/订阅/导出、RFC 5545 RRULE、free slots、snooze、过期提醒汇总策略 |
 | Proactive | 统一单条/批量事件入口与状态 API；预处理、持久化去重、light/Jev 分类 Filter（0–4）；Proactive Loop 按默认权限快照执行；4 级强制通知、免打扰与通知策略；`InteractionRequired` 等待交互重跑；审计与短期摘要分离 | Markdown Playbook、细粒度动作模板、反馈学习、关注群、课程日程自动延后 |
-| WebUI、桌面端与分发 | 新版 Modern Workspace（支持切换旧版界面）、首次引导向导、多会话 Web Chat（工作区与文件附件、重启队列恢复、Token 用量条）、日程月历、记忆/知识库/表情库管理、监控看板、13 组设置页与搜索、配置导入导出、内置在线更新器；Electron 桌面端（Windows / macOS）；Docker 与一键安装脚本；中英双语 i18n（[I18N.md](I18N.md)） | 手机端实机全面验收、密码/QQ 验证码登录、生产级 HttpOnly Cookie session、CLI `init` / `backup` / `plugin` / `service` 子命令 |
+| WebUI、桌面端与分发 | 新版 Modern Workspace、首次引导向导、多会话 Web Chat（工作区与文件附件、重启队列恢复、Token 用量条）、日程月历、记忆/知识库/表情库管理、监控看板、13 组设置页与搜索、配置导入导出、内置在线更新器；Electron 桌面端（Windows / macOS）；Docker 与一键安装脚本；中英双语 i18n（[I18N.md](I18N.md)） | 手机端实机全面验收、密码/QQ 验证码登录、生产级 HttpOnly Cookie session、CLI `init` / `backup` / `plugin` / `service` 子命令 |
 
 ## 关键运行语义
 

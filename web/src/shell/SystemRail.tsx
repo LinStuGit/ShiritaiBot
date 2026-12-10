@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { desktop } from "../components/DesktopTitleBar";
-import { DesktopUpdateButton } from "../components/DesktopUpdateButton";
+import { DesktopUpdateAction } from "../features/updates/DesktopUpdateAction";
 import type { Theme } from "../hooks/useAppearance";
 import { IconButton } from "../ui/workspace";
 export interface SystemRailProps {
@@ -78,7 +78,7 @@ export function SystemRail({
         </IconButton>
       )}
       {desktop ? (
-        <DesktopUpdateButton busy={updateBusy} />
+        <DesktopUpdateAction busy={updateBusy} />
       ) : (
         <IconButton label={t("header.checkUpdate")} onClick={onUpdate}>
           <CloudDownload size={15} />

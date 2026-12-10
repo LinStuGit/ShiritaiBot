@@ -1,0 +1,89 @@
+.work-dialog.update-center {
+  width: min(620px, calc(100vw - 24px));
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.update-center .actions,
+.update-summary,
+.update-filters,
+.update-installed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.update-installed {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  border-block: 1px solid var(--border);
+  padding: 12px 0;
+}
+.update-filters {
+  margin: 16px 0;
+  gap: 16px;
+}
+.update-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.update-select {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.update-center .update-notes {
+  margin-block: 16px;
+  max-height: 40dvh;
+  overflow: auto;
+}
+.update-center .update-summary {
+  margin-bottom: 8px;
+}
+.update-center .commit-list,
+.update-local-files {
+  list-style: none;
+  padding: 0;
+}
+.update-center .commit-list li,
+.update-local-files li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.update-center .commit-list small {
+  margin-left: auto;
+}
+.update-footer:not(:empty) {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.update-center .update-log {
+  white-space: pre-wrap;
+  max-height: 32dvh;
+  overflow: auto;
+  background: var(--bg);
+  padding: 12px;
+}
+.update-center .update-result {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+.update-center .update-steps {
+  padding-inline-start: 24px;
+  color: var(--muted);
+}
+.update-center .update-steps .active {
+  font-weight: 600;
+  color: var(--text);
+}
+.update-center .update-steps .done {
+  color: var(--success);
+}

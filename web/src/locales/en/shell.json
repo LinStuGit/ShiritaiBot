@@ -149,29 +149,12 @@
     "back": "Back to workspace",
     "next": "Next",
     "prev": "Back",
-    "legacy": "Legacy UI",
-    "modern": "New UI",
-    "useLegacy": "Use legacy UI",
     "explore": "Start exploring",
-    "edition": "WebUI version",
-    "retirement": "The legacy UI may be removed in the next major release.",
     "theme": "Appearance",
     "light": "Light",
     "dark": "Dark",
     "system": "System",
     "noResults": "No results",
-    "tour": {
-      "0": "Welcome to the new ShiritaiBot WebUI.",
-      "1": "Meet your new sidebar.",
-      "2": "Choose light or dark mode.",
-      "3": "Explore your new workspace."
-    },
-    "detail": {
-      "0": "Chat, browse your library and check activity in one workspace.",
-      "1": "Find routines, the library and monitoring above your threads. Open settings from the bottom of the sidebar.",
-      "2": "Use the theme icon below your threads, or follow your system appearance.",
-      "3": "Switch interfaces any time in settings. The legacy UI may be removed in the next major release."
-    },
     "events": "Events",
     "logs": "Logs",
     "toolPolicy": "Tool permissions",
@@ -190,7 +173,7 @@
     "advanced": "Advanced",
     "intro": {
       "general": "Choose languages, desktop behavior and runtime options.",
-      "appearance": "Choose a color scheme and interface edition.",
+      "appearance": "Choose a color scheme.",
       "persona": "Adjust identity, conversations and proactive behavior.",
       "models": "Configure providers, models and task routing.",
       "channels": "Connect QQ, Feishu and other messaging platforms.",

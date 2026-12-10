@@ -4,15 +4,12 @@ import {
   type DesktopPreferences,
 } from "../components/DesktopTitleBar";
 
-export type Edition = "modern" | "legacy";
 export type Theme = DesktopPreferences["theme"];
-type Appearance = Pick<DesktopPreferences, "webUi" | "theme">;
+type Appearance = Pick<DesktopPreferences, "theme">;
 
 function browserAppearance(): Appearance {
-  const edition = localStorage.getItem("shiritaibot-web-ui");
   const theme = localStorage.getItem("shiritaibot-theme");
   return {
-    webUi: edition === "legacy" || edition === "modern" ? edition : "welcome",
     theme: theme === "dark" || theme === "light" ? theme : "system",
   };
 }
@@ -45,7 +42,7 @@ export function useAppearance(
   }, [authenticated, onError]);
 
   useLayoutEffect(() => {
-    if (!authenticated || !prefs || prefs.webUi === "legacy") return;
+    if (!authenticated || !prefs) return;
     const root = document.documentElement;
     const system = matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
@@ -77,11 +74,7 @@ export function useAppearance(
         const saved = await desktop.savePreference(key, value);
         if (!saved || saved[key] !== value)
           throw new Error("Desktop preference could not be saved");
-      } else
-        localStorage.setItem(
-          key === "webUi" ? "shiritaibot-web-ui" : "shiritaibot-theme",
-          value,
-        );
+      } else localStorage.setItem("shiritaibot-theme", value);
       setPrefs((prev) => prev && { ...prev, [key]: value });
       return true;
     } catch (error) {

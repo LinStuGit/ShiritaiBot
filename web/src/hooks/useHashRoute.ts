@@ -1,11 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
-import { hashForPage, pageFromHash } from "../navigation";
-import type { PageId } from "../navigation";
-
+import { useEffect, useState } from "react";
 /** Hash routing keeps deep links working behind FastAPI's static file handler. */
-export function useHashRoute(): [PageId, (page: PageId) => void, string] {
+export function useHashRoute(): string {
   const [hash, setHash] = useState(location.hash);
-  const page = pageFromHash(hash);
 
   useEffect(() => {
     const update = () => setHash(location.hash);
@@ -13,18 +9,5 @@ export function useHashRoute(): [PageId, (page: PageId) => void, string] {
     return () => window.removeEventListener("hashchange", update);
   }, []);
 
-  // Single-page navigation must not inherit the previous page's scroll offset.
-  // Guarded because jsdom (used by the unit tests) has no scrollTo implementation.
-  useEffect(() => {
-    if (typeof window.scrollTo === "function") {
-      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-    }
-  }, [page]);
-
-  const navigate = useCallback((next: PageId) => {
-    if (location.hash !== hashForPage(next)) location.hash = hashForPage(next);
-    setHash(hashForPage(next));
-  }, []);
-
-  return [page, navigate, hash];
+  return hash;
 }

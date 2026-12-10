@@ -15,7 +15,6 @@ import {
 import { useTranslation } from "react-i18next";
 import type { ConfigSnapshot } from "../../api/types";
 import { currentLocale, LOCALE_NAMES, setUiLocale } from "../../i18n";
-import { useWorkspaceAppearance } from "../../providers/ThemeProvider";
 import { WelcomeAvatar } from "../chat/avatar/WelcomeAvatar";
 import {
   steps,
@@ -147,7 +146,6 @@ export default function WizardDialog({
   close: (status: Status) => void;
 }) {
   const { t } = useTranslation("onboarding");
-  const { prefs } = useWorkspaceAppearance();
   const w = useOnboardingController(initial);
   const key = steps[w.step];
   const title = useRef<HTMLDivElement>(null);
@@ -156,11 +154,7 @@ export default function WizardDialog({
   }, [w.step]);
   function finish(path?: string) {
     close("completed");
-    if (path && prefs?.webUi === "legacy") {
-      window.dispatchEvent(
-        new CustomEvent("onboarding:navigate", { detail: path }),
-      );
-    } else if (path) location.hash = "/" + path;
+    if (path) location.hash = "/" + path;
   }
   return (
     <Tooltip.Provider>
