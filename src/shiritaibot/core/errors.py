@@ -44,11 +44,11 @@ def _clip(text: str, limit: int) -> str:
 
 
 def _endpoint(request: httpx.Request | None) -> str:
-    """``METHOD host/path`` without the query string, which may carry credentials."""
+    """Format the method, host, port and path without userinfo or query credentials."""
     if request is None:
         return ""
     url = request.url
-    return f"{request.method} {url.host}{url.path if url.path != '/' else ''}"
+    return f"{request.method} {url.netloc.decode('ascii')}{url.path if url.path != '/' else ''}"
 
 
 def _request_of(exc: httpx.HTTPError) -> httpx.Request | None:
