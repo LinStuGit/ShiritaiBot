@@ -173,7 +173,14 @@ internal class MqttClient(
 
     private fun readPacket(input: InputStream): ByteArray {
         input.read()
-        return ByteArray(readLength(input)).also { input.readFully(it) }
+        val body = ByteArray(readLength(input))
+        var offset = 0
+        while (offset < body.size) {
+            val read = input.read(body, offset, body.size - offset)
+            if (read < 0) throw IOException("socket closed")
+            offset += read
+        }
+        return body
     }
 
     companion object {
