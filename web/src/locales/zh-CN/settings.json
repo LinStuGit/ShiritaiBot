@@ -37,12 +37,6 @@
     "cleared": "{session} 已恢复使用默认语言。",
     "loadFailed": "无法读取会话语言设置。"
   },
-  "tokens": {
-    "admin": "<strong>管理令牌</strong>：登录这个 WebUI 用。存在 data/web.token，也可以用命令 <code>shiritaibot token</code> 查看。未登录时打开首页就是登录页（也可以直接访问 /login）。",
-    "adapter": "<strong>适配器访问令牌</strong>：Bot 连接 OneBot 协议端时带的密码，在「适配器」页填写；要和 NapCat 里配置的访问令牌一致。没设访问令牌就留空。",
-    "napcat": "<strong>NapCat WebUI 令牌</strong>：只用于打开 NapCat 自己的管理页面（默认 http://127.0.0.1:6099），和上面两个无关。",
-    "title": "令牌使用说明"
-  },
   "personaTabs": {
     "identity": "身份",
     "context": "对话",

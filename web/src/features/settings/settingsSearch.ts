@@ -45,11 +45,7 @@ const extraFields: Record<string, string[]> = {
     "settings:context.model",
     "settings:context.maxChars",
   ],
-  security: [
-    "settings:tokens.title",
-    "settings:transfer.export",
-    "settings:transfer.import",
-  ],
+  security: ["settings:transfer.export", "settings:transfer.import"],
   capabilities: [
     "approvals:scope",
     "approvals:session",

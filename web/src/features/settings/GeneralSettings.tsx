@@ -1,4 +1,4 @@
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { ConfigTransfer } from "../../components/ConfigTransfer";
 import { DesktopSettings } from "../../components/DesktopSettings";
 import { SessionLocaleList } from "../../components/LanguageSettings";
@@ -71,20 +71,8 @@ export function SecuritySettings({
   dirty: boolean;
   revision?: string;
 }) {
-  const { t } = useTranslation("settings");
   return (
     <div className="settings-stack">
-      <SettingSection title={t("tokens.title")}>
-        {(["admin", "adapter", "napcat"] as const).map((token) => (
-          <div className="token-note" key={token}>
-            <Trans
-              t={t}
-              i18nKey={`tokens.${token}`}
-              components={{ strong: <strong />, code: <code /> }}
-            />
-          </div>
-        ))}
-      </SettingSection>
       <ConfigTransfer
         client={client}
         act={act}

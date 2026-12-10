@@ -37,12 +37,6 @@
     "cleared": "{session} now uses the default language.",
     "loadFailed": "Couldn't load the session language settings."
   },
-  "tokens": {
-    "admin": "<strong>Admin token</strong>: signs in to this WebUI. It's stored in data/web.token, and you can also see it with <code>shiritaibot token</code>. When you're signed out, the home page is the sign-in page (you can also go to /login).",
-    "adapter": "<strong>Adapter access token</strong>: the password the bot uses to connect to the OneBot protocol client, entered on the Connections page. It must match the access token set in NapCat. Leave it empty if you didn't set one.",
-    "napcat": "<strong>NapCat WebUI token</strong>: only for opening NapCat's own admin page (http://127.0.0.1:6099 by default). It has nothing to do with the two above.",
-    "title": "About tokens"
-  },
   "personaTabs": {
     "identity": "Identity",
     "context": "Chat",

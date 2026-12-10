@@ -184,7 +184,7 @@
       "memory": "Configure memory profiles, bindings and retrieval.",
       "knowledge": "Manage collections, session bindings and indexing.",
       "memes": "Manage categories, collection and storage limits.",
-      "security": "Review access tokens and import or export settings."
+      "security": "Import or export settings."
     },
     "colorMode": "Color mode"
   }
