@@ -1,0 +1,45 @@
+name: Phone Bridge plugin package
+
+on:
+  push:
+    branches: [feat/harness-plugin]
+    paths:
+      - examples/plugins/phone_bridge/**
+      - .github/workflows/phone-bridge.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-bridge-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Package plugin ZIP
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/plugins
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: "0.12.7"
+          enable-cache: true
+      - name: Static checks
+        working-directory: ${{ github.workspace }}
+        run: |
+          uv sync --locked --only-group dev
+          uv run --no-sync ruff check examples/plugins/phone_bridge
+          uv run --no-sync python -m json.tool examples/plugins/phone_bridge/_conf_schema.json > /dev/null
+      - name: Package
+        run: |
+          zip -r phone_bridge.zip phone_bridge \
+            -x '**/__pycache__/*' -x '**/*.pyc'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: phone_bridge
+          path: examples/plugins/phone_bridge.zip
+          if-no-files-found: error
