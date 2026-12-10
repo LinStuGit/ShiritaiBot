@@ -54,8 +54,7 @@
   color: var(--muted);
   cursor: pointer;
 }
-.monitor-record pre,
-.monitor-log pre {
+.monitor-record pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -104,7 +103,6 @@
   padding: 12px;
   min-width: 0;
 }
-.monitor-log pre,
 .monitor-log-line {
   margin: 0;
   font:

@@ -212,7 +212,6 @@ export interface ApiClient {
     patch: Partial<Pick<WebChat, "title" | "pinned">>,
   ): Promise<unknown>;
   deleteWebChat(session: string): Promise<unknown>;
-  rawLogs(lines: number, query: string): Promise<{ lines: string[] }>;
   logs(filter: LogFilter): Promise<LogFeed>;
   logLevel(): Promise<{ level: string }>;
   setLogLevel(level: string): Promise<{ level: string }>;
@@ -557,10 +556,6 @@ export function createClient(getToken: () => string): ApiClient {
       ),
     taskPlan: (session) =>
       request<PlanStep[]>("/task-plan?session=" + encodeURIComponent(session)),
-    rawLogs: (lines, query) =>
-      request<{ lines: string[] }>(
-        "/logs/raw?lines=" + lines + "&q=" + encodeURIComponent(query),
-      ),
     logs: ({ limit, level, source, query }) =>
       request<LogFeed>(
         "/logs?" +
