@@ -43,6 +43,7 @@
   --danger-border: #fca5a5;
   --danger-bg: #fff1f2;
   --error-solid: #b91c1c;
+  --full-access: #ad470d;
   --warning-solid: #facc15;
   --warning-ink: #422006;
   --success: #16a34a;
@@ -75,6 +76,7 @@
 }
 
 [data-workspace-theme="dark"] {
+  --full-access: #ffab70;
   --code-background: #1e1e1e;
   --code-foreground: #d4d4d4;
 }

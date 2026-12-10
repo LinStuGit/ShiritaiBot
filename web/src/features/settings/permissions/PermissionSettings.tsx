@@ -24,6 +24,7 @@ import {
   normalizeRisks,
 } from "../../../lib/permissions";
 import { POLICY_FIELDS } from "../../../config/schema";
+import { useFullAccessConfirmation } from "../../../components/FullAccessConfirmation";
 import { SessionOptions } from "../../../components/SessionPicker";
 import {
   SettingRow,
@@ -74,9 +75,14 @@ export function PermissionSettings(
   } = state;
   const risks = normalizeRisks(profile.risks),
     preset = matchPreset(risks);
+  const { selectPreset, warningDialog } = useFullAccessConfirmation(
+    target + ":" + session,
+    applyPreset,
+  );
   if (detail)
     return (
       <div className="settings-stack">
+        {warningDialog}
         <button className="collection-back" onClick={() => setDetail(false)}>
           <ArrowLeft size={14} />
           {t("shell:workspace.backList", {
@@ -87,19 +93,20 @@ export function PermissionSettings(
           <SettingRow label={t("preset.label")} help={t("preset.help")}>
             <select
               aria-label={t("preset.label")}
+              data-preset={preset}
               value={preset}
               onChange={(e) => {
                 const p = PERMISSION_PRESETS.find(
                   (item) => item.value === e.target.value,
                 );
-                if (p) applyPreset(p.value);
+                if (p) selectPreset(p.value);
               }}
             >
               {preset === "custom" && (
                 <option value="custom">{t("preset.custom")}</option>
               )}
               {PERMISSION_PRESETS.map((p) => (
-                <option key={p.value} value={p.value}>
+                <option key={p.value} value={p.value} data-preset={p.value}>
                   {p.shortLabel}
                 </option>
               ))}
@@ -154,6 +161,7 @@ export function PermissionSettings(
     );
   return (
     <div className="settings-stack">
+      {warningDialog}
       <SettingSection title={t("availability.title")}>
         <SettingRow
           label={t("scope")}
@@ -263,7 +271,8 @@ export function PermissionSettings(
                   key={p.value}
                   aria-pressed={preset === p.value}
                   title={p.hint}
-                  onClick={() => applyPreset(p.value)}
+                  data-preset={p.value}
+                  onClick={() => selectPreset(p.value)}
                 >
                   <Icon size={18} />
                   {p.shortLabel}

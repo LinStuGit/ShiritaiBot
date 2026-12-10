@@ -45,6 +45,18 @@
       "hint": "Tools at every risk level run without approval"
     }
   },
+  "fullAccessWarning": {
+    "title": "Enable full access?",
+    "description": "In this scope, ShiritaiBot can use enabled tools, including high-risk tools, without asking for approval each time.",
+    "files": "Files and folders",
+    "filesHint": "Read, change, or delete files the bot can access.",
+    "terminal": "Terminal commands",
+    "terminalHint": "Run commands and change local software or settings.",
+    "network": "Network and connected apps",
+    "networkHint": "Send messages or files to external services through enabled integrations.",
+    "risk": "Mistakes or malicious instructions could cause data loss or expose sensitive information.",
+    "confirm": "Enable full access"
+  },
   "short": {
     "deny": "Block",
     "manual": "Manual",

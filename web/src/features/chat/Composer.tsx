@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { PRESETS, SEND_MODES } from "../../lib/composer";
 import { IconButton } from "../../ui/workspace";
 import { ContextUsageDetails } from "../../components/ContextUsageDetails";
+import { useFullAccessConfirmation } from "../../components/FullAccessConfirmation";
 import { ComposerMenu, ComposerOptions } from "./ComposerMenu";
 import { WorkspaceChip } from "./WorkspaceChip";
 import { useComposer, type ComposerProps } from "./useComposer";
@@ -94,6 +95,10 @@ function DraftItems({
 export function Composer(props: ComposerProps) {
   const { t } = useTranslation("composer");
   const state = useComposer(props);
+  const { selectPreset, warningDialog } = useFullAccessConfirmation(
+    props.session,
+    state.choosePreset,
+  );
   const fileInput = useRef<HTMLInputElement>(null);
   const commandsId = useId();
   const ready = Boolean(state.text.trim() || state.attachments.length);
@@ -256,15 +261,18 @@ export function Composer(props: ComposerProps) {
           </ComposerMenu>
           <ComposerMenu
             label={t("reviewMode")}
+            warning={state.currentPreset === "full_access"}
             display={state.presetLabel}
             icon={<ShieldCheck size={15} />}
           >
             <ComposerOptions
               options={PRESETS}
               value={state.currentPreset}
-              select={state.choosePreset}
+              warningValue="full_access"
+              select={selectPreset}
             />
           </ComposerMenu>
+          {warningDialog}
         </div>
         <div className="thread-composer-submit">
           <ContextGauge client={props.client} session={props.session} />

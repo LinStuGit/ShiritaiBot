@@ -90,7 +90,8 @@ export function ReadOnlyComposer({
                     </span>
                   ))}
                   <span>
-                    {t("reviewMode")} · {presetLabel}
+                    {t("reviewMode")} ·{" "}
+                    <span data-preset={preset}>{presetLabel}</span>
                   </span>
                   <span>{t("budgetValue", { count: data.budget })}</span>
                 </>

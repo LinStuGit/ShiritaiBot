@@ -1,0 +1,60 @@
+.thread-chip[data-warning="true"],
+.thread-menu [role="menuitemradio"][data-warning="true"],
+.setting-options > button[data-preset="full_access"],
+select[data-preset="full_access"],
+option[data-preset="full_access"],
+.thread-context [data-preset="full_access"] {
+  color: var(--full-access);
+}
+select[data-preset="full_access"] option:not([data-preset="full_access"]) {
+  color: var(--text);
+}
+.setting-options > button[data-preset="full_access"][aria-pressed="true"] {
+  --accent: var(--full-access);
+}
+.full-access-dialog {
+  display: grid;
+  gap: 14px;
+}
+.full-access-dialog h2,
+.full-access-dialog p,
+.full-access-dialog ul {
+  margin: 0;
+}
+.full-access-dialog h2,
+.full-access-dialog li,
+.full-access-dialog footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.full-access-dialog h2 {
+  font-size: 18px;
+}
+.full-access-dialog svg {
+  flex: none;
+  color: var(--full-access);
+}
+.full-access-dialog ul {
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--button-bg);
+}
+.full-access-dialog li {
+  padding-block: 10px;
+}
+.full-access-dialog li + li {
+  border-top: 1px solid var(--border);
+}
+.full-access-dialog small {
+  display: block;
+  color: var(--muted);
+}
+.full-access-dialog footer {
+  justify-content: flex-end;
+}
+.full-access-dialog footer button:last-child {
+  color: var(--full-access);
+  background: color-mix(in srgb, var(--full-access) 12%, var(--panel));
+  border-color: color-mix(in srgb, var(--full-access) 45%, var(--border));
+}

@@ -8,18 +8,21 @@ export function ComposerMenu({
   display,
   icon,
   disabled,
+  warning,
   children,
 }: {
   label: string;
   display: string;
   icon: ReactNode;
   disabled?: boolean;
+  warning?: boolean;
   children: ReactNode;
 }) {
   return (
     <Menu.Root>
       <Menu.Trigger
         className="thread-chip"
+        data-warning={warning || undefined}
         aria-label={label}
         title={display}
         disabled={disabled}
@@ -41,16 +44,19 @@ export function ComposerOptions<T extends string>({
   options,
   value,
   select,
+  warningValue,
 }: {
   options: readonly ComposerOption<T>[];
   value: string;
   select: (value: T) => void;
+  warningValue?: T;
 }) {
   return (
     <Menu.RadioGroup value={value}>
       {options.map((option) => (
         <Menu.RadioItem
           key={option.value}
+          data-warning={option.value === warningValue || undefined}
           value={option.value}
           onSelect={() => select(option.value)}
         >
