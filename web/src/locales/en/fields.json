@@ -406,7 +406,8 @@
       }
     },
     "max_steps": {
-      "label": "Max steps per turn"
+      "label": "Max steps per turn",
+      "help": "Set to 0 for unlimited tool-call steps, bounded by the turn time limit and context compaction."
     },
     "max_turn_seconds": {
       "label": "Time limit per turn (seconds)"

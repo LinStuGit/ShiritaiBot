@@ -755,8 +755,9 @@ export const POLICY_FIELDS: FieldSpec[] = [
     key: "max_steps",
     label: "fields:policy.max_steps.label",
     kind: "number",
-    min: 1,
+    min: 0,
     max: 200,
+    help: "fields:policy.max_steps.help",
   },
   {
     key: "max_turn_seconds",

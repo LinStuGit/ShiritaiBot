@@ -898,7 +898,7 @@ class Policy(Model):
     # Accepted for old configuration files; Shell now follows per-tool permissions.
     shell_enabled: bool = Field(default=False, exclude=True)
     shell_command: list[str] = Field(default_factory=_default_shell_command)
-    max_steps: int = Field(default=50, ge=1, le=200)
+    max_steps: int = Field(default=0, ge=0, le=200)
     max_turn_seconds: int = Field(default=1200, ge=10, le=7200)
     max_context_tokens: int = Field(default=128000, ge=2000, le=2000000)
     # Accepted for old configuration files; migrated into max_context_tokens on load.

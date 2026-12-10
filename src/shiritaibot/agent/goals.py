@@ -131,7 +131,7 @@ class Goals:
                     "origin": goal_context(ctx), "manual": True, "feedback": "",
                     "pending_subagents": {}, "subagent_inbox": {},
                     "max_continuations": 8, "continuations_used": 0,
-                    "step_budget": policy.max_steps * 9, "total_steps_used": 0,
+                    "step_budget": (policy.max_steps or 50) * 9, "total_steps_used": 0,
                     "time_budget": policy.max_turn_seconds * 9, "total_seconds_used": 0,
                     "token_budget": 1_000_000, "tokens_used": 0,
                 }

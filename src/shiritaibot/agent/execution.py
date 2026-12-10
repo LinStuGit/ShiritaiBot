@@ -54,7 +54,14 @@ class TurnExecution:
         self.tool_bundle = ToolBundle([])
         self.state = TurnState.PREPARING
         self.steps = 0
-        self.max_steps = min(cfg.policy.max_steps, steps) if steps is not None else cfg.policy.max_steps
+        policy_steps = cfg.policy.max_steps or None
+        self.max_steps: int | None = (
+            min(policy_steps, steps)
+            if steps is not None and policy_steps is not None
+            else steps
+            if steps is not None
+            else policy_steps
+        )
         self.deadline = self.soft_deadline = None
         if time_limited:
             seconds = min(cfg.policy.max_turn_seconds, seconds) if seconds is not None else cfg.policy.max_turn_seconds
@@ -120,7 +127,7 @@ class TurnExecution:
 
     def reserve_step(self, *, tool_free=False):
         self.check()
-        if self.steps >= self.max_steps - (0 if tool_free else 1):
+        if self.max_steps is not None and self.steps >= self.max_steps - (0 if tool_free else 1):
             raise TurnLimit("steps")
         self.steps += 1
 
@@ -235,7 +242,7 @@ class TurnExecution:
 
     async def wrap(self, reason, route, system, history, repair, **usage_options):
         self.state = TurnState.WRAPPING_UP
-        if self.steps >= self.max_steps or (self.exhausted and self.exhausted()):
+        if (self.max_steps is not None and self.steps >= self.max_steps) or (self.exhausted and self.exhausted()):
             self.state = TurnState.BUDGET_STOPPED
             return t("agent.execution.localHandoff")
         self.steps += 1
