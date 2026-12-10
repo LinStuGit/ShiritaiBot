@@ -68,10 +68,31 @@
   color: var(--accent);
   background: transparent;
 }
+.studio-docked .settings-search {
+  flex: none;
+  max-height: 34px;
+}
+.studio-docked .settings-navigation h2 {
+  max-height: 2em;
+}
+.studio-docked :is(.settings-search, .settings-navigation h2) {
+  overflow: hidden;
+}
 .studio[data-rail="true"]
   .studio-docked
   :is(.settings-search, .settings-navigation h2) {
-  display: none;
+  visibility: hidden;
+  max-height: 0;
+  margin-block: 0;
+  border-block-width: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .studio-docked :is(.settings-search, .settings-navigation h2) {
+    transition-property:
+      max-height, margin-block, border-block-width, visibility;
+    transition-duration: var(--motion-layout);
+    transition-timing-function: var(--ease-out);
+  }
 }
 .studio-page .settings-stack {
   gap: 28px;
