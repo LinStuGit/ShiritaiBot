@@ -1,5 +1,20 @@
 package com.kami.app.phonebridge
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.os.Build
+import android.os.IBinder
+import com.kami.app.ShizukuRunner
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.IOException
@@ -8,8 +23,11 @@ import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
+import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.min
+import org.json.JSONObject
 
 /**
  * Tiny MQTT 3.1.1 client for the phone bridge. No new dependency: one socket,
@@ -193,26 +211,6 @@ internal class MqttClient(
         }
     }
 }
-
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.Service
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.content.pm.ServiceInfo
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import android.os.BatteryManager
-import android.os.Build
-import android.os.IBinder
-import com.kami.app.ShizukuRunner
-import org.json.JSONObject
-import java.nio.charset.StandardCharsets
-import java.time.Instant
-import java.util.UUID
 
 /**
  * Lightweight phone-side daemon for the ShiritaiBot phone bridge plugin.
