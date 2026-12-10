@@ -7,6 +7,7 @@ import { PluginSettings } from "../features/settings/plugins/PluginSettings";
 import { MonitorOverview } from "../features/monitor/MonitorOverview";
 import { MonitorView } from "../features/monitor/MonitorView";
 import { RoutinesView } from "../features/routines/RoutinesView";
+import { WatchesView } from "../features/watches/WatchesView";
 import { MemoryBrowser } from "../features/library/memory/MemoryBrowser";
 import { MemoryStorage } from "../features/settings/storage/MemoryStorage";
 import { KnowledgeStorage } from "../features/settings/storage/KnowledgeStorage";
@@ -62,6 +63,7 @@ export function WorkspacePage({
     return <MonitorView page={page} client={api} act={act} />;
   if (route.path === "library/memory") return <MemoryBrowser client={api} />;
   if (page === "routine") return <RoutinesView client={api} act={act} />;
+  if (page === "watches") return <WatchesView client={api} act={act} />;
   if (!draft.config) {
     return draft.loading ? <LoadingBar label={t("config.loading")} /> : null;
   }

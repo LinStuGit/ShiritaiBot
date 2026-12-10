@@ -1,0 +1,151 @@
+{
+  "title": "Watches",
+  "loading": "Loading watches…",
+  "loadFailed": "Couldn't load watches: {error}",
+  "refresh": "Refresh",
+  "empty": "No watches yet. Ask the assistant in chat to set up a watch for you.",
+  "emptyFiltered": "No watches match the current filter.",
+  "filters": {
+    "status": "Filter by status",
+    "all": "All",
+    "live": "Active",
+    "paused": "Paused",
+    "ended": "Ended",
+    "session": "Filter by session",
+    "allSessions": "All sessions"
+  },
+  "stats": {
+    "total": "Total",
+    "active": "Active",
+    "paused": "Paused",
+    "error": "Errors"
+  },
+  "status": {
+    "active": "Active",
+    "paused": "Paused",
+    "fired": "Fired",
+    "expired": "Expired",
+    "cancelled": "Cancelled",
+    "error": "Failed"
+  },
+  "checkResult": {
+    "baseline": "Baseline established",
+    "unchanged": "No change",
+    "checked": "Checked without a match",
+    "triggered": "Triggered"
+  },
+  "waitingBaseline": "Waiting for baseline",
+  "probeTypes": {
+    "http": "HTTP Poll",
+    "process": "Process",
+    "file": "File",
+    "command": "Command",
+    "tool": "Tool",
+    "event": "Internal Event",
+    "webhook": "Webhook",
+    "plugin": "Plugin: {name}"
+  },
+  "scopeTypes": {
+    "qqGroup": "QQ Group",
+    "qqPrivate": "QQ Private",
+    "qqOfficialGroup": "Official QQ Group",
+    "qqOfficialPrivate": "Official QQ Private",
+    "feishuGroup": "Feishu Group",
+    "feishuPrivate": "Feishu Private",
+    "larkGroup": "Lark Group",
+    "larkPrivate": "Lark Private",
+    "web": "Web Chat",
+    "background": "Background"
+  },
+  "summary": {
+    "lastOk": "Checked {time}",
+    "neverChecked": "Not checked yet",
+    "fires_one": "{count} trigger",
+    "fires_other": "{count} triggers",
+    "lastFired": "Last triggered {time}"
+  },
+  "actions": {
+    "pause": "Pause",
+    "resume": "Resume",
+    "check": "Check now",
+    "resetToken": "Reset token",
+    "cancel": "Cancel watch",
+    "expand": "Show details",
+    "collapse": "Hide details",
+    "copy": "Copy",
+    "copied": "Copied",
+    "hide": "Hide",
+    "confirmCancel": "Cancel watch \"{title}\"? This cannot be undone.",
+    "confirmReset": "Reset the token and invalidate the previous callback URL?",
+    "pausedNotice": "Watch paused",
+    "resumedNotice": "Watch resumed",
+    "checkedNotice": "Check completed",
+    "cancelledNotice": "Watch cancelled",
+    "resetNotice": "Callback token reset"
+  },
+  "webhook": {
+    "newUrl": "New callback URL (shown once, copy it now)"
+  },
+  "details": {
+    "instructions": "Instructions",
+    "targetSession": "Target session",
+    "probe": "Probe",
+    "probeParams": "Probe parameters",
+    "schedule": "Schedule",
+    "policy": "Trigger policy",
+    "notification": "Notification & urgency",
+    "semantic": "Semantic condition",
+    "script": "Filter script",
+    "lastChecked": "Last checked",
+    "lastOk": "Last successful check",
+    "nextCheck": "Next check",
+    "baselineAt": "Baseline established",
+    "lastFired": "Last triggered",
+    "expiresAt": "Expires at",
+    "fires": "Trigger count",
+    "errors": "Consecutive errors",
+    "actor": "Created by",
+    "id": "Watch ID",
+    "minConfidence": "Min confidence {percent}%",
+    "pushMode": "Event-driven push (no polling)",
+    "everyInterval": "Every {duration}",
+    "cronSchedule": "Cron: {cron} ({timezone})",
+    "repeatOnce": "Trigger once",
+    "repeatEvery": "Repeat on every match",
+    "cooldown": "Cooldown {duration}",
+    "maxFires_one": "Max {count} trigger",
+    "maxFires_other": "Max {count} triggers",
+    "fireOnInitial": "Can trigger on initial baseline",
+    "notifyAlways": "Always notify",
+    "notifyJudge": "Assistant decides whether to notify",
+    "urgency": {
+      "normal": "Normal priority",
+      "high": "High priority",
+      "critical": "Critical priority"
+    },
+    "duration": {
+      "seconds": "{count}s",
+      "minutes": "{count}m",
+      "hours": "{count}h",
+      "days": "{count}d"
+    },
+    "paramLabels": {
+      "url": "URL",
+      "method": "Method",
+      "headers": "Headers",
+      "path": "Path",
+      "mode": "Mode",
+      "pid": "PID",
+      "name": "Process name",
+      "cmdline_contains": "Cmdline contains",
+      "command": "Command",
+      "cwd": "Working dir",
+      "timeout": "Timeout",
+      "tool_name": "Tool",
+      "arguments": "Arguments",
+      "source": "Source",
+      "kind": "Kind",
+      "sender_id": "Sender"
+    }
+  }
+}

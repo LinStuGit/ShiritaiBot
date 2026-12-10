@@ -11,6 +11,7 @@ import { ModelsPage } from "../pages/ModelsPage";
 import { OverviewPage } from "../pages/OverviewPage";
 import { PluginsPage } from "../pages/PluginsPage";
 import { RoutinePage } from "../pages/RoutinePage";
+import { WatchesView } from "../features/watches/WatchesView";
 import { SettingsPage } from "../pages/SettingsPage";
 import { SkillsPage } from "../pages/SkillsPage";
 import { SubagentsPage } from "../pages/SubagentsPage";
@@ -66,6 +67,8 @@ export function LegacyPage({
       return <EventsPage client={api} act={act} />;
     case "routine":
       return <RoutinePage client={api} act={act} />;
+    case "watches":
+      return <WatchesView client={api} act={act} />;
     case "memory":
       return (
         <MemoryPage

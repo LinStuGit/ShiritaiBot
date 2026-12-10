@@ -81,6 +81,10 @@
       "label": "日程任务",
       "subtitle": "待办、日程、提醒和定时任务。"
     },
+    "watches": {
+      "label": "事件监听",
+      "subtitle": "持续监听网页、文件、进程或外部事件，并在触发时自动响应。"
+    },
     "events": {
       "label": "主动动态",
       "subtitle": "主动性引擎收到的事件与分诊结果。"
@@ -129,6 +133,7 @@
   "documentTitle": "ShiritaiBot · 控制台",
   "workspace": {
     "routines": "日程任务",
+    "watches": "事件监听",
     "library": "资料库",
     "monitor": "运行监控",
     "general": "通用",

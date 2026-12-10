@@ -13,6 +13,7 @@ import {
   Database,
   MessagesSquare,
   Puzzle,
+  Radio,
   Settings,
   ShieldCheck,
 } from "lucide-react";
@@ -31,6 +32,7 @@ export interface WorkspaceGroup {
 }
 export const features: WorkspaceGroup[] = [
   { id: "routines", icon: CalendarDays, entries: [["routines", "routine"]] },
+  { id: "watches", icon: Radio, entries: [["watches", "watches"]] },
   {
     id: "library",
     icon: BookOpen,

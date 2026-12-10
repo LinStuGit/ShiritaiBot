@@ -81,6 +81,10 @@
       "label": "Schedule",
       "subtitle": "To-dos, events, reminders, and scheduled tasks."
     },
+    "watches": {
+      "label": "Watches",
+      "subtitle": "Monitor HTTP endpoints, files, processes, or external events and act when triggered."
+    },
     "events": {
       "label": "Proactive Feed",
       "subtitle": "Events the proactive engine received, and how it triaged them."
@@ -129,6 +133,7 @@
   "documentTitle": "ShiritaiBot · Console",
   "workspace": {
     "routines": "Routines",
+    "watches": "Watches",
     "library": "Library",
     "monitor": "Monitor",
     "general": "General",

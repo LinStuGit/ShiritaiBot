@@ -8,6 +8,7 @@ import {
   MessageSquare,
   Network,
   Puzzle,
+  Radio,
   Settings,
   ShieldCheck,
   Smile,
@@ -21,6 +22,7 @@ export type PageId =
   | "chat"
   | "events"
   | "routine"
+  | "watches"
   | "memory"
   | "memes"
   | "knowledge"
@@ -58,6 +60,7 @@ export const NAV_GROUPS: { id: "features" | "config"; pages: PageMeta[] }[] = [
       { id: "overview", icon: LayoutDashboard },
       { id: "chat", icon: MessageSquare },
       { id: "routine", icon: CalendarDays },
+      { id: "watches", icon: Radio },
       { id: "events", icon: Activity },
       { id: "logs", icon: Terminal },
     ],

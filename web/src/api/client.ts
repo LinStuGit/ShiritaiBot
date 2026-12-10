@@ -81,18 +81,49 @@ export interface LogFilter {
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
 
+export interface WatchSchedule {
+  interval?: number | null;
+  cron?: string;
+  timezone?: string;
+}
+
+export interface WatchSemantic {
+  condition: string;
+  min_confidence: number;
+}
+
 export interface WatchRecord {
   id: string;
   title: string;
   scope: string;
+  actor?: string;
+  instructions?: string;
   probe: { type: string; params: Record<string, unknown> };
+  script?: string;
+  semantic?: WatchSemantic | null;
+  schedule?: WatchSchedule | null;
+  min_interval?: number;
+  fire_on_initial?: boolean;
+  repeat?: "once" | "every";
+  cooldown?: number;
+  expires_at?: string | null;
+  max_fires?: number | null;
+  notify?: "always" | "judge";
+  urgency?: "normal" | "high" | "critical";
   status: "active" | "paused" | "error" | "expired" | "fired" | "cancelled";
+  definition_version?: number;
+  baseline_at?: string | null;
+  last_checked_at?: string | null;
   last_ok_at: string | null;
   last_fired_at: string | null;
+  next_check?: number | null;
   needs_baseline?: boolean;
   last_result?: "baseline" | "unchanged" | "checked" | "triggered" | null;
   last_error: string;
+  errors?: number;
   fires: number;
+  workspace?: string;
+  memory_profile?: string;
 }
 
 export interface ApiClient {

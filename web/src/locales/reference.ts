@@ -31,6 +31,7 @@ import skills from "./zh-CN/skills.json";
 import subagents from "./zh-CN/subagents.json";
 import subscription from "./zh-CN/subscription.json";
 import update from "./zh-CN/update.json";
+import watches from "./zh-CN/watches.json";
 
 export const reference = {
   adapters,
@@ -61,5 +62,6 @@ export const reference = {
   subagents,
   subscription,
   update,
+  watches,
 };
 export type Namespace = keyof typeof reference;
