@@ -1,0 +1,33 @@
+.work-scroll-area {
+  overflow: auto;
+  scrollbar-gutter: stable;
+  --scroll-thumb: color-mix(in srgb, var(--muted) 75%, transparent);
+}
+
+@supports selector(::-webkit-scrollbar) {
+  .work-scroll-area::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .work-scroll-area::-webkit-scrollbar-track,
+  .work-scroll-area::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  .work-scroll-area::-webkit-scrollbar-thumb {
+    background: var(--scroll-thumb);
+    border-radius: 999px;
+  }
+  .work-scroll-area::-webkit-scrollbar-thumb:hover {
+    background: var(--muted);
+  }
+  .work-scroll-area::-webkit-scrollbar-button {
+    display: none;
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .work-scroll-area {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+}

@@ -6,6 +6,7 @@ import type { PageProps } from "../../pages/common";
 import { LoadingBar } from "../../components/LoadingBar";
 import { BrandWordmark } from "../../components/BrandWordmark";
 import { WelcomeAvatar } from "./avatar/WelcomeAvatar";
+import { ScrollArea } from "../../ui/ScrollArea";
 import { MessageTimeline } from "./MessageTimeline";
 import { Composer } from "./Composer";
 import { ReadOnlyComposer } from "./ReadOnlyComposer";
@@ -84,7 +85,7 @@ export function ThreadView({
   }
   return (
     <>
-      <div
+      <ScrollArea
         className="thread-viewport"
         ref={viewport}
         onScroll={(e) => {
@@ -145,7 +146,7 @@ export function ThreadView({
             </span>
           )}
         </div>
-      </div>
+      </ScrollArea>
       {!session ? (
         <NewChatComposer
           client={client}

@@ -58,7 +58,6 @@
 .studio-scroll,
 .thread-viewport {
   flex: 1;
-  overflow: auto;
   overscroll-behavior: contain;
 }
 .studio-page {
@@ -139,7 +138,6 @@
 .studio-threads {
   flex: 1;
   min-height: 48px;
-  overflow-y: auto;
   border-top: 1px solid var(--border);
   padding-top: 8px;
 }
@@ -275,7 +273,6 @@
 .studio-palette [role="listbox"] {
   display: grid;
   max-height: 50dvh;
-  overflow: auto;
   margin-top: 8px;
 }
 .studio-palette [role="option"] {

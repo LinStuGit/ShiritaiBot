@@ -103,7 +103,10 @@ export function WorkspaceSidebar({
         </nav>
       )}
       {!route.settings && (
-        <nav className="studio-threads" aria-label={t("sidebar.list")}>
+        <nav
+          className="work-scroll-area studio-threads"
+          aria-label={t("sidebar.list")}
+        >
           {directory.groups.map((group) => {
             const folded = closed.has(group.key);
             return (

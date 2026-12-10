@@ -23,6 +23,7 @@ import {
 } from "../router/workspaceNavigation";
 import { IconButton, WorkspaceActionsHost, WorkspaceUI } from "../ui/workspace";
 import { SegmentedControl } from "../ui/SegmentedControl";
+import { ScrollArea } from "../ui/ScrollArea";
 import { CommandPalette } from "../ui/CommandPalette";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 import { SystemRail, type SystemRailProps } from "./SystemRail";
@@ -294,7 +295,7 @@ export function ModernWorkspace({
               loadError={directory.chats.error?.message}
             />
           ) : (
-            <div className="studio-scroll" ref={scroll}>
+            <ScrollArea className="studio-scroll" ref={scroll}>
               <div className="studio-page" data-settings={route.settings}>
                 {route.settings && route.group && (
                   <header className="settings-page-title">
@@ -333,7 +334,7 @@ export function ModernWorkspace({
                   {children}
                 </WorkspaceActionsHost.Provider>
               </div>
-            </div>
+            </ScrollArea>
           )}
           {saveBar}
         </main>

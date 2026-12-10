@@ -1,4 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
+import { ScrollArea } from "./ScrollArea";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -95,7 +96,7 @@ function CommandSearch({ commands, go }: CommandsProps) {
           }
         }}
       />
-      <div
+      <ScrollArea
         role="listbox"
         id="studio-commands"
         ref={list}
@@ -113,7 +114,7 @@ function CommandSearch({ commands, go }: CommandsProps) {
             {command.label}
           </button>
         ))}
-      </div>
+      </ScrollArea>
       {!matches.length && <p>{t("workspace.noResults")}</p>}
     </>
   );
