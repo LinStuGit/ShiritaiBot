@@ -21,19 +21,41 @@ from shiritaibot.watch.models import Observation
 
 STRING = {"type": "string", "minLength": 1}
 POSITIVE = {"type": "integer", "minimum": 1}
+FAKE_IP_RANGES = (ipaddress.ip_network("198.18.0.0/15"), ipaddress.ip_network("2001:2::/48"))
+COMMAND_JSON_LIMIT = 262144
 SCHEMAS = {
     "process": {
         **schema({"pid": POSITIVE, "name": STRING, "cmdline_contains": STRING}),
         "oneOf": [{"required": ["pid"]}, {"required": ["name"]}],
     },
     "file": schema({"path": STRING, "mode": {"enum": ["exists", "mtime", "tail"]}}, ["path"]),
-    "command": schema(
-        {"command": STRING, "cwd": STRING, "timeout": {**POSITIVE, "maximum": 60}}, ["command"]
-    ),
+    "command": {
+        **schema(
+            {
+                "command": STRING,
+                "argv": {
+                    "type": "array",
+                    "minItems": 1,
+                    "prefixItems": [STRING],
+                    "items": {"type": "string"},
+                },
+                "cwd": STRING,
+                "timeout": {**POSITIVE, "maximum": 60},
+                "parse": {"enum": ["json"]},
+            }
+        ),
+        "oneOf": [{"required": ["command"]}, {"required": ["argv"]}],
+    },
     "http": schema(
         {
             "url": STRING,
             "method": {"enum": ["GET", "HEAD"]},
+            "allow_hosts": {
+                "type": "array",
+                "items": STRING,
+                "uniqueItems": True,
+                "description": "Exact DNS names allowed to resolve to Clash fake IPs in 198.18.0.0/15 or 2001:2::/48.",
+            },
             "headers": {"type": "object", "additionalProperties": {"type": "string"}},
         },
         ["url"],
@@ -163,6 +185,12 @@ def http_params(params):
     return url, headers
 
 
+def command_description(params):
+    if "argv" in params:
+        return json.dumps(params["argv"], ensure_ascii=False)
+    return str(params.get("command", "")).strip()
+
+
 async def http(params, cursor, private, *, baseline=False):
     url, headers = http_params(params)
     if baseline:
@@ -174,6 +202,10 @@ async def http(params, cursor, private, *, baseline=False):
         type=socket.SOCK_STREAM,
     )
     ips = [ipaddress.ip_address(entry[4][0]) for entry in addresses]
+    host = url.raw_host.decode()
+    allow_fake = host.lower().rstrip(".") in {
+        name.lower().rstrip(".") for name in params.get("allow_hosts", [])
+    } and not any(host.rstrip(".") == str(ip) for ip in ips)
     # Translation/tunnel prefixes may encode a private IPv4 destination.
     tunnels = [
         ipaddress.ip_network(prefix)
@@ -183,13 +215,14 @@ async def http(params, cursor, private, *, baseline=False):
         not ips
         or not private
         and any(
-            not ip.is_global or ip.is_multicast or any(ip in prefix for prefix in tunnels)
+            (not ip.is_global and not (allow_fake and any(ip in net for net in FAKE_IP_RANGES)))
+            or ip.is_multicast
+            or any(ip in prefix for prefix in tunnels)
             for ip in ips
         )
     ):
         raise ValueError("HTTP destination is not public")
     # Connect to the validated address. Preserve Host and TLS identity without a second DNS lookup.
-    host = url.raw_host.decode()
     headers["Host"] = url.netloc.decode()
     headers["Accept-Encoding"] = "identity"
     if cursor:
@@ -351,7 +384,7 @@ class ProbeRegistry:
             cwd = await asyncio.to_thread(local_path, p["cwd"], workspace, self.app.home)
             if cwd == workspace:
                 await asyncio.to_thread(cwd.mkdir, parents=True, exist_ok=True)
-            argv = [
+            argv = p.get("argv") or [
                 *self.app.config.value.policy.shell_command,
                 self.app.plugins.filter_shell(p["command"]),
             ]
@@ -364,8 +397,23 @@ class ProbeRegistry:
                 cwd,
                 timeout=p.get("timeout", 30),
                 env=self.app.plugins.child_env(),
-                limit=16384,
+                limit=COMMAND_JSON_LIMIT + 1 if p.get("parse") == "json" else 16384,
             )
+            if p.get("parse") == "json":
+                stdout = data["stdout"].encode()
+                if len(stdout) > COMMAND_JSON_LIMIT:
+                    raise ValueError("command JSON stdout exceeds 256 KiB")
+                try:
+                    data["json"] = json.loads(stdout)
+                except ValueError as exc:
+                    raise ValueError(
+                        f"invalid command JSON (exit {data['exit_code']}): {exc}"
+                    ) from exc
+                for field in ("stdout", "stderr"):
+                    raw = data[field].encode()
+                    if len(raw) > 16384:
+                        data[field] = raw[:16384].decode(errors="ignore")
+                        data["truncated"] = True
             return Observation(data=data)
         if kind == "tool":
             target = self.target(p, ctx)

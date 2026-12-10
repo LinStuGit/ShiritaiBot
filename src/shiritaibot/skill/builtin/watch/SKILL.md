@@ -12,7 +12,26 @@ license: AGPL-3.0-or-later
 2. 优先用 `script` 去重和粗筛，需要理解新内容时再用 `semantic`。用 `watch_test` 验证脚本。传 `mode="replay"` 和 `data` 可离线试跑 HTTP、命令等探针，无需执行命令、访问数据源或调用模型。省略 `state` 模拟首采，后续把上次的 `new_state`（包括空字典）作为 `state`。需要核实真实输出时用 `mode="live"`，命令探针按正常权限执行。
 3. 试跑通过后用 `watch_create` 创建。拉取型探针首采会运行脚本并保存基线，默认从后续采样开始报警。要求当前已越界也立即报警时设 `fire_on_initial=true`。修改探针、脚本或语义条件会重新采样，暂停中的监听在恢复时建基线。纯推送监听从第一个事件开始判定。用 `needs_baseline`、`last_result`、`last_error` 核实状态后汇报。需要到期时设置带时区的 `expires_at`，传 null 可清除。使用 watch_update 暂停或恢复，watch_delete 取消。创建或重置时把 webhook URL 交给调用方。
 
-下面的 Linux 示例要求先核实 thermal zone 对应 CPU 且单位为毫摄氏度。将 `probe` 和 `schedule` 作为 JSON 对象传入。沙箱支持 `int`、`.strip()` 和字典 `.get()`，不支持 `import`、`try` 或 `isinstance`。
+先调用 `watch_lint` 检查脚本。已有监听可用 `{"id":"监听 ID","use_last_observation":true,"script":"..."}` 回放最近的完整样本及采样前的状态。也可用原探针定义加 `use_last_observation=true` 重试本会话的 live 试跑。试跑缓存最多保留最近 16 个会话与探针组合，重启后清空。两种回放都支持覆盖 `state`，样本上限为 4 MiB。试跑失败时查看 `error_type` 和 `error`。
+
+HTTP 探针可在 `params` 里设置 `"allow_hosts":["www.nmc.cn"]`，允许此域名解析到 Clash 的 `198.18.0.0/15` 或 `2001:2::/48` 网段。命令探针支持原有 `command` 或直接传 `argv`，例如 `["powershell","-NoProfile","-ExecutionPolicy","Bypass","-File","probe.ps1"]`。加 `"parse":"json"` 后可从 `data["json"]` 读取最多 256 KiB 的 UTF-8 JSON，stdout 和 stderr 的文本预览各保留 16 KiB。
+
+<!-- watch-sandbox:begin -->
+
+- 内置函数 — `abs`, `all`, `any`, `bool`, `dict`, `enumerate`, `float`, `int`, `len`, `list`, `max`, `min`, `range`, `round`, `set`, `sorted`, `str`, `sum`, `tuple`, `zip`
+- `str` — `count`, `endswith`, `find`, `join`, `lower`, `lstrip`, `replace`, `rstrip`, `split`, `splitlines`, `startswith`, `strip`, `upper`
+- `Match` — `end`, `group`, `start`
+- `dict` — `get`, `items`, `keys`, `setdefault`, `values`
+- `list` — `append`, `count`, `index`
+- `set` — `issubset`, `issuperset`
+- `re` — `findall`, `search`, `split`, `sub`
+- `json` — `dumps`, `loads`
+- AST 节点 — `Add`, `And`, `Assign`, `Attribute`, `AugAssign`, `BinOp`, `BoolOp`, `Break`, `Call`, `Compare`, `Constant`, `Continue`, `Dict`, `DictComp`, `Div`, `Eq`, `Expr`, `FloorDiv`, `For`, `FormattedValue`, `FunctionDef`, `Gt`, `GtE`, `If`, `IfExp`, `In`, `Is`, `IsNot`, `JoinedStr`, `List`, `ListComp`, `Load`, `Lt`, `LtE`, `Mod`, `Module`, `Mult`, `Name`, `Not`, `NotEq`, `NotIn`, `Or`, `Pow`, `Return`, `Set`, `SetComp`, `Slice`, `Store`, `Sub`, `Subscript`, `Tuple`, `UAdd`, `USub`, `UnaryOp`, `While`, `arg`, `arguments`, `comprehension`
+- f-string — `.0f`, `.1f`, `.2f`, `d`, `s`
+
+<!-- watch-sandbox:end -->
+
+下面的 Linux 示例要求先核实 thermal zone 对应 CPU 且单位为毫摄氏度。将 `probe` 和 `schedule` 作为 JSON 对象传入。
 
 ```json
 {

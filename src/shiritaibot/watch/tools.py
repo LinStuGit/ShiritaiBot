@@ -1,3 +1,4 @@
+from typing import Any
 from urllib.parse import urlsplit
 
 from shiritaibot.auth.guards import command_touches_sensitive
@@ -5,7 +6,9 @@ from shiritaibot.core import ActionAssessment, Tool
 from shiritaibot.core.logs import brief
 from shiritaibot.i18n import t
 from shiritaibot.tools import schema
+from shiritaibot.watch import WatchStageError, sandbox
 from shiritaibot.watch.models import WatchItem
+from shiritaibot.watch.probes import command_description
 
 SHORT_CMD_LIMIT = 140
 
@@ -14,7 +17,7 @@ def watch_tools(app):
     definition = WatchItem.model_json_schema()
     definitions = definition.pop("$defs")
 
-    def inline(node):
+    def inline(node: Any) -> Any:
         if isinstance(node, list):
             return [inline(value) for value in node]
         if not isinstance(node, dict):
@@ -28,8 +31,21 @@ def watch_tools(app):
     key = {"type": "string", "minLength": 1}
     sample = {
         **definition,
+        "required": [],
+        "oneOf": [
+            {"required": definition["required"], "not": {"required": ["id"]}},
+            {
+                "required": ["id", "use_last_observation"],
+                "properties": {"use_last_observation": {"const": True}},
+                "not": {
+                    "anyOf": [{"required": [k]} for k in definition["properties"] if k != "script"]
+                },
+            },
+        ],
         "properties": {
             **definition["properties"],
+            "id": key,
+            "use_last_observation": {"type": "boolean"},
             "state": {"type": "object"},
             "data": {"type": "object"},
             "mode": {"enum": ["live", "replay"]},
@@ -56,7 +72,7 @@ def watch_tools(app):
         raw_params = probe.get("params")
         params = raw_params if isinstance(raw_params, dict) else {}
         if probe_type == "command":
-            cmd = str(params.get("command") or "").strip()
+            cmd = command_description(params)
             summary = (
                 t("approvals.menu.summary.watch", probe=probe_type, detail=brief(cmd, 100))
                 if cmd and "\n" not in cmd and "\r" not in cmd and len(cmd) <= SHORT_CMD_LIMIT
@@ -120,7 +136,7 @@ def watch_tools(app):
         return assess_probe(args.get("probe"), args)
 
     def assess_test(ctx, args) -> ActionAssessment:
-        if args.get("mode") == "replay" or "data" in args:
+        if args.get("mode") == "replay" or "data" in args or args.get("use_last_observation"):
             return ActionAssessment(action_key="watch:replay", risk="safe")
         return assess_definition(ctx, args)
 
@@ -133,17 +149,34 @@ def watch_tools(app):
         return app.watch.probes.describe(ctx)
 
     async def test(ctx, args):
-        item = WatchItem.model_validate(
-            {k: v for k, v in args.items() if k in WatchItem.model_fields}
-        )
-        return await app.watch.test(
-            item,
-            ctx,
-            args.get("state"),
-            args.get("data"),
-            args.get("mode"),
-            args.get("default_triggered"),
-        )
+        stored = None
+        fields = {k: v for k, v in args.items() if k in WatchItem.model_fields}
+        if "id" in args:
+            app.watch.owner(ctx)
+            stored = await app.watch.get(args["id"], ctx.session)
+            fields = {**{k: stored[k] for k in WatchItem.model_fields if k in stored}, **fields}
+        item = WatchItem.model_validate(fields)
+        try:
+            return await app.watch.test(
+                item,
+                ctx,
+                args.get("state"),
+                args.get("data"),
+                args.get("mode"),
+                args.get("default_triggered"),
+                stored=stored,
+                use_last_observation=args.get("use_last_observation", False),
+            )
+        except WatchStageError as exc:
+            return {"error": str(exc), "error_type": exc.kind}
+
+    async def lint(ctx, args):
+        app.watch.owner(ctx)
+        try:
+            sandbox.parse(args["script"])
+        except sandbox.ScriptError as exc:
+            return {"valid": False, "error_type": "script_error", "errors": exc.diagnostics}
+        return {"valid": True, "errors": []}
 
     async def create(ctx, args):
         return await app.watch.create(WatchItem.model_validate(args), ctx)
@@ -160,6 +193,7 @@ def watch_tools(app):
     entries = [
         ("probes", probes, schema({}), "safe"),
         ("list", listing, schema({}), "safe"),
+        ("lint", lint, schema({"script": {"type": "string"}}, ["script"]), "safe"),
         ("test", test, sample, "normal"),
         ("create", create, definition, "normal"),
         ("update", update, update_schema, "normal"),

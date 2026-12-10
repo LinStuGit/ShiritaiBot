@@ -26,6 +26,8 @@ jobs:
         run: uv sync --locked --only-group dev
       - name: Lint
         run: uv run --no-sync ruff check src examples
+      - name: Verify generated watch sandbox reference
+        run: uv run --no-sync python scripts/generate_watch_docs.py --check
 
   web:
     name: WebUI format and type check

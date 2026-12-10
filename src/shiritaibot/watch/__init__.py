@@ -5,8 +5,11 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import json
 import secrets
 import unicodedata
+from collections import OrderedDict
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -17,8 +20,10 @@ from croniter import croniter
 from pydantic import Field, StrictBool
 
 from shiritaibot.core import (
+    ApprovalDenied,
     Context,
     ExternalEvent,
+    InteractionRequired,
     Model,
     PublicError,
     canonical,
@@ -33,7 +38,23 @@ from shiritaibot.proactive import first_object
 from shiritaibot.prompts import prompt
 from shiritaibot.watch import sandbox
 from shiritaibot.watch.models import Observation, WatchItem
-from shiritaibot.watch.probes import ProbeRegistry
+from shiritaibot.watch.probes import ProbeRegistry, command_description
+
+
+class WatchStageError(ValueError):
+    def __init__(self, kind, message):
+        self.kind = kind
+        super().__init__(message)
+
+
+@contextmanager
+def stage(kind):
+    try:
+        yield
+    except (ApprovalDenied, InteractionRequired):
+        raise
+    except Exception as exc:
+        raise WatchStageError(kind, str(exc) or type(exc).__name__) from exc
 
 
 def excerpt(value, limit=4096):
@@ -61,6 +82,7 @@ class WatchManager:
         self.slots = asyncio.Semaphore(self.cfg.concurrency)
         self.wake = asyncio.Event()
         self.incoming = asyncio.Queue(maxsize=1024)
+        self.live_samples = OrderedDict()
 
     @property
     def cfg(self):
@@ -71,7 +93,11 @@ class WatchManager:
 
     @staticmethod
     def public(row):
-        return {k: v for k, v in row.items() if k not in {"token_hash", "approval", "pending_hit"}}
+        return {
+            k: v
+            for k, v in row.items()
+            if k not in {"token_hash", "approval", "pending_hit", "replay_sample"}
+        }
 
     @staticmethod
     def upgrade_baseline(row):
@@ -149,8 +175,10 @@ class WatchManager:
             selected = await self.store.get("web_workspace", ctx.session)
             if selected:
                 workspace = Path(selected["path"])
-        await self.probes.validate(item.probe, ctx, workspace)
-        sandbox.parse(item.script)
+        with stage("probe_error"):
+            await self.probes.validate(item.probe, ctx, workspace)
+        with stage("script_error"):
+            sandbox.parse(item.script)
         minimum = self.probes.minimum(item.probe.type, item.probe.params)
         if item.schedule and (
             not minimum or item.schedule.interval and item.schedule.interval < minimum
@@ -167,7 +195,11 @@ class WatchManager:
             await self.app.permissions.check(
                 replace(ctx, require_manual_approval=True),
                 shell,
-                {"watch": probe.model_dump(), "instructions": item.instructions},
+                {
+                    "watch": probe.model_dump(),
+                    "instructions": item.instructions,
+                    "command": command_description(probe.params),
+                },
             )
             signature = fingerprint(probe.model_dump())
         elif probe.type == "tool":
@@ -309,9 +341,70 @@ class WatchManager:
     def clean(self, value):
         return excerpt(redact_secrets(excerpt(value), self.app.registry.secrets))
 
-    async def test(self, item, ctx, state=None, data=None, mode=None, default_triggered=None):
-        workspace = await self.validate(item, ctx)
-        push = not self.probes.minimum(item.probe.type, item.probe.params)
+    def replay_sample(self, obs, state):
+        sample = json.dumps(
+            {
+                "data": obs.data,
+                "default_triggered": obs.default_triggered,
+                "state": state,
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode()
+        if len(sample) <= 4 * 1024 * 1024:
+            return self.app.vault.cipher.encrypt(sample).decode()
+        return None
+
+    async def test(
+        self,
+        item,
+        ctx,
+        state=None,
+        data=None,
+        mode=None,
+        default_triggered=None,
+        *,
+        stored=None,
+        use_last_observation=False,
+    ):
+        self.owner(ctx)
+        if stored is not None:
+            with stage("script_error"):
+                sandbox.parse(item.script)
+            workspace = stored["workspace"]
+        else:
+            workspace = await self.validate(item, ctx)
+        cache_key = (
+            ctx.session,
+            ctx.actor,
+            ctx.memory_profile,
+            fingerprint(item.probe.model_dump()),
+        )
+        if use_last_observation:
+            if data is not None or default_triggered is not None or mode == "live":
+                raise ValueError(
+                    "stored replay cannot include live mode, data or default_triggered"
+                )
+            with stage("probe_error"):
+                snapshot = (
+                    stored.get("replay_sample")
+                    if stored is not None
+                    else self.live_samples.get(cache_key)
+                )
+                if not snapshot:
+                    raise ValueError(
+                        "no replayable observation; a complete sample of at most 4 MiB is required"
+                    )
+                saved = json.loads(self.app.vault.cipher.decrypt(snapshot.encode()))
+            data, default_triggered = saved["data"], saved["default_triggered"]
+            if state is None:
+                state = saved["state"]
+            mode = "replay"
+        push = not (
+            stored["min_interval"]
+            if stored is not None
+            else self.probes.minimum(item.probe.type, item.probe.params)
+        )
         if mode is None:
             mode = "replay" if data is not None or push else "live"
         if mode not in {"live", "replay"}:
@@ -321,7 +414,7 @@ class WatchManager:
         if mode == "replay" and data is None and not push:
             raise ValueError("replay requires sample data")
         approval = await self.authorize(item, ctx) if mode == "live" else None
-        row = self.initial(item, ctx, approval, workspace)
+        row = stored if stored is not None else self.initial(item, ctx, approval, workspace)
         async with self.slots:
             if mode == "replay":
                 if (
@@ -340,19 +433,38 @@ class WatchManager:
                     default_triggered=push if default_triggered is None else default_triggered,
                 )
             else:
-                obs = await self.probes.observe(row, ctx)
+                with stage("probe_error"):
+                    obs = await self.probes.observe(row, ctx)
             baseline = not push and state is None
             if baseline:
-                self.validate_baseline(row, obs)
-            hit, new, evidence = await sandbox.evaluate(
-                item.script, obs.data, state or {}, obs.default_triggered, self.cfg
-            )
+                with stage("probe_error"):
+                    self.validate_baseline(row, obs)
+            if mode == "live" and not obs.unchanged:
+                self.live_samples[cache_key] = self.replay_sample(obs, state)
+                self.live_samples.move_to_end(cache_key)
+                if len(self.live_samples) > 16:
+                    self.live_samples.popitem(last=False)
+            probe_error = obs.data.get("error") if item.probe.type == "http" else None
+            try:
+                with stage("script_error"):
+                    hit, new, evidence = await sandbox.evaluate(
+                        item.script, obs.data, state or {}, obs.default_triggered, self.cfg
+                    )
+            except WatchStageError as exc:
+                if probe_error:
+                    return {
+                        "error_type": "probe_error",
+                        "error": probe_error,
+                        "script_error": str(exc),
+                    }
+                raise
             eligible = hit and (not baseline or item.fire_on_initial)
             verdict = (
                 await self.semantic(row, evidence, False) if eligible and mode == "live" else None
             )
             needs_semantic = bool(eligible and item.semantic and mode == "replay")
         return {
+            **({"probe_error": probe_error} if probe_error else {}),
             "mode": mode,
             "baseline": baseline,
             "previous_state": state or {},
@@ -446,6 +558,7 @@ class WatchManager:
             evidence = None
             hit = False
             if not unchanged:
+                row["replay_sample"] = self.replay_sample(obs, None if baseline else state)
                 hit, state, evidence = await sandbox.evaluate(
                     row["script"], obs.data, state, obs.default_triggered, self.cfg
                 )
@@ -564,6 +677,7 @@ class WatchManager:
                         state={},
                         cursor="",
                         last_observation=None,
+                        replay_sample=None,
                         last_result=None,
                         last_ok_at=None,
                         errors=0,
