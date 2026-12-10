@@ -18,6 +18,7 @@
   transform: rotate(90deg);
 }
 .thread-waiting {
+  position: relative;
   display: inline-flex;
   padding: 8px 4px;
 }
