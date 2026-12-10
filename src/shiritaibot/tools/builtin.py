@@ -395,7 +395,8 @@ async def register_builtin(app) -> None:
             action_key=scan.action_key,
             summary=summary,
             sensitive_guard=guard,
-            safe_for_rule_grant=scan.safe_for_rule_grant and not guard,
+            destructive_guard=scan.destructive_guard,
+            safe_for_rule_grant=scan.safe_for_rule_grant and not guard and not scan.destructive_guard,
         )
 
     def assess_routine(_ctx, args) -> ActionAssessment:

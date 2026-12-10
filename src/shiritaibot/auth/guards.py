@@ -21,8 +21,20 @@ SENSITIVE_FILES = frozenset(
 SENSITIVE_DIRS = frozenset({"logs", "memory-profiles"})
 
 # 机器任意位置都视为敏感的文件与目录
-UNIVERSAL_SENSITIVE_FILES = SENSITIVE_FILES | frozenset({".credentials", ".env"})
-UNIVERSAL_SENSITIVE_DIRS = frozenset({".git", ".ssh", ".aws", ".gnupg", ".kube"})
+UNIVERSAL_SENSITIVE_FILES = SENSITIVE_FILES | frozenset(
+    {
+        ".credentials",
+        ".env",
+        ".git-credentials",
+        ".netrc",
+        ".npmrc",
+        ".pgpass",
+        ".pypirc",
+        ".claude.json",
+        ".vault-token",
+    }
+)
+UNIVERSAL_SENSITIVE_DIRS = frozenset({".git", ".ssh", ".aws", ".azure", ".gnupg", ".kube"})
 HOME_INTERNAL_DIRS = SENSITIVE_DIRS | frozenset({"profiles"})
 
 # workspace 相对路径保护名单（保持严格的读/发文件限制）
@@ -31,8 +43,12 @@ WORKSPACE_PROTECTED_PARTS = UNIVERSAL_SENSITIVE_FILES | UNIVERSAL_SENSITIVE_DIRS
 # 含凭据/状态的文件或目录特征；shell 命中时必须强制走单次人工审批
 SENSITIVE_FILE = re.compile(
     r"config\.toml|master\.key|web\.token|\.credentials|state\.sqlite3|state-pre-cleanup-"
+    r"|\.git-credentials|\.npmrc|\.netrc|\.pypirc|\.pgpass|\.claude\.json|\.vault-token"
+    r"|\.docker[\\/]config\.json|\.codex[\\/]auth\.json|\.gemini[\\/]oauth_creds\.json"
+    r"|\.cargo[\\/]credentials|\.m2[\\/]settings\.xml"
+    r"|\.config[\\/](?:gh[\\/]hosts\.yml|rclone[\\/]rclone\.conf|glab-cli[\\/]config\.yml|gcloud[\\/])"
     r"|profiles[\\/]"
-    r"|(?:^|[\s/'\"`\\=<(:|;&])(?:memory-profiles|\.ssh|\.aws|\.gnupg|\.kube)(?=$|[\\/\s'\"`|;&)])"
+    r"|(?:^|[\s/'\"`\\=<(:|;&])(?:memory-profiles|\.ssh|\.aws|\.azure|\.gnupg|\.kube)(?=$|[\\/\s'\"`|;&])"
     r"|(?:^|[\s/'\"`\\=<(:|;&])\.env(?:\.[^\s/'\"`\\;|&)]+)?(?=$|[\s'\"`\\;|&)])",
     re.I,
 )

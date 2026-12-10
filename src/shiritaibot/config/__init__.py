@@ -845,6 +845,8 @@ class PolicyRule(Model):
 
 class ToolPolicy(Model):
     risks: RiskPolicy = Field(default_factory=RiskPolicy)
+    # 命中高危破坏性 shell 指令时是否强制单次人工确认（与预设解耦，所有预设默认开启）。
+    guard_destructive: bool = True
     # 按工具分组（如 qq、watch、plugin:github、mcp:notion 或 mcp）覆写策略。
     categories: dict[str, ToolPermission] = Field(default_factory=dict)
     tools: dict[str, ToolPermission] = Field(default_factory=dict)

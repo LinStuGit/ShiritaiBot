@@ -76,6 +76,10 @@
     "custom": "自定义（已调整下方风险等级）",
     "label": "权限预设"
   },
+  "guardDestructive": {
+    "label": "拦截高危破坏性命令",
+    "help": "开启后（所有预设默认开启），即使 shell 设为自动或无需审批，命中 rm -rf、git push -f、sudo、curl|sh 等常见高危破坏命令时仍会要求人工确认。"
+  },
   "sandbox": {
     "help": "开启后仅可写入本会话目录和临时目录。需要 Linux 和 bubblewrap。",
     "label": "Shell 工作区隔离"

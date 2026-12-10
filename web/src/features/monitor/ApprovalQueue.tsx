@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { History, ShieldCheck } from "lucide-react";
+import type { ApprovalGrantMode } from "../../api/types";
 import type { PageProps } from "../../pages/common";
 import { ApprovalBanner } from "../chat/ApprovalBanner";
 import { PageNavigation, PAGE_SIZE } from "../../ui/PageNavigation";
@@ -25,11 +26,15 @@ function ReviewList({
   });
   const { data } = query,
     pending = filter === "pending";
-  async function resolve(id: string, allow: boolean) {
+  async function resolve(
+    id: string,
+    allow: boolean,
+    grant?: ApprovalGrantMode,
+  ) {
     setBusy(true);
     try {
       await act(
-        () => client.resolveApproval(id, allow),
+        () => client.resolveApproval(id, allow, grant),
         t(allow ? "allowed" : "denied"),
       );
     } finally {
@@ -57,7 +62,7 @@ function ReviewList({
             key={row.id}
             approval={row}
             busy={busy}
-            onResolve={(allow) => void resolve(row.id, allow)}
+            onResolve={(allow, grant) => void resolve(row.id, allow, grant)}
           />
         ) : (
           <MonitorRecord

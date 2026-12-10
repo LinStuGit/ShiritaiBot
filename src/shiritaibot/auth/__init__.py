@@ -8,14 +8,19 @@ import re
 import time
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Awaitable, Callable
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Literal
 
 from cryptography.fernet import Fernet
 from pydantic import Field, StrictBool
 
 from shiritaibot.auth.guards import command_touches_sensitive
 from shiritaibot.auth.menu import QUICK_SECONDS, ApprovalMenu
-from shiritaibot.auth.shell_safety import action_prefix_matches, scan_shell_command
+from shiritaibot.auth.shell_safety import (
+    action_prefix_matches,
+    detect_destructive_command,
+    is_unparsed_guard,
+    scan_shell_command,
+)
 from shiritaibot.config import (
     ConfigRevisionConflict,
     PolicyRule,
@@ -297,26 +302,51 @@ class Permissions:
             return assessment.risk
         return tool.risk
 
+    @staticmethod
+    def rule_grant_target(
+        tool_name: str, assessment: ActionAssessment | None
+    ) -> tuple[str, str]:
+        """当调用具备安全规则授权资格时，返回 (action_prefix, 展示名称)。"""
+        if assessment is None or not assessment.safe_for_rule_grant or not assessment.action_key:
+            return "", ""
+        key = assessment.action_key
+        if key.startswith("shell:"):
+            label = key.removeprefix("shell:").replace(":", " ").strip()
+        else:
+            label = key
+        return key, label or tool_name
+
     def assess_call(self, ctx: Context, tool: Tool, args: dict[str, Any]) -> ActionAssessment:
-        """执行工具的参数级纯函数评估，并对 shell 叠加兜底敏感命令守卫与词法扫描。"""
+        """执行工具的参数级纯函数评估，并对 shell 叠加敏感守卫、破坏守卫与词法扫描。"""
         assessment = tool.assess(ctx, args) if tool.assess else ActionAssessment()
         if tool.name == "shell":
             cmd = str(args.get("command", ""))
             guard = assessment.sensitive_guard or command_touches_sensitive(cmd)
             if tool.assess is None:
                 scan = scan_shell_command(cmd)
+                destructive = assessment.destructive_guard or scan.destructive_guard
+                blocked = bool(guard or destructive)
                 assessment = replace(
                     assessment,
                     action_key=assessment.action_key or scan.action_key,
                     sensitive_guard=guard,
-                    safe_for_rule_grant=scan.safe_for_rule_grant and not guard,
+                    destructive_guard=destructive,
+                    safe_for_rule_grant=scan.safe_for_rule_grant and not blocked,
                 )
-            elif guard != assessment.sensitive_guard or (guard and assessment.safe_for_rule_grant):
-                assessment = replace(
-                    assessment,
-                    sensitive_guard=guard,
-                    safe_for_rule_grant=assessment.safe_for_rule_grant and not guard,
-                )
+            else:
+                destructive = assessment.destructive_guard or detect_destructive_command(cmd)
+                blocked = bool(guard or destructive)
+                if (
+                    guard != assessment.sensitive_guard
+                    or destructive != assessment.destructive_guard
+                    or (blocked and assessment.safe_for_rule_grant)
+                ):
+                    assessment = replace(
+                        assessment,
+                        sensitive_guard=guard,
+                        destructive_guard=destructive,
+                        safe_for_rule_grant=assessment.safe_for_rule_grant and not blocked,
+                    )
         return assessment
 
     def _rule_matches(
@@ -440,6 +470,7 @@ class Permissions:
         eff_risk = self.effective_risk(tool, assessment)
         action_key = assessment.action_key if assessment else ""
         guard = assessment.sensitive_guard if assessment else ""
+        destructive = assessment.destructive_guard if assessment else ""
 
         # L3：分层静态策略（rule > tool > category > risk）
         profile = self.tool_policy(ctx)
@@ -468,6 +499,8 @@ class Permissions:
                 )
                 if d_trace.sensitive_guard and not guard:
                     guard = d_trace.sensitive_guard
+                if d_trace.destructive_guard and not destructive:
+                    destructive = d_trace.destructive_guard
                 if RISK_RANK.get(d_trace.effective_risk, -1) > RISK_RANK.get(eff_risk, -1):
                     eff_risk = d_trace.effective_risk
                 if DECISION_RANK[d_decision] > DECISION_RANK[decision]:
@@ -485,7 +518,8 @@ class Permissions:
                     f"delegate_missing:{assessment.delegate_tool}",
                 )
 
-        # L4：硬资源守卫与强制单次人工审批收口
+        # L4：硬资源守卫、破坏指令护栏与强制单次人工审批收口
+        active_destructive = destructive if (destructive and profile.guard_destructive) else ""
         if guard:
             if tool.name == "shell" or (
                 assessment is not None and assessment.delegate_tool == "shell"
@@ -494,6 +528,8 @@ class Permissions:
                     decision, layer, rule_id, reason = "approve", "guard", "", guard
             else:
                 decision, layer, rule_id, reason = "deny", "guard", "", guard
+        elif active_destructive and decision in {"allow", "auto"}:
+            decision, layer, rule_id, reason = "approve", "guard", "", active_destructive
         if args is not None and ctx.require_manual_approval and decision in {"allow", "auto"}:
             decision, layer, rule_id, reason = (
                 "approve",
@@ -509,6 +545,7 @@ class Permissions:
             effective_risk=eff_risk,
             action_key=action_key,
             sensitive_guard=guard,
+            destructive_guard=active_destructive,
             reason=reason,
         )
 
@@ -690,13 +727,21 @@ class Permissions:
         decision, trace = self.evaluate(ctx, tool, args)
         if trace.sensitive_guard and not assessment.sensitive_guard:
             assessment = replace(assessment, sensitive_guard=trace.sensitive_guard)
+        if trace.destructive_guard and not assessment.destructive_guard:
+            assessment = replace(assessment, destructive_guard=trace.destructive_guard)
         if decision == "deny":
             raise PublicError("approvals.policyDenied")
         if trace.sensitive_guard:
             log.log("approvals.log.secretFile", describe_session(ctx.session))
+        elif is_unparsed_guard(trace.destructive_guard):
+            log.log("approvals.log.unparsedCommand", describe_session(ctx.session))
+        elif trace.destructive_guard:
+            log.log("approvals.log.destructiveCommand", describe_session(ctx.session))
         if decision == "allow":
             return
-        if not trace.sensitive_guard and self.lease_granted(ctx, tool, args, assessment=assessment):
+        if not (trace.sensitive_guard or trace.destructive_guard) and self.lease_granted(
+            ctx, tool, args, assessment=assessment
+        ):
             log.log(Text("approvals.log.quickGrant", name=tool.name), describe_session(ctx.session))
             return
         if decision == "auto":
@@ -710,6 +755,15 @@ class Permissions:
         future = asyncio.get_running_loop().create_future()
         self.pending[key] = future
         self._pending_scope[key] = ctx.session
+        grant_prefix, grant_label = self.rule_grant_target(tool.name, assessment)
+        can_grant = bool(
+            not ctx.background
+            and not ctx.require_manual_approval
+            and not trace.sensitive_guard
+            and not trace.destructive_guard
+            and self.caps(ctx.session).can_grant_permanent
+            and (tool.name != "shell" or bool(grant_prefix))
+        )
         body = {
             "tool": tool.name,
             "args": args,
@@ -725,6 +779,16 @@ class Permissions:
             **({"goal_id": ctx.goal_id} if ctx.goal_id else {}),
             **({"require_manual_approval": True} if ctx.require_manual_approval else {}),
             **({"sensitive_guard": trace.sensitive_guard} if trace.sensitive_guard else {}),
+            **({"destructive_guard": trace.destructive_guard} if trace.destructive_guard else {}),
+            **(
+                {
+                    "can_grant": True,
+                    **({"grant_prefix": grant_prefix} if grant_prefix else {}),
+                    **({"grant_label": grant_label} if grant_label else {}),
+                }
+                if can_grant
+                else {}
+            ),
         }
         where = describe_session(ctx.session)
         try:
@@ -804,6 +868,8 @@ class Permissions:
         if info.sensitive_guard or (
             tool.name == "shell" and command_touches_sensitive(str(args.get("command", "")))
         ):
+            return None
+        if info.destructive_guard and self.tool_policy(ctx).guard_destructive:
             return None
         self._prune_leases()
         for lease in self.leases.values():
@@ -944,7 +1010,7 @@ class Permissions:
         tool_obj = self.tool_lookup(tool_name) if self.tool_lookup else None
         probe_tool = tool_obj or Tool(tool_name, tool_name, {}, _noop_handler, risk="dangerous")
         info = self.assess_call(Context(row.get("scope", ""), "owner", "agent", owner=True), probe_tool, args)
-        if info.sensitive_guard:
+        if info.sensitive_guard or info.destructive_guard:
             return False
         if tool_name == "shell" and not info.safe_for_rule_grant:
             return False
@@ -955,7 +1021,7 @@ class Permissions:
         session: str,
         tool: str,
         *,
-        menu_target: str,
+        menu_target: str | None = None,
         action_prefix: str = "",
         scope_kind: LeaseScope = "session",
         scope_id: str = "",
@@ -963,7 +1029,7 @@ class Permissions:
         label: str = "",
     ) -> GrantLease:
         async with self.config.lock:
-            if not self.approval_target_current(menu_target):
+            if menu_target is not None and not self.approval_target_current(menu_target):
                 raise PublicError("approvals.menuExpired")
             target_scope_id = scope_id or session
             lease = self.grant_lease(
@@ -973,20 +1039,26 @@ class Permissions:
                 tool=tool,
                 action_prefix=action_prefix,
                 ttl=ttl,
-                granted_by=menu_target,
+                granted_by=menu_target or "web:owner",
                 label=label,
             )
             if scope_kind == "session" and not action_prefix:
                 self.quick[(session, tool)] = lease.expires_at
+        guard_dest = self.session_policy(Context(session, "owner", "agent", owner=True)).guard_destructive
         for row in await self.store.list("approval", scope=session):
             if row.get("status") != "pending" or row.get("tool") != tool:
                 continue
-            if row.get("require_manual_approval") or row.get("sensitive_guard"):
+            if row.get("require_manual_approval") or row.get("sensitive_guard") or (
+                guard_dest and row.get("destructive_guard")
+            ):
                 continue
             if scope_kind == "goal" and row.get("goal_id") != target_scope_id:
                 continue
             command = str((row.get("args") or {}).get("command", ""))
-            if tool == "shell" and command_touches_sensitive(command):
+            if tool == "shell" and (
+                command_touches_sensitive(command)
+                or (guard_dest and detect_destructive_command(command))
+            ):
                 continue
             if action_prefix and not self._row_matches_action_prefix(row, tool, action_prefix):
                 continue
@@ -1009,18 +1081,21 @@ class Permissions:
         risk: str,
         reason: str,
         *,
-        menu_target: str,
+        menu_target: str | None = None,
         action_prefix: str = "",
         label: str = "",
     ) -> str:
-        owner_id = self.config.value.approval_target_owner(menu_target)
+        if menu_target:
+            owner_id = self.config.value.approval_target_owner(menu_target)
+            approver = Context(menu_target, owner_id, "agent", owner=True)
+        else:
+            approver = Context("web:owner", "owner", "agent", owner=True)
         ctx = Context(session, "owner", "agent", owner=True)
-        approver = Context(menu_target, owner_id, "agent", owner=True)
         rule_id = self._rule_id_for(tool, action_prefix) if action_prefix else ""
         display = label or action_prefix or tool
 
         def grant(profile: SessionPolicy) -> SessionPolicy:
-            if not self.approval_target_current(menu_target):
+            if menu_target is not None and not self.approval_target_current(menu_target):
                 raise PublicError("approvals.menuExpired")
             updated = profile.model_copy(deep=True)
             if action_prefix:
@@ -1073,13 +1148,19 @@ class Permissions:
             t("approvals.grant.memoryTitle", tool=display),
             t("approvals.grant.memoryBody", session=session, tool=display, now=now()),
         )
+        guard_dest = self.session_policy(ctx).guard_destructive
         for row in await self.store.list("approval", scope=session):
             if row.get("status") != "pending" or row.get("tool") != tool:
                 continue
-            if row.get("require_manual_approval") or row.get("sensitive_guard"):
+            if row.get("require_manual_approval") or row.get("sensitive_guard") or (
+                guard_dest and row.get("destructive_guard")
+            ):
                 continue
             command = str((row.get("args") or {}).get("command", ""))
-            if tool == "shell" and command_touches_sensitive(command):
+            if tool == "shell" and (
+                command_touches_sensitive(command)
+                or (guard_dest and detect_destructive_command(command))
+            ):
                 continue
             if action_prefix and not self._row_matches_action_prefix(row, tool, action_prefix):
                 continue
@@ -1089,6 +1170,84 @@ class Permissions:
                 continue
         tail = t("approvals.grant.remembered") if saved else t("approvals.grant.notRemembered")
         return t("approvals.grant.done", tool=display, tail=tail)
+
+    async def approve_with_grant(
+        self,
+        key: str,
+        *,
+        mode: Literal["quick", "always"],
+        approver: Context,
+    ) -> str:
+        """从 WebUI 审批卡片授予 5 分钟/Goal 临时租约或同类永久免问，并放行当前待审请求。"""
+        row = await self.store.get("approval", key)
+        if row is None or not self.is_waiting(row) or not self.can_review(row["scope"], approver):
+            raise PublicError("approvals.notFound")
+        scope = str(row["scope"])
+        tool_name = str(row["tool"])
+        args = row.get("args") or {}
+        if (
+            row.get("require_manual_approval")
+            or row.get("sensitive_guard")
+            or scope.startswith("background:")
+            or not self.caps(scope).can_grant_permanent
+        ):
+            raise PublicError("approvals.policyDenied")
+        tool_obj = self.tool_lookup(tool_name) if self.tool_lookup else None
+        probe_tool = tool_obj or Tool(
+            tool_name,
+            tool_name,
+            {},
+            _noop_handler,
+            risk=str(row.get("risk") or "dangerous"),
+        )
+        scope_ctx = Context(scope, "owner", "agent", owner=True)
+        assessment = self.assess_call(scope_ctx, probe_tool, args)
+        if assessment.sensitive_guard or (
+            tool_name == "shell" and command_touches_sensitive(str(args.get("command", "")))
+        ):
+            raise PublicError("approvals.policyDenied")
+        if self.session_policy(scope_ctx).guard_destructive and (
+            row.get("destructive_guard") or assessment.destructive_guard
+        ):
+            raise PublicError("approvals.policyDenied")
+        prefix, label = self.rule_grant_target(tool_name, assessment)
+        if tool_name == "shell" and not prefix:
+            raise PublicError("approvals.policyDenied")
+
+        display = label or prefix or tool_name
+        if mode == "quick":
+            goal_id = str(row.get("goal_id") or "")
+            is_goal = bool(prefix and goal_id)
+            await self.grant_quick(
+                scope,
+                tool_name,
+                menu_target=None,
+                action_prefix=prefix,
+                scope_kind="goal" if is_goal else "session",
+                scope_id=goal_id if is_goal else scope,
+                ttl=GOAL_LEASE_SECONDS if is_goal else QUICK_SECONDS,
+                label=label,
+            )
+            if is_goal:
+                msg = t("approvals.menu.quickRuleGoalGranted", label=display)
+            elif prefix:
+                msg = t("approvals.menu.quickRuleGranted", label=display)
+            else:
+                msg = t("approvals.menu.quickGranted", name=tool_name)
+        else:
+            msg = await self.grant_permanent(
+                scope,
+                tool_name,
+                str(row.get("risk") or probe_tool.risk),
+                str(row.get("reason") or ""),
+                menu_target=None,
+                action_prefix=prefix,
+                label=label,
+            )
+
+        if self.is_waiting(await self.store.get("approval", key)):
+            await self.resolve(key, True, approver=approver)
+        return msg
 
     async def grant_rows(self, approver: Context) -> list[dict]:
         scope = approver.session if not self.caps(approver.session).cross_session_review else None

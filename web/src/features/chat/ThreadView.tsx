@@ -1,7 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import type { ApprovalRecord, HistoryMessage } from "../../api/types";
+import type {
+  ApprovalGrantMode,
+  ApprovalRecord,
+  HistoryMessage,
+} from "../../api/types";
 import type { PageProps } from "../../pages/common";
 import { LoadingBar } from "../../components/LoadingBar";
 import { BrandWordmark } from "../../components/BrandWordmark";
@@ -72,11 +76,15 @@ export function ThreadView({
     scroll();
     return () => observer.disconnect();
   }, []);
-  async function resolve(id: string, allow: boolean) {
+  async function resolve(
+    id: string,
+    allow: boolean,
+    grant?: ApprovalGrantMode,
+  ) {
     setReviewing(true);
     try {
       await act(
-        () => client.resolveApproval(id, allow),
+        () => client.resolveApproval(id, allow, grant),
         t(allow ? "workspace.allowed" : "workspace.denied"),
       );
     } finally {
@@ -134,7 +142,7 @@ export function ThreadView({
                 leaving={leaving}
                 approval={row}
                 busy={reviewing}
-                onResolve={(allow) => void resolve(row.id, allow)}
+                onResolve={(allow, grant) => void resolve(row.id, allow, grant)}
               />
             )}
           </AnimatedItems>

@@ -456,6 +456,7 @@ export interface PermissionTrace {
   effective_risk: string;
   action_key: string;
   sensitive_guard: string;
+  destructive_guard?: string;
   reason: string;
 }
 
@@ -475,6 +476,8 @@ export interface PolicyRule {
 
 export interface ToolPolicy {
   risks: RiskPolicy;
+  /** 命中高危破坏性 shell 指令时是否强制单次人工确认（缺省开启，与预设无关）。 */
+  guard_destructive?: boolean;
   /** 按分组覆盖权限（支持内置分类、plugin:<id>、mcp:<server> 及 mcp/plugin 总分组）。 */
   categories?: Record<string, ToolPermission>;
   tools: Record<string, ToolPermission>;
@@ -783,6 +786,8 @@ export interface ActivityRecord {
 export type ApprovalStatus =
   "pending" | "approved" | "denied" | "expired" | "cancelled";
 
+export type ApprovalGrantMode = "once" | "quick" | "always";
+
 export interface ApprovalRecord {
   id: string;
   scope: string;
@@ -794,6 +799,12 @@ export interface ApprovalRecord {
   turn: string;
   reviewer?: "human" | "model";
   reason?: string;
+  /** 生效的风险等级；敏感/危险时「始终允许」带高危提醒。 */
+  risk?: string;
+  can_grant?: boolean;
+  grant_prefix?: string;
+  grant_label?: string;
+  goal_id?: string;
 }
 
 export interface EventRecord {

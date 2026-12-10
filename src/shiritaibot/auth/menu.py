@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from shiritaibot.auth.guards import SENSITIVE_FILE as SENSITIVE_FILE
 from shiritaibot.auth.guards import command_touches_sensitive
+from shiritaibot.auth.shell_safety import is_unparsed_guard
 from shiritaibot.core import ActionAssessment, Context, PublicError, Tool, canonical, uid
 from shiritaibot.core.logs import brief
 from shiritaibot.i18n import t
@@ -674,23 +675,20 @@ class _ChatMenu:
             return False
         if req.assessment and req.assessment.sensitive_guard:
             return False
+        if (
+            req.assessment
+            and req.assessment.destructive_guard
+            and self.permissions.tool_policy(req.ctx).guard_destructive
+        ):
+            return False
         return not (
             req.tool.name == "shell"
             and command_touches_sensitive(str(req.args.get("command", "")))
         )
 
-    @staticmethod
-    def _rule_grant_target(req: Request) -> tuple[str, str]:
+    def _rule_grant_target(self, req: Request) -> tuple[str, str]:
         """当调用具备安全规则授权资格时，返回 (action_prefix, 展示名称)。"""
-        info = req.assessment
-        if info is None or not info.safe_for_rule_grant or not info.action_key:
-            return "", ""
-        key = info.action_key
-        if key.startswith("shell:"):
-            label = key.removeprefix("shell:").replace(":", " ").strip()
-        else:
-            label = key
-        return key, label or req.tool.name
+        return self.permissions.rule_grant_target(req.tool.name, req.assessment)
 
     def _single_text(self, req: Request) -> str:
         lines = [
@@ -718,7 +716,19 @@ class _ChatMenu:
         elif req.ctx.require_manual_approval:
             lines.append(t("approvals.menu.option.perCall"))
         elif self.permissions.caps(req.ctx.session).can_grant_permanent:
-            lines.append(t("approvals.menu.option.limited"))
+            if (
+                req.assessment
+                and req.assessment.destructive_guard
+                and self.permissions.tool_policy(req.ctx).guard_destructive
+                and not req.assessment.sensitive_guard
+            ):
+                # 解析失败只是无法归类，未必真的破坏性，提示措辞分开
+                if is_unparsed_guard(req.assessment.destructive_guard):
+                    lines.append(t("approvals.menu.option.limitedUnparsed"))
+                else:
+                    lines.append(t("approvals.menu.option.limitedDestructive"))
+            else:
+                lines.append(t("approvals.menu.option.limited"))
         return "\n".join(lines)
 
     def _list_text(self, requests: list[Request]) -> str:

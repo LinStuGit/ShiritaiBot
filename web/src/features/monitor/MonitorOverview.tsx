@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ArrowUpRight, Bot, Cable, ShieldCheck, Wrench } from "lucide-react";
-import type { Settings } from "../../api/types";
+import type { ApprovalGrantMode, Settings } from "../../api/types";
 import type { PageProps, NavigationProps } from "../../pages/common";
 import { IconButton } from "../../ui/workspace";
 import { ApprovalBanner } from "../chat/ApprovalBanner";
@@ -17,11 +17,15 @@ export function MonitorOverview({
 }: { config?: Settings } & PageProps & NavigationProps) {
   const { t } = useTranslation(["overview", "shell", "dashboard"]);
   const [busy, setBusy] = useState(false);
-  async function resolve(id: string, allow: boolean) {
+  async function resolve(
+    id: string,
+    allow: boolean,
+    grant?: ApprovalGrantMode,
+  ) {
     setBusy(true);
     try {
       await act(
-        () => client.resolveApproval(id, allow),
+        () => client.resolveApproval(id, allow, grant),
         t(allow ? "allowedOnce" : "deniedOnce"),
       );
     } finally {
@@ -114,7 +118,7 @@ export function MonitorOverview({
               key={row.id}
               approval={row}
               busy={busy}
-              onResolve={(allow) => void resolve(row.id, allow)}
+              onResolve={(allow, grant) => void resolve(row.id, allow, grant)}
             />
           ))}
         </section>

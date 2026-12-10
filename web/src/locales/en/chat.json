@@ -85,6 +85,10 @@
     "needsYou": "Needs your confirmation · {id}",
     "deny": "Deny",
     "allowOnce": "Allow once",
+    "allowQuick": "Allow {label} (5m)",
+    "allowGoal": "Allow {label} (Goal)",
+    "allowAlways": "Always allow {label}{warning}",
+    "dangerous": " (⚠ high risk, be careful)",
     "validUntil": "valid until {time}"
   },
   "timeline": {

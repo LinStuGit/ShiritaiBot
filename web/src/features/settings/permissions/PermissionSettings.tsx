@@ -106,6 +106,21 @@ export function PermissionSettings(
               ))}
             </select>
           </SettingRow>
+          <SettingRow
+            label={t("guardDestructive.label")}
+            help={t("guardDestructive.help")}
+          >
+            <Switch
+              label={t("guardDestructive.label")}
+              value={profile.guard_destructive ?? true}
+              onChange={(v) =>
+                update({
+                  ...profile,
+                  guard_destructive: v,
+                })
+              }
+            />
+          </SettingRow>
           {RISK_ORDER.map((level) => (
             <SettingRow
               key={level}
@@ -216,6 +231,21 @@ export function PermissionSettings(
             </SettingRow>
           </>
         )}
+        <SettingRow
+          label={t("guardDestructive.label")}
+          help={t("guardDestructive.help")}
+        >
+          <Switch
+            label={t("guardDestructive.label")}
+            value={profile.guard_destructive ?? true}
+            onChange={(v) =>
+              update({
+                ...profile,
+                guard_destructive: v,
+              })
+            }
+          />
+        </SettingRow>
       </SettingSection>
       {state.sessions.error && (
         <p role="alert">

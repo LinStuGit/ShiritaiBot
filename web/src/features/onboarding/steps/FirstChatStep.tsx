@@ -152,10 +152,10 @@ export function FirstChatStep({ wizard: w }: { wizard: Wizard }) {
                     key={a.id}
                     approval={a}
                     busy={busy}
-                    onResolve={async (allow) => {
+                    onResolve={async (allow, grant) => {
                       setBusy(true);
                       try {
-                        await client.resolveApproval(a.id, allow);
+                        await client.resolveApproval(a.id, allow, grant);
                         await approvals.refetch();
                       } catch (e) {
                         setError(String(e));

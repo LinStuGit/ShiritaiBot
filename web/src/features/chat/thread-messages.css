@@ -257,6 +257,7 @@
 }
 .thread-review-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-inline-start: auto;
 }

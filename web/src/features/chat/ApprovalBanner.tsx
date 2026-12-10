@@ -1,6 +1,6 @@
 import { Check, ShieldCheck, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { ApprovalRecord } from "../../api/types";
+import type { ApprovalGrantMode, ApprovalRecord } from "../../api/types";
 import type { RefObject } from "react";
 import { formatDateTime } from "../../lib/utils";
 
@@ -15,9 +15,23 @@ export function ApprovalBanner({
   busy: boolean;
   leaving?: boolean;
   rootRef?: RefObject<HTMLElement | null>;
-  onResolve: (allow: boolean) => void;
+  onResolve: (allow: boolean, grant?: ApprovalGrantMode) => void;
 }) {
   const { t } = useTranslation("chat");
+  const grantLabel = approval.grant_label || approval.tool;
+  const quickLabel =
+    approval.grant_prefix && approval.goal_id
+      ? t("approval.allowGoal", { label: grantLabel })
+      : t("approval.allowQuick", { label: grantLabel });
+  // 与 IM 审批菜单一致：敏感/危险工具的「始终允许」带高危提醒
+  const warning =
+    approval.risk === "sensitive" || approval.risk === "dangerous"
+      ? t("approval.dangerous")
+      : "";
+  const alwaysLabel = t("approval.allowAlways", {
+    label: grantLabel,
+    warning,
+  });
   const preview =
     typeof approval.args.command === "string"
       ? approval.args.command
@@ -55,12 +69,30 @@ export function ApprovalBanner({
         <button
           type="button"
           className="primary"
-          onClick={() => onResolve(true)}
+          onClick={() => onResolve(true, "once")}
           disabled={busy}
         >
           <Check size={14} />
           {t("approval.allowOnce")}
         </button>
+        {approval.can_grant && (
+          <>
+            <button
+              type="button"
+              onClick={() => onResolve(true, "quick")}
+              disabled={busy}
+            >
+              {quickLabel}
+            </button>
+            <button
+              type="button"
+              onClick={() => onResolve(true, "always")}
+              disabled={busy}
+            >
+              {alwaysLabel}
+            </button>
+          </>
+        )}
       </div>
     </article>
   );

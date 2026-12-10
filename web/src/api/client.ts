@@ -1,4 +1,5 @@
 import type {
+  ApprovalGrantMode,
   SessionLocale,
   CommandInfo,
   ConfigSaveResult,
@@ -223,7 +224,11 @@ export interface ApiClient {
     streamReply?: boolean,
     enqueueOnly?: boolean,
   ): Promise<{ status: string }>;
-  resolveApproval(id: string, allow: boolean): Promise<unknown>;
+  resolveApproval(
+    id: string,
+    allow: boolean,
+    grant?: ApprovalGrantMode,
+  ): Promise<unknown>;
   memoryProfiles(): Promise<MemoryProfile[]>;
   memories(
     kind?: string,
@@ -585,8 +590,11 @@ export function createClient(getToken: () => string): ApiClient {
         attachments,
         ...(enqueueOnly && { enqueue_only: true }),
       }),
-    resolveApproval: (id, allow) =>
-      request("/approvals/" + encodeURIComponent(id), "POST", { allow }),
+    resolveApproval: (id, allow, grant) =>
+      request("/approvals/" + encodeURIComponent(id), "POST", {
+        allow,
+        ...(grant && grant !== "once" ? { grant } : {}),
+      }),
     memoryProfiles: () => request<MemoryProfile[]>("/memory/profiles"),
     memories: (kind = "", query = "", profile = "default") =>
       request<MemoryRecord[]>(

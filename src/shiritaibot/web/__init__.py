@@ -11,7 +11,7 @@ import shutil
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from dotenv import dotenv_values
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
@@ -122,6 +122,7 @@ class RoutineInput(RoutineItem):
 class ApprovalInput(Model):
     allow: bool
     feedback: str = Field(default="", max_length=500)
+    grant: Literal["once", "quick", "always"] = "once"
 
 
 class GrantRevokeInput(Model):
@@ -908,12 +909,14 @@ def create_app(
         keys = ["chat"] if ctx.mode == "chat" else ["agent"]
         if ctx.mode == "agent" and settings.agent_split and not (ctx.background or ctx.routine_event) and routes.get("agent_chat"):
             keys.append("agent_chat")
+        policy_obj = runtime.permissions.tool_policy(ctx)
         return {
             "budget": settings.policy.max_context_tokens,
             "config": {
                 "mode": ctx.mode,
                 "routes": {key: [selected["model"]] if selected.get("model") else routes.get(key, []) for key in keys},
-                "risks": runtime.permissions.tool_policy(ctx).risks,
+                "risks": policy_obj.risks,
+                "guard_destructive": policy_obj.guard_destructive,
             },
         }
 
@@ -1005,6 +1008,13 @@ def create_app(
 
     @api.post("/api/approvals/{key}", dependencies=protected)
     async def approval(key: str, body: ApprovalInput):
+        if body.allow and body.grant in {"quick", "always"}:
+            message = await runtime.permissions.approve_with_grant(
+                key,
+                mode="quick" if body.grant == "quick" else "always",
+                approver=web_owner_context(),
+            )
+            return {"ok": True, "message": message}
         await runtime.permissions.resolve(key, body.allow, feedback=body.feedback)
         return {"ok": True}
 
