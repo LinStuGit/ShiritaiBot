@@ -142,7 +142,8 @@
 }
 .studio-page .settings-wizard-action {
   display: flex;
-  width: min(100%, 128px);
+  width: max-content;
+  white-space: nowrap;
   min-height: 34px;
   padding: 4px 8px;
   border-radius: 8px;
@@ -352,6 +353,9 @@
   }
   .studio-page .setting-row.setting-wide {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-page .setting-row:has(.settings-wizard-action) {
+    grid-template-columns: minmax(0, 1fr) max-content;
   }
   .setting-options {
     gap: 6px;
