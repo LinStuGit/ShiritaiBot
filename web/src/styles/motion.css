@@ -76,9 +76,7 @@
     }
     .studio-docked
       :is(
-        .studio-threads,
         .brand-name,
-        .studio-status small,
         .studio-new span,
         .studio-pages span,
         .studio-brand button span,
@@ -91,9 +89,7 @@
     .studio[data-rail="true"]
       .studio-docked
       :is(
-        .studio-threads,
         .brand-name,
-        .studio-status small,
         .studio-new span,
         .studio-pages span,
         .studio-brand button span,

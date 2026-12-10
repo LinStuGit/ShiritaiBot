@@ -155,6 +155,7 @@
 .studio-threads {
   flex: 1;
   min-height: 48px;
+  overflow-x: hidden;
   border-top: 1px solid var(--border);
   padding-top: 8px;
 }
@@ -254,14 +255,25 @@
 }
 .studio[data-rail="true"] .studio-docked .studio-system {
   justify-content: center;
-}
-.studio[data-rail="true"] .studio-system {
   flex-direction: column;
   gap: 4px;
   padding: 6px 0;
 }
-.studio[data-rail="true"] .studio-status {
+.studio[data-rail="true"] .studio-docked .studio-status {
   margin: 0;
+}
+@media (min-width: 860px) and (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) {
+    .studio-docked .studio-system {
+      interpolate-size: allow-keywords;
+      height: 40px;
+      overflow: clip;
+      transition: height var(--motion-layout) var(--ease-out);
+    }
+    .studio[data-rail="true"] .studio-docked .studio-system {
+      height: max-content;
+    }
+  }
 }
 .studio[data-rail="true"] .studio-pages small {
   position: absolute;
