@@ -33,14 +33,20 @@
   color: var(--muted);
 }
 .settings-search input[type="search"] {
+  --input-bg: transparent;
   flex: 1;
   min-width: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
+  outline: none;
   height: 32px;
   padding: 0;
   font-size: 13px;
+}
+.settings-search:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 .settings-navigation {
   gap: 16px;
